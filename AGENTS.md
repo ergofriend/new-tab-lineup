@@ -1,6 +1,6 @@
 # AGENTS.md
 
-See the [README](./README.md) for development setup. Edit the source files. WXT generates `.wxt/` and `.output/`.
+See the [development guide](docs/development.md) for setup. Edit the source files. WXT generates `.wxt/` and `.output/`.
 
 ## Implementation
 

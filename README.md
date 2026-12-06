@@ -1,45 +1,19 @@
 # New Tab Lineup
 
-New Tab Lineup brings open tabs, recently closed tabs, frequently visited sites, and the bookmarks bar together on the new tab page in Chrome and Firefox. Search across tabs, bookmarks, and browsing history, or save pages in folders to reopen later. The interface is available in English and Japanese.
+Pick up where you left off each time you open a new tab. New Tab Lineup puts your open tabs, recently closed tabs, frequently visited sites, and bookmarks bar on one page. It works in Chrome and Firefox and is available in English and Japanese.
 
-## Development
+![New tab dashboard with the bookmarks bar above lists of open tabs, recently closed tabs, and frequently visited sites](docs/images/dashboard-dark.png)
 
-Run `pnpm install` from the repository root. Start Chrome with `pnpm dev` or Firefox with `pnpm dev:firefox`, then open a new tab in the browser that launches.
+## Find a page you remember
 
-Run `pnpm check` to check linting, formatting, and TypeScript types and run the unit tests.
+Type part of a title or URL to search your open tabs, recently closed tabs, bookmarks, and history together. Each result shows where it came from. Use the arrow keys to choose a result and press Enter to open it.
 
-## Load the extension in your Chrome profile
+![Results for Kyoto include an open map, a recently closed station page, a Wikipedia bookmark, and a travel guide from browsing history](docs/images/search-dark.png)
 
-1. Run `pnpm build`.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and select `.output/chrome-mv3`.
+## Save pages for later
 
-## Generate store screenshots
+Choose open tabs to save in a folder, then add more pages by URL whenever you like. Folders live in the extension, separate from your browser bookmarks. Open one page from a folder or choose **Open all pages** to pick up a whole project again.
 
-After installing dependencies, run the following command from the repository root:
+![The expanded Weekend in Kyoto and Reading list folders in dark mode, each with an Open all pages button](store-assets/chrome/en/03-folders.png)
 
-```sh
-pnpm store:images
-```
-
-The command installs the Playwright browsers, generates the artwork, builds both versions of the extension, and captures the screenshots. Running it again overwrites files with the same names. The first browser download requires an internet connection.
-
-Screenshots are saved in `store-assets/<browser>/<language>/`, where the browser is `chrome` or `firefox` and the language is `ja` or `en`. Each directory contains three 1280 × 800 PNGs, for a total of 12 screenshots.
-
-| File               | Scene                                             |
-| ------------------ | ------------------------------------------------- |
-| `01-dashboard.png` | The new tab dashboard                             |
-| `02-search.png`    | Search results for Kyoto in the selected language |
-| `03-folders.png`   | Expanded folders in dark mode                     |
-
-The command also writes a 128 × 128 listing icon and a 440 × 280 promotional image to `store-assets/chrome/`, and 32 × 32 and 64 × 64 icons to `store-assets/firefox/`. The icons in `public/icon/` are bundled with the extension.
-
-Playwright runs the Chrome build in Chromium and the Firefox build in Firefox. Each capture uses an isolated browser context with fixed sample data for the extension APIs. Requests for sites and icons are handled locally.
-
-### Change the sample sites and favicons
-
-Edit [demo.mjs](scripts/store-assets/demo.mjs) to change the sites, folders, and their English and Japanese titles. When adding or replacing a site, save its favicon in [favicons](scripts/store-assets/favicons/) as `<hostname>.png`. Use the full hostname, including any subdomain such as `www.`.
-
-The capture script waits for visible favicons to load before taking each screenshot. If you change the search query or the number of sample entries, update the matching interactions and assertions in [capture.mjs](scripts/store-assets/capture.mjs). Run `pnpm store:images` again to regenerate the images.
-
-For listing image specifications, see the [Chrome Web Store documentation](https://developer.chrome.com/docs/webstore/images) and the [Firefox Extension Workshop](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/).
+See the [development guide](docs/development.md) to run the extension locally or generate store screenshots.
