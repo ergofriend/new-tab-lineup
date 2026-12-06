@@ -1,0 +1,37 @@
+# Prepare a store submission
+
+## Build the packages
+
+Use a clean checkout of the commit you intend to submit. For an update, set a new version in `package.json` before building. Record the commit and version together so the extension and its review source can be traced to the same revision. The commands below were tested with Node.js 26.14.0 and pnpm 11.21.0.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+pnpm zip
+pnpm exec wxt zip -b firefox
+```
+
+WXT writes three files to `.output/`. Replace `<version>` with the version in `package.json`.
+
+| File                                   | Destination                       |
+| -------------------------------------- | --------------------------------- |
+| `new-tab-lineup-<version>-chrome.zip`  | Chrome Web Store package upload   |
+| `new-tab-lineup-<version>-firefox.zip` | Firefox Add-ons extension upload  |
+| `new-tab-lineup-<version>-sources.zip` | Firefox source-code review upload |
+
+Open both extension ZIPs. Each must contain `manifest.json` at the root, `newtab.html`, and the scripts, styles, and icons the build references. Check the version and target (Chrome MV3, Firefox MV2). The source ZIP should include `entrypoints/`, `public/icon/`, `wxt.config.ts`, `package.json`, and `pnpm-lock.yaml`. To reproduce the Firefox build, extract that ZIP and run `pnpm install --frozen-lockfile` followed by `pnpm exec wxt build -b firefox`. The resulting extension is in `.output/firefox-mv2/`.
+
+## Submit to Chrome
+
+1. Open the [Chrome developer dashboard](https://chrome.google.com/webstore/devconsole). Create a new item for the first release or open the existing item for an update. Upload the Chrome ZIP.
+2. Use the [English and Japanese listing copy](store-listing.md). The short description in the Chrome package comes from the manifest. The current manifest description is English only. To localize that field, add extension locale messages and reference them from the manifest before packaging.
+3. Select the corresponding screenshots from `store-assets/chrome/en/` and `store-assets/chrome/ja/`. The listing icon and small promotional image are in `store-assets/chrome/`. See the [development guide](development.md) to regenerate them.
+4. Complete the single-purpose, permissions, remote-code, and data-use fields for the build being submitted. Verify that the [privacy policy](https://github.com/ergofriend/new-tab-lineup/blob/main/docs/PRIVACY_POLICY.md) is publicly accessible while signed out. Preview the listing, choose distribution, and submit it for review. [Chrome privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy)
+
+## Submit to Firefox
+
+Check the packaged Firefox manifest for the add-on ID `new-tab-lineup@ergofriend.github.io` and `browser_specific_settings.gecko.data_collection_permissions.required` set to `["none"]`. The current build processes browser records locally and blocks external image requests from the new tab page. Keep the same add-on ID for updates and review the declaration if the extension's data handling changes. [Mozilla data collection guidance](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)
+
+1. Open the [Firefox Add-ons developer hub](https://addons.mozilla.org/developers/). For a public listing, choose distribution on addons.mozilla.org and upload the Firefox extension ZIP.
+2. Supply the matching sources ZIP for the bundled TypeScript code. Include the Node.js and pnpm versions used and the Firefox reproduction commands above in the reviewer notes.
+3. Add the localized listing text, screenshots from `store-assets/firefox/{en,ja}/`, the listing icon, and the public privacy policy. Review the validator output and submit for review. [Mozilla submission guide](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/)

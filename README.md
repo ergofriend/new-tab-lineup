@@ -17,3 +17,5 @@ Choose open tabs to save in a folder, then add more pages by URL whenever you li
 ![The expanded Weekend in Kyoto and Reading list folders in dark mode, each with an Open all pages button](store-assets/chrome/en/03-folders.png)
 
 See the [development guide](docs/development.md) to run the extension locally or generate store screenshots.
+
+Read the [privacy policy](docs/PRIVACY_POLICY.md) for details about browser data and local storage.

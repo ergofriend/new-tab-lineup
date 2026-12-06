@@ -6,6 +6,8 @@ Run `pnpm install` from the repository root. Start Chrome with `pnpm dev` or Fir
 
 Run `pnpm check` to check linting, formatting, and TypeScript types and run the unit tests.
 
+For store submissions, see the [release guide](RELEASE.md) and [English and Japanese listing copy](store-listing.md).
+
 ## Load the extension in your Chrome profile
 
 1. Run `pnpm build`.
