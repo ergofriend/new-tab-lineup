@@ -5,6 +5,9 @@ node_modules/
 .output/
 .wxt/
 
+# Local design prototypes
+/design-previews/
+
 # Packaged extensions
 *.zip
 
