@@ -1,0 +1,6 @@
+{
+  "extensionName": { "message": "New Tab Lineup" },
+  "extensionDescription": {
+    "message": "開いているタブ、最近閉じたページ、ブックマーク、閲覧履歴を新しいタブからまとめて検索。関連するページをフォルダーに保存して、一度に開き直せます。"
+  }
+}

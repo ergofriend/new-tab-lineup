@@ -24,7 +24,7 @@ Open both extension ZIPs. Each must contain `manifest.json` at the root, `newtab
 ## Submit to Chrome
 
 1. Open the [Chrome developer dashboard](https://chrome.google.com/webstore/devconsole). Create a new item for the first release or open the existing item for an update. Upload the Chrome ZIP.
-2. Use the [English and Japanese listing copy](store-listing.md). The short description in the Chrome package comes from the manifest. The current manifest description is English only. To localize that field, add extension locale messages and reference them from the manifest before packaging.
+2. The Chrome ZIP provides the listing name and short description in English (default) and Japanese through `_locales/`. Enter the corresponding [full description](store-listing.md) for each language in the dashboard.
 3. Select the corresponding screenshots from `store-assets/chrome/en/` and `store-assets/chrome/ja/`. The listing icon and small promotional image are in `store-assets/chrome/`. See the [development guide](development.md) to regenerate them.
 4. Complete the single-purpose, permissions, remote-code, and data-use fields for the build being submitted. Verify that the [privacy policy](https://github.com/ergofriend/new-tab-lineup/blob/main/docs/PRIVACY_POLICY.md) is publicly accessible while signed out. Preview the listing, choose distribution, and submit it for review. [Chrome privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy)
 
