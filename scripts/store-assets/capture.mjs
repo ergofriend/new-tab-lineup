@@ -24,7 +24,7 @@ async function capture(browserType, store, build) {
           viewport,
           locale: language,
           deviceScaleFactor: 1,
-          colorScheme: 'light',
+          colorScheme: 'dark',
           serviceWorkers: 'block',
         });
         try {
@@ -64,7 +64,6 @@ async function capture(browserType, store, build) {
           await expect(page.locator('#search-results-list [role="option"]')).toHaveCount(4);
           await screenshot(page, path.join(directory, '02-search.png'));
           await page.locator('#search-input').fill('');
-          await page.emulateMedia({ colorScheme: 'dark' });
           await page.locator('.category-title').first().click();
           await expect(page.locator('.saved-members:visible .item-row')).toHaveCount(3);
           await page.locator('.category-title').nth(1).click();

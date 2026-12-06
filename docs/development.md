@@ -24,7 +24,7 @@ pnpm store:images
 
 The command installs the Playwright browsers, generates the artwork, builds both versions of the extension, and captures the screenshots. Running it again overwrites files with the same names. The first browser download requires an internet connection.
 
-Screenshots are saved in `store-assets/<browser>/<language>/`, where the browser is `chrome` or `firefox` and the language is `ja` or `en`. Each directory contains three 1280 × 800 PNGs, for a total of 12 screenshots.
+Screenshots are saved in `store-assets/<browser>/<language>/`, where the browser is `chrome` or `firefox` and the language is `ja` or `en`. Each directory contains three 1280 × 800 PNGs captured in dark mode, for a total of 12 screenshots.
 
 | File               | Scene                                             |
 | ------------------ | ------------------------------------------------- |
