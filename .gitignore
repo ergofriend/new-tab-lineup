@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# WXT build & generated types
+.output/
+.wxt/
+
+# Packaged extensions
+*.zip
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log

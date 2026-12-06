@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>New Tab</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <div class="language-setting">
+        <label for="ui-language" data-en="Language">表示言語</label
+        ><select id="ui-language">
+          <option value="ja" lang="ja">日本語</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </div>
+      <header class="search-wrap">
+        <div class="search-box">
+          <svg
+            class="search-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            role="combobox"
+            aria-label="タブ、ブックマーク、履歴を検索"
+            data-en-label="Search tabs, bookmarks, and history"
+            data-en-placeholder="Search tabs, bookmarks, and history…"
+            placeholder="タブ、ブックマーク、履歴を検索…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="search-results-list"
+            autofocus
+          />
+          <div class="kbd-hints" aria-hidden="true">
+            <kbd>/</kbd>
+          </div>
+        </div>
+        <nav
+          id="bookmarks-bar"
+          class="bookmarks-bar"
+          data-en-label="Bookmarks bar"
+          aria-label="ブックマークバー"
+        ></nav>
+      </header>
+
+      <section id="search-results-section" class="search-results-section hidden">
+        <div class="section-header">
+          <span><span data-en="Search results">検索結果</span></span>
+          <span class="hint"
+            ><span data-en="↑↓ Navigate · Enter Open · Esc Clear"
+              >↑↓ 移動 · Enter 開く · Esc クリア</span
+            ></span
+          >
+        </div>
+        <ul
+          id="search-results-list"
+          class="item-list"
+          role="listbox"
+          data-en-label="Search results"
+          aria-label="検索結果"
+        ></ul>
+      </section>
+
+      <section id="dashboard-grid" class="dashboard-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2><span data-en="Open tabs">開いているタブ</span></h2>
+            <span id="open-tabs-count" class="count">0</span>
+          </div>
+          <ul id="open-tabs-list" class="item-list"></ul>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2><span data-en="Recently closed tabs">最近閉じたタブ</span></h2>
+            <span id="closed-tabs-count" class="count">0</span>
+            <select
+              id="closed-tabs-limit"
+              aria-label="最近閉じたタブの表示上限"
+              data-en-label="Maximum recently closed tabs shown"
+            >
+              <option value="5" data-en="Up to 5">最大5件</option>
+              <option value="12" selected data-en="Up to 12">最大12件</option>
+              <option value="25" data-en="Up to 25">最大25件</option>
+            </select>
+          </div>
+          <ul id="closed-tabs-list" class="item-list"></ul>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2><span data-en="Frequently visited sites">よく見るサイト</span></h2>
+            <span id="top-sites-count" class="count">0</span>
+            <select
+              id="top-sites-limit"
+              aria-label="よく見るサイトの表示上限"
+              data-en-label="Maximum frequently visited sites shown"
+              hidden
+            >
+              <option value="5" data-en="Up to 5">最大5件</option>
+              <option value="12" selected data-en="Up to 12">最大12件</option>
+              <option value="25" data-en="Up to 25">最大25件</option>
+              <option value="50" data-en="Up to 50">最大50件</option>
+              <option value="100" data-en="Up to 100">最大100件</option>
+            </select>
+          </div>
+          <ul id="top-sites-list" class="item-list"></ul>
+        </div>
+      </section>
+      <section id="saved-section" aria-labelledby="saved-heading">
+        <header class="saved-header">
+          <h2 id="saved-heading">
+            <span data-en="Folders in this extension">この拡張のフォルダー</span>
+          </h2>
+          <span id="saved-count" class="count"></span>
+          <div
+            class="library-actions"
+            role="group"
+            data-en-label="Folder actions"
+            aria-label="フォルダー一覧の操作"
+          >
+            <button id="add-category" type="button">
+              <span data-en="Create folder">フォルダーを作成</span>
+            </button>
+            <details class="saved-settings">
+              <summary>
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                >
+                  <path d="M3 7h4m6 0h8M3 17h10m6 0h2" />
+                  <circle cx="10" cy="7" r="3" />
+                  <circle cx="16" cy="17" r="3" /></svg
+                ><span data-en="View settings">一覧の表示設定</span>
+              </summary>
+              <div>
+                <label
+                  ><span data-en="Folders to show">表示するフォルダー</span
+                  ><select id="saved-limit">
+                    <option value="first" data-en="Five newest">新しい順に5件</option>
+                    <option value="all" data-en="Show all">すべて表示</option>
+                  </select></label
+                >
+                <label
+                  ><span data-en="Pages in folders">フォルダー内のページ</span
+                  ><select id="saved-contents">
+                    <option value="individual" data-en="Expand independently">
+                      フォルダーごとに開閉
+                    </option>
+                    <option value="always" data-en="Always expanded">常に表示</option>
+                    <option value="single" data-en="Expand one at a time">1つずつ開く</option>
+                  </select></label
+                >
+              </div>
+            </details>
+          </div>
+        </header>
+        <div id="saved-list"></div>
+        <button id="saved-more" hidden></button>
+        <p id="saved-status" role="status"></p>
+        <dialog id="page-dialog" aria-labelledby="page-heading">
+          <form id="page-form">
+            <h2 id="page-heading"><span data-en="Add page">ページを追加</span></h2>
+            <label
+              >URL<input
+                id="page-url"
+                type="url"
+                placeholder="https://example.com/"
+                required
+                autofocus
+            /></label>
+            <label
+              ><span data-en="Display name (optional)">表示名（任意）</span><input id="page-title"
+            /></label>
+            <p id="page-error" role="status"></p>
+            <footer>
+              <button id="cancel-page" type="button">
+                <span data-en="Cancel">キャンセル</span></button
+              ><button id="add-page"><span data-en="Add">追加</span></button>
+            </footer>
+          </form>
+        </dialog>
+        <dialog id="category-dialog" aria-labelledby="category-dialog-title">
+          <form id="category-form">
+            <h2 id="category-dialog-title">
+              <span data-en="Create a folder from open tabs">タブを選んでフォルダーを作成</span>
+            </h2>
+            <label
+              ><span data-en="Folder name">フォルダー名</span
+              ><input id="category-name" required autocomplete="off"
+            /></label>
+            <fieldset id="category-tab-picker">
+              <legend><span data-en="Select tabs to save">保存するタブを選択</span></legend>
+              <div id="category-choices"></div>
+            </fieldset>
+            <p id="category-error" role="status"></p>
+            <footer>
+              <button type="button" id="cancel-category">
+                <span data-en="Cancel">キャンセル</span></button
+              ><button id="save-category">
+                <span data-en="Create folder">フォルダーを作成</span>
+              </button>
+            </footer>
+          </form>
+        </dialog>
+      </section>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

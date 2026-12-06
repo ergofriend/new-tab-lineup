@@ -1,0 +1,30 @@
+{
+  "name": "new-tab-lineup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "store:images": "playwright install chromium firefox && node scripts/store-assets/capture.mjs --artwork && wxt build -b chrome && wxt build -b firefox && node scripts/store-assets/capture.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "typescript": "^5.7.2",
+    "vitest": "^5.1.2",
+    "wxt": "^0.20.0"
+  }
+}
