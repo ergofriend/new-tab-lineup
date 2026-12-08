@@ -11,6 +11,7 @@ import {
   updateActiveSearchResult,
 } from './render';
 import { buildUnifiedSearchResults, getEntryIdentity } from './search';
+import { handleSearchShortcut } from './shortcuts';
 import {
   closeTab,
   loadSavedCategories,
@@ -42,6 +43,7 @@ import type {
 } from './types';
 
 const searchInput = getRequiredElement('search-input', HTMLInputElement);
+const searchBox = searchInput.closest<HTMLElement>('.search-box');
 const bookmarksBarEl = getRequiredElement('bookmarks-bar', HTMLElement);
 const searchResultsSection = getRequiredElement('search-results-section', HTMLElement);
 const searchResultsList = getRequiredElement('search-results-list', HTMLUListElement);
@@ -358,6 +360,13 @@ function registerBrowserListeners(): void {
   });
 }
 
+searchBox?.addEventListener('mousedown', (event) => {
+  if (event.target === searchInput) return;
+  if (event.target instanceof Element && event.target.closest('button')) return;
+  event.preventDefault();
+  searchInput.focus();
+});
+
 searchInput.addEventListener('input', () => {
   window.clearTimeout(searchTimer);
   const value = searchInput.value;
@@ -372,24 +381,22 @@ searchInput.addEventListener('input', () => {
 
 document.addEventListener('keydown', (event) => {
   if (
+    handleSearchShortcut(event, {
+      searchInput,
+      activeElement: document.activeElement,
+      isDialogOpen: dialog.open || pageDialog.open,
+    })
+  ) {
+    return;
+  }
+
+  if (
     event.isComposing ||
     dialog.open ||
     pageDialog.open ||
     (event.target instanceof Element && event.target.closest('#saved-section'))
   )
     return;
-
-  if (
-    event.key === '/' &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    document.activeElement !== searchInput
-  ) {
-    event.preventDefault();
-    searchInput.focus();
-    return;
-  }
 
   if (event.key === 'Escape' && searchInput.value) {
     event.preventDefault();

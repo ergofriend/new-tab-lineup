@@ -1,3 +1,4 @@
+import { attachFaviconContrast } from './favicon-contrast';
 import { t, quantity } from './language';
 import { formatHost, getFaviconUrl, isHttpUrl } from './services/browser-data';
 import type { BookmarkBarItem, SavedCategory, EntryKind, UnifiedEntry } from './types';
@@ -62,10 +63,13 @@ export function createFaviconImg(url: string, fallbackUrl?: string): HTMLImageEl
   img.addEventListener(
     'error',
     () => {
+      img.classList.remove('favicon-invert');
+      img.dataset.faviconTone = 'normal';
       img.src = globe;
     },
     { once: true },
   );
+  attachFaviconContrast(img, globe);
   return img;
 }
 

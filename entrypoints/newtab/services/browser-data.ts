@@ -266,7 +266,8 @@ export async function openEntry(
       entry.kind !== 'tab' &&
       entry.kind !== 'closed' &&
       !options.openInNewTab &&
-      isHttpUrl(entry.url)
+      isHttpUrl(entry.url) &&
+      typeof window !== 'undefined'
     ) {
       window.location.assign(entry.url);
       return true;

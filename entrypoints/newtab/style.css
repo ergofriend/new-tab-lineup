@@ -1,9 +1,14 @@
 :root {
+  color-scheme: light dark;
   --bg: #fafafa;
   --surface: #ffffff;
   --surface-hover: #f2f2f5;
   --border: #e4e4e7;
   --border-strong: #d4d4d8;
+  --input-bg: #ffffff;
+  --input-border: #d4d4d8;
+  --input-border-hover: #a1a1aa;
+  --focus-ring: rgba(37, 99, 235, 0.16);
   --text: #18181b;
   --text-muted: #71717a;
   --accent: #2563eb;
@@ -25,6 +30,10 @@
     --surface-hover: #1c1c21;
     --border: #232329;
     --border-strong: #32323a;
+    --input-bg: #15151a;
+    --input-border: #3f3f46;
+    --input-border-hover: #5c5c66;
+    --focus-ring: rgba(96, 165, 250, 0.2);
     --text: #f4f4f5;
     --text-muted: #8e8e98;
     --accent: #60a5fa;
@@ -74,30 +83,41 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
   border-radius: 10px;
   padding: 0 14px;
   height: 46px;
+  cursor: text;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
 }
 
+@media (hover: hover) {
+  .search-box:hover {
+    border-color: var(--input-border-hover);
+  }
+}
+
 .search-box:focus-within {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.15);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
 }
 
 .search-icon {
   color: var(--text-muted);
   flex-shrink: 0;
   margin-right: 10px;
+  pointer-events: none;
 }
 
 #search-input {
   flex: 1;
   min-width: 0;
+  height: 100%;
   border: none;
   outline: none;
   background: transparent;
@@ -117,6 +137,12 @@ body {
 .kbd-hints {
   display: flex;
   gap: 4px;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.search-box:focus-within .kbd-hints {
+  opacity: 0.35;
 }
 
 kbd {
@@ -298,6 +324,10 @@ kbd {
   border-radius: 3px;
   flex-shrink: 0;
   object-fit: contain;
+}
+
+.favicon-invert {
+  filter: invert(1);
 }
 
 .item-main {

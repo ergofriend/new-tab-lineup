@@ -17,6 +17,7 @@ export default defineConfig({
   },
   manifest: ({ browser }) => ({
     name: browser === 'chrome' ? '__MSG_extensionName__' : 'New Tab Lineup',
+    omnibox: { keyword: 'nt' },
     ...(browser === 'chrome' && { default_locale: 'en' }),
     ...(browser === 'firefox' && {
       browser_specific_settings: {
