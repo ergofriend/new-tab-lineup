@@ -1,4 +1,5 @@
 import { quantity, t } from '../language';
+import { normalizeDedupUrl } from '../search';
 import { browser, type Browser } from 'wxt/browser';
 import type {
   BookmarkBarItem,
@@ -18,6 +19,9 @@ const NEW_TAB_URL_PREFIXES = ['chrome://newtab', 'edge://newtab', 'brave://newta
 export function formatHost(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'file:') {
+      return parsed.href;
+    }
     return parsed.host + (parsed.pathname !== '/' ? parsed.pathname : '');
   } catch {
     return rawUrl;
@@ -28,6 +32,14 @@ export function isHttpUrl(rawUrl: string): boolean {
   try {
     const { protocol } = new URL(rawUrl);
     return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function isFileUrl(rawUrl: string): boolean {
+  try {
+    return new URL(rawUrl).protocol === 'file:';
   } catch {
     return false;
   }
@@ -236,31 +248,66 @@ export async function searchHistory(query: string, maxResults = 15): Promise<His
   }
 }
 
+export type OpenEntryResult = { ok: true } | { ok: false; reason: 'file-url-blocked' | 'failed' };
+
+async function findMatchingOpenTab(url: string): Promise<OpenTabEntry | undefined> {
+  try {
+    const normalized = normalizeDedupUrl(url);
+    const tabs = await fetchOpenTabs();
+    return tabs.find((tab) => normalizeDedupUrl(tab.url) === normalized);
+  } catch {
+    return undefined;
+  }
+}
+
+async function activateOpenTab(tabId: number, windowId?: number): Promise<void> {
+  await browser.tabs.update(tabId, { active: true });
+  if (windowId !== undefined) {
+    try {
+      await browser.windows.update(windowId, { focused: true });
+    } catch {
+      // Focusing the window is best-effort once the target tab is active.
+    }
+  }
+}
+
 export async function openEntry(
   entry: UnifiedEntry,
   options: { openInNewTab?: boolean } = {},
-): Promise<boolean> {
+): Promise<OpenEntryResult> {
   try {
     if (entry.kind === 'tab') {
       await browser.tabs.update(entry.tabId, { active: true });
       if (entry.windowId !== undefined) {
         await browser.windows.update(entry.windowId, { focused: true });
       }
-      return true;
+      return { ok: true };
     }
 
     if (entry.kind === 'closed') {
       await browser.sessions.restore(entry.sessionId);
-      return true;
+      return { ok: true };
+    }
+
+    if (isFileUrl(entry.url)) {
+      const openMatch = await findMatchingOpenTab(entry.url);
+      if (openMatch) {
+        try {
+          await activateOpenTab(openMatch.tabId, openMatch.windowId);
+          return { ok: true };
+        } catch {
+          // Fall through to opening the URL directly if the tab is no longer available.
+        }
+      }
     }
 
     if (options.openInNewTab) {
       await browser.tabs.create({ url: entry.url, active: false });
-      return true;
+      return { ok: true };
     }
 
     await browser.tabs.update({ url: entry.url });
-    return true;
+    return { ok: true };
   } catch {
     if (
       entry.kind !== 'tab' &&
@@ -270,9 +317,12 @@ export async function openEntry(
       typeof window !== 'undefined'
     ) {
       window.location.assign(entry.url);
-      return true;
+      return { ok: true };
     }
-    return false;
+    return {
+      ok: false,
+      reason: entry.kind !== 'tab' && isFileUrl(entry.url) ? 'file-url-blocked' : 'failed',
+    };
   }
 }
 

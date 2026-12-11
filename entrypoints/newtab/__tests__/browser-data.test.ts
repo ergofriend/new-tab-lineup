@@ -7,8 +7,10 @@ import {
   fetchTopSites,
   flattenBookmarks,
   formatHost,
+  isFileUrl,
   isHttpUrl,
   isNewTabUrl,
+  openEntry,
   searchHistory,
 } from '../services/browser-data';
 
@@ -28,6 +30,9 @@ describe('browser-data', () => {
   it('formats URL hosts cleanly', () => {
     expect(formatHost('https://example.com/')).toBe('example.com');
     expect(formatHost('https://example.com/docs/intro')).toBe('example.com/docs/intro');
+    expect(formatHost('file:///C:/Users/alice/doc.html')).toBe('file:///C:/Users/alice/doc.html');
+    expect(formatHost('file:///Users/alice/notes.pdf')).toBe('file:///Users/alice/notes.pdf');
+    expect(formatHost('file://server/share/readme.txt')).toBe('file://server/share/readme.txt');
     expect(formatHost('not-a-url')).toBe('not-a-url');
   });
 
@@ -58,9 +63,19 @@ describe('browser-data', () => {
   it('validates http and https schemes only', () => {
     expect(isHttpUrl('https://example.com')).toBe(true);
     expect(isHttpUrl('http://localhost:3000')).toBe(true);
+    expect(isHttpUrl('file:///C:/Users/alice/doc.html')).toBe(false);
     expect(isHttpUrl('chrome://settings')).toBe(false);
     expect(isHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isHttpUrl('not-a-url')).toBe(false);
+  });
+
+  it('detects file URLs accurately', () => {
+    expect(isFileUrl('file:///C:/Users/alice/doc.html')).toBe(true);
+    expect(isFileUrl('file:///Users/alice/notes.pdf')).toBe(true);
+    expect(isFileUrl('file://server/share/readme.txt')).toBe(true);
+    expect(isFileUrl('https://example.com')).toBe(false);
+    expect(isFileUrl('chrome://settings')).toBe(false);
+    expect(isFileUrl('not-a-url')).toBe(false);
   });
 
   it('detects browser and extension new tab URLs', () => {
@@ -201,5 +216,182 @@ describe('browser-data', () => {
         favIconUrl: undefined,
       },
     ]);
+  });
+
+  describe('openEntry', () => {
+    const mockTab = {
+      id: 1,
+      index: 0,
+      windowId: 1,
+      highlighted: false,
+      active: true,
+      pinned: false,
+      incognito: false,
+      frozen: false,
+      autoDiscardable: true,
+      discarded: false,
+      groupId: -1,
+      selected: false,
+      lastAccessed: 0,
+    };
+
+    const mockWindow = {
+      id: 1,
+      focused: true,
+      incognito: false,
+      alwaysOnTop: false,
+    };
+
+    it('opens file:// URLs directly when the browser allows navigation', async () => {
+      vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([]);
+      const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
+      const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
+
+      expect(
+        await openEntry({
+          kind: 'bookmark',
+          title: 'Local Doc',
+          url: 'file:///C:/docs/index.html',
+        }),
+      ).toEqual({ ok: true });
+      expect(updateTab).toHaveBeenCalledWith({ url: 'file:///C:/docs/index.html' });
+
+      expect(
+        await openEntry(
+          {
+            kind: 'history',
+            title: 'Local PDF',
+            url: 'file:///C:/docs/spec.pdf',
+          },
+          { openInNewTab: true },
+        ),
+      ).toEqual({ ok: true });
+      expect(createTab).toHaveBeenCalledWith({
+        url: 'file:///C:/docs/spec.pdf',
+        active: false,
+      });
+    });
+
+    it('returns file-url-blocked when the browser rejects file:// navigation', async () => {
+      vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([]);
+      vi.spyOn(fakeBrowser.tabs, 'update').mockRejectedValue(
+        new Error('Illegal URL: file:///C:/docs/index.html'),
+      );
+      vi.spyOn(fakeBrowser.tabs, 'create').mockRejectedValue(
+        new Error('Cannot navigate to a file URL without local file access.'),
+      );
+
+      expect(
+        await openEntry({
+          kind: 'bookmark',
+          title: 'Local Doc',
+          url: 'file:///C:/docs/index.html',
+        }),
+      ).toEqual({ ok: false, reason: 'file-url-blocked' });
+
+      expect(
+        await openEntry(
+          {
+            kind: 'top',
+            title: 'Local Doc',
+            url: 'file:///C:/docs/index.html',
+          },
+          { openInNewTab: true },
+        ),
+      ).toEqual({ ok: false, reason: 'file-url-blocked' });
+    });
+
+    it('switches to an already open tab matching a file:// URL before calling tabs.update/create with url', async () => {
+      vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([
+        {
+          ...mockTab,
+          id: 77,
+          windowId: 5,
+          title: 'Local Doc',
+          url: 'file:///C:/docs/index.html',
+        },
+      ]);
+      const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
+      const updateWindow = vi.spyOn(fakeBrowser.windows, 'update').mockResolvedValue(mockWindow);
+      const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
+
+      expect(
+        await openEntry(
+          {
+            kind: 'bookmark',
+            title: 'Local Doc',
+            url: 'file:///C:/docs/index.html',
+          },
+          { openInNewTab: true },
+        ),
+      ).toEqual({ ok: true });
+
+      expect(updateTab).toHaveBeenCalledWith(77, { active: true });
+      expect(updateWindow).toHaveBeenCalledWith(5, { focused: true });
+      expect(createTab).not.toHaveBeenCalled();
+    });
+
+    it('still succeeds on file:// open-tab fallback when focusing the window fails', async () => {
+      vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([
+        {
+          ...mockTab,
+          id: 88,
+          windowId: 9,
+          title: 'Notes',
+          url: 'file:///Users/alice/notes.html',
+        },
+      ]);
+      const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
+      vi.spyOn(fakeBrowser.windows, 'update').mockRejectedValue(new Error('Window unavailable'));
+
+      expect(
+        await openEntry({
+          kind: 'bookmark',
+          title: 'Notes',
+          url: 'file:///Users/alice/notes.html',
+        }),
+      ).toEqual({ ok: true });
+      expect(updateTab).toHaveBeenCalledWith(88, { active: true });
+    });
+
+    it('opens regular https:// entries and reports failed when creation is rejected', async () => {
+      const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
+      const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockRejectedValue(new Error('Failed'));
+
+      expect(
+        await openEntry({
+          kind: 'bookmark',
+          title: 'Example',
+          url: 'https://example.com/',
+        }),
+      ).toEqual({ ok: true });
+      expect(updateTab).toHaveBeenCalledWith({ url: 'https://example.com/' });
+
+      expect(
+        await openEntry(
+          {
+            kind: 'bookmark',
+            title: 'Example',
+            url: 'https://example.com/',
+          },
+          { openInNewTab: true },
+        ),
+      ).toEqual({ ok: false, reason: 'failed' });
+      expect(createTab).toHaveBeenCalledWith({ url: 'https://example.com/', active: false });
+    });
+
+    it('returns failed (not file-url-blocked) when switching to a stale open file:// tab fails', async () => {
+      vi.spyOn(fakeBrowser.tabs, 'update').mockRejectedValue(new Error('No tab with id'));
+
+      expect(
+        await openEntry({
+          kind: 'tab',
+          tabId: 999,
+          windowId: 1,
+          title: 'Stale Local Tab',
+          url: 'file:///C:/docs/stale.html',
+        }),
+      ).toEqual({ ok: false, reason: 'failed' });
+    });
   });
 });

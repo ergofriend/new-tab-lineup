@@ -1,6 +1,12 @@
 import { attachFaviconContrast } from './favicon-contrast';
 import { t, quantity } from './language';
-import { formatHost, getFaviconUrl, isHttpUrl } from './services/browser-data';
+import { formatHost, getFaviconUrl, isFileUrl, isHttpUrl } from './services/browser-data';
+import {
+  computeSonnerSwipeOffset,
+  getSwipeDragThreshold,
+  shouldDismissSonnerSwipe,
+  TOAST_GAP_PX,
+} from './toast-timer';
 import type { BookmarkBarItem, SavedCategory, EntryKind, UnifiedEntry } from './types';
 
 const BADGE_META: Record<EntryKind, { cls: string; label: string; ja: string }> = {
@@ -214,8 +220,9 @@ export function renderBookmarksBar(
     // Chromium blocks direct navigation to internal schemes (e.g. chrome://) from extension pages.
     if (!isHttpUrl(item.url)) {
       const entry: UnifiedEntry = { kind: 'bookmark', title: item.title, url: item.url };
+      const fileUrl = isFileUrl(item.url);
       anchor.addEventListener('click', (event) => {
-        if (event.shiftKey || event.altKey) return;
+        if (!fileUrl && (event.shiftKey || event.altKey)) return;
         event.preventDefault();
         onOpen(entry, { openInNewTab: event.ctrlKey || event.metaKey });
       });
@@ -445,4 +452,338 @@ export function renderSavedList(
   if (!categories.length) fragment.append(t('保存したフォルダーはありません', 'No saved folders'));
   container.replaceChildren(fragment);
   if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
+}
+
+export interface FileUrlToastItem {
+  id: string;
+  key: string;
+  urls: readonly string[];
+  copied: boolean;
+  copyFailed?: boolean;
+}
+
+export interface ToastStackHandlers {
+  onCopy: (id: string) => void;
+  onDismiss: (id: string, options?: { swipeOut?: boolean }) => void;
+  onSwipeStart?: () => void;
+  onSwipeEnd?: () => void;
+}
+
+const activeSwipeCancels = new WeakMap<HTMLElement, () => boolean>();
+const toasterElements = new WeakMap<HTMLElement, Map<string, HTMLLIElement>>();
+
+function getToasterElementMap(toaster: HTMLElement): Map<string, HTMLLIElement> {
+  let map = toasterElements.get(toaster);
+  if (!map) {
+    map = new Map<string, HTMLLIElement>();
+    toasterElements.set(toaster, map);
+  }
+  return map;
+}
+
+function createCloseIconSvg(): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', 'M3 3l6 6M9 3l-6 6');
+  svg.append(path);
+  return svg;
+}
+
+function attachToastSwipeHandlers(
+  li: HTMLLIElement,
+  id: string,
+  handlers: ToastStackHandlers,
+): void {
+  let activePointerId: number | null = null;
+  let pointerType = 'mouse';
+  let startY = 0;
+  let lastY = 0;
+  let startTime = 0;
+  let dragging = false;
+  let lastDirection: 'down' | 'up' = 'down';
+  let suppressClick = false;
+
+  const cancelDrag = (): boolean => {
+    if (activePointerId === null && !dragging) return false;
+    const wasDragging = dragging;
+    const pid = activePointerId;
+    activePointerId = null;
+    dragging = false;
+    li.dataset.swiping = 'false';
+    li.style.setProperty('--swipe-y', '0px');
+    li.style.removeProperty('--swipe-opacity');
+    if (pid !== null && li.hasPointerCapture?.(pid)) {
+      li.releasePointerCapture?.(pid);
+    }
+    if (wasDragging) {
+      handlers.onSwipeEnd?.();
+    }
+    return wasDragging;
+  };
+
+  activeSwipeCancels.set(li, cancelDrag);
+
+  li.addEventListener('click', (event) => {
+    if (suppressClick) {
+      suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+
+  li.addEventListener('pointerdown', (event) => {
+    if (li.dataset.removed === 'true') return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest('button')) return;
+
+    activePointerId = event.pointerId;
+    pointerType = event.pointerType || 'mouse';
+    startY = event.clientY;
+    lastY = event.clientY;
+    startTime = performance.now();
+    dragging = false;
+    lastDirection = 'down';
+  });
+
+  li.addEventListener('pointermove', (event) => {
+    if (activePointerId === null || event.pointerId !== activePointerId) return;
+    const rawDeltaY = event.clientY - startY;
+
+    if (!dragging) {
+      if (Math.abs(rawDeltaY) < getSwipeDragThreshold(pointerType)) return;
+      dragging = true;
+      li.dataset.swiping = 'true';
+      li.setPointerCapture?.(event.pointerId);
+      handlers.onSwipeStart?.();
+    }
+
+    if (event.clientY > lastY) lastDirection = 'down';
+    else if (event.clientY < lastY) lastDirection = 'up';
+    lastY = event.clientY;
+
+    const offsetY = computeSonnerSwipeOffset(rawDeltaY);
+    li.style.setProperty('--swipe-y', `${offsetY}px`);
+    li.style.setProperty(
+      '--swipe-opacity',
+      String(offsetY > 0 ? Math.max(0.2, 1 - offsetY / 160) : 1),
+    );
+  });
+
+  li.addEventListener('pointerup', (event) => {
+    if (activePointerId === null || event.pointerId !== activePointerId) return;
+    const pid = activePointerId;
+    activePointerId = null;
+
+    if (!dragging) return;
+    dragging = false;
+    li.dataset.swiping = 'false';
+    if (li.hasPointerCapture?.(pid)) {
+      li.releasePointerCapture?.(pid);
+    }
+    handlers.onSwipeEnd?.();
+
+    suppressClick = true;
+    setTimeout(() => {
+      suppressClick = false;
+    }, 0);
+
+    const rawDeltaY = event.clientY - startY;
+    const durationMs = performance.now() - startTime;
+    if (shouldDismissSonnerSwipe({ deltaY: rawDeltaY, durationMs, lastDirection })) {
+      handlers.onDismiss(id, { swipeOut: true });
+      return;
+    }
+
+    li.style.setProperty('--swipe-y', '0px');
+    li.style.removeProperty('--swipe-opacity');
+  });
+
+  li.addEventListener('pointercancel', (event) => {
+    if (activePointerId !== null && event.pointerId === activePointerId) {
+      cancelDrag();
+    }
+  });
+}
+
+function updateToastElementContent(li: HTMLLIElement, item: FileUrlToastItem): void {
+  const isMultiple = item.urls.length > 1;
+  const primaryUrl = item.urls[0] ?? '';
+
+  const message = li.querySelector('.toast-message');
+  if (message) {
+    message.textContent = isMultiple
+      ? t(
+          `ブラウザの制限で ${item.urls.length} 件の file:// を直接開けません`,
+          `Browser restrictions prevent opening ${item.urls.length} file:// links`,
+        )
+      : t(
+          'ブラウザの制限で file:// を直接開けません',
+          'Browser restrictions prevent opening file:// links',
+        );
+  }
+
+  const urlEl = li.querySelector<HTMLElement>('.toast-url');
+  if (urlEl) {
+    urlEl.title = item.urls.join('\n');
+    urlEl.textContent = isMultiple
+      ? `${primaryUrl} (${t(`ほか${item.urls.length - 1}件`, `+${item.urls.length - 1} more`)})`
+      : primaryUrl;
+  }
+
+  const actionBtn = li.querySelector<HTMLButtonElement>('.toast-action-btn');
+  if (actionBtn) {
+    actionBtn.classList.toggle('is-copied', item.copied);
+    if (item.copied) {
+      actionBtn.textContent = t('コピー済み', 'Copied');
+    } else if (item.copyFailed) {
+      actionBtn.textContent = t('コピー失敗', 'Copy failed');
+    } else {
+      actionBtn.textContent = isMultiple
+        ? t('URL をコピー', 'Copy URLs')
+        : t('URL をコピー', 'Copy URL');
+    }
+    actionBtn.setAttribute(
+      'aria-label',
+      isMultiple
+        ? t(
+            `${item.urls.length} 件の file:// URL をコピー`,
+            `Copy ${item.urls.length} file:// URLs`,
+          )
+        : t(`${primaryUrl} をコピー`, `Copy ${primaryUrl}`),
+    );
+  }
+
+  const closeBtn = li.querySelector<HTMLButtonElement>('.toast-close-btn');
+  if (closeBtn) {
+    const closeTitle = t('閉じる', 'Dismiss');
+    closeBtn.title = closeTitle;
+    closeBtn.setAttribute('aria-label', t('通知を閉じる', 'Dismiss notification'));
+  }
+}
+
+function createToastElement(item: FileUrlToastItem, handlers: ToastStackHandlers): HTMLLIElement {
+  const li = document.createElement('li');
+  li.className = 'toast';
+  li.setAttribute('role', 'status');
+  li.setAttribute('aria-live', 'polite');
+  li.setAttribute('aria-atomic', 'true');
+  li.dataset.toastId = item.id;
+  li.dataset.mounted = 'false';
+  li.dataset.swiping = 'false';
+  li.dataset.removed = 'false';
+  li.style.setProperty('--swipe-y', '0px');
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'toast-close-btn';
+  closeBtn.append(createCloseIconSvg());
+  closeBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    handlers.onDismiss(item.id);
+  });
+
+  const inner = document.createElement('div');
+  inner.className = 'toast-inner';
+
+  const body = document.createElement('div');
+  body.className = 'toast-body';
+
+  const message = document.createElement('p');
+  message.className = 'toast-message';
+
+  const urlEl = document.createElement('span');
+  urlEl.className = 'toast-url';
+
+  body.append(message, urlEl);
+
+  const actionBtn = document.createElement('button');
+  actionBtn.type = 'button';
+  actionBtn.className = 'toast-action-btn';
+  actionBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    handlers.onCopy(item.id);
+  });
+
+  inner.append(body, actionBtn);
+  li.append(closeBtn, inner);
+
+  updateToastElementContent(li, item);
+  attachToastSwipeHandlers(li, item.id, handlers);
+
+  return li;
+}
+
+export function renderToastStack(
+  toaster: HTMLElement,
+  items: readonly FileUrlToastItem[],
+  handlers: ToastStackHandlers,
+): void {
+  const existingById = getToasterElementMap(toaster);
+  const activeElements: HTMLLIElement[] = [];
+  const newlyCreated: HTMLLIElement[] = [];
+
+  for (const item of items) {
+    let li = existingById.get(item.id);
+    if (li && li.dataset.removed !== 'true') {
+      updateToastElementContent(li, item);
+    } else {
+      li = createToastElement(item, handlers);
+      existingById.set(item.id, li);
+      toaster.appendChild(li);
+      newlyCreated.push(li);
+    }
+    activeElements.push(li);
+  }
+
+  let cumulativeOffset = 0;
+  activeElements.forEach((li, index) => {
+    li.dataset.index = String(index);
+    li.dataset.front = String(index === 0);
+    li.style.setProperty('--index', String(index));
+    li.style.setProperty('--z-index', String(activeElements.length - index));
+    li.style.setProperty('--offset', `${cumulativeOffset}px`);
+    const height = li.offsetHeight || 64;
+    cumulativeOffset += height + TOAST_GAP_PX;
+  });
+
+  for (const li of newlyCreated) {
+    li.getBoundingClientRect?.();
+    li.dataset.mounted = 'true';
+  }
+}
+
+export function markToastRemoving(
+  toaster: HTMLElement,
+  id: string,
+  options?: { swipeOut?: boolean },
+): HTMLLIElement | null {
+  const existingById = getToasterElementMap(toaster);
+  const li = existingById.get(id);
+  if (!li || li.dataset.removed === 'true') return null;
+
+  existingById.delete(id);
+  li.dataset.removed = 'true';
+  if (options?.swipeOut) {
+    li.dataset.swipeOut = 'true';
+  }
+  li.inert = true;
+  return li;
+}
+
+export function cancelActiveToastSwipe(toaster: HTMLElement): boolean {
+  let cancelled = false;
+  for (const li of getToasterElementMap(toaster).values()) {
+    const cancel = activeSwipeCancels.get(li);
+    if (cancel?.()) cancelled = true;
+  }
+  return cancelled;
 }

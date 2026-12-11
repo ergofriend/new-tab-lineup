@@ -1,17 +1,31 @@
 import { t, quantity, setLanguage } from './language';
 import { browser } from 'wxt/browser';
 import {
+  cancelActiveToastSwipe,
   observeDashboardLayout,
   getRequiredElement,
   getSearchOptionId,
+  markToastRemoving,
   renderBookmarksBar,
+  renderToastStack,
   renderSavedList,
   renderCategoryChoices,
   renderEntryList,
   updateActiveSearchResult,
+  type FileUrlToastItem,
 } from './render';
 import { buildUnifiedSearchResults, getEntryIdentity } from './search';
 import { handleSearchShortcut } from './shortcuts';
+import {
+  createToastTimer,
+  TOAST_AUTO_DISMISS_MS,
+  TOAST_COPIED_DISMISS_MS,
+  TOAST_EXIT_MS,
+  TOAST_MAX_VISIBLE,
+  upsertToastStack,
+  type ToastPauseReason,
+  type ToastTimer,
+} from './toast-timer';
 import {
   closeTab,
   loadSavedCategories,
@@ -45,6 +59,7 @@ import type {
 const searchInput = getRequiredElement('search-input', HTMLInputElement);
 const searchBox = searchInput.closest<HTMLElement>('.search-box');
 const bookmarksBarEl = getRequiredElement('bookmarks-bar', HTMLElement);
+const toasterEl = getRequiredElement('file-url-toaster', HTMLOListElement);
 const searchResultsSection = getRequiredElement('search-results-section', HTMLElement);
 const searchResultsList = getRequiredElement('search-results-list', HTMLUListElement);
 const dashboardGrid = getRequiredElement('dashboard-grid', HTMLElement);
@@ -103,16 +118,206 @@ let topSites: TopSiteEntry[] = [];
 let allBookmarks: BookmarkEntry[] = [];
 let currentSearchResults: UnifiedEntry[] = [];
 let activeResultIndex = 0;
+interface ManagedToast extends FileUrlToastItem {
+  timer: ToastTimer;
+}
+
 let lastSearchQuery = '';
 let searchSeq = 0;
 let searchTimer: number | undefined;
+let toastSeq = 0;
+let toastStack: ManagedToast[] = [];
+const toastPauseReasons = new Set<ToastPauseReason>();
+if (document.hidden) {
+  toastPauseReasons.add('hidden');
+}
+
+function syncToasterExpanded(): void {
+  const expanded =
+    toastStack.length > 0 && (toastPauseReasons.has('hover') || toastPauseReasons.has('focus'));
+  toasterEl.dataset.expanded = String(expanded);
+}
+
+function pauseAllToasts(reason: ToastPauseReason): void {
+  toastPauseReasons.add(reason);
+  for (const toast of toastStack) {
+    toast.timer.pause(reason);
+  }
+  syncToasterExpanded();
+}
+
+function resumeAllToasts(reason: ToastPauseReason): void {
+  toastPauseReasons.delete(reason);
+  for (const toast of toastStack) {
+    toast.timer.resume(reason);
+  }
+  syncToasterExpanded();
+}
+
+function removeToastElement(id: string, options?: { swipeOut?: boolean }): void {
+  const li = markToastRemoving(toasterEl, id, options);
+  if (!li) return;
+  if (document.activeElement instanceof HTMLElement && li.contains(document.activeElement)) {
+    document.activeElement.blur();
+  }
+  window.setTimeout(() => {
+    li.remove();
+  }, TOAST_EXIT_MS);
+}
+
+function drawFileUrlToasts(): void {
+  renderToastStack(toasterEl, toastStack, {
+    onCopy: (id) => {
+      void copyFileToastUrls(id);
+    },
+    onDismiss: (id, options) => {
+      dismissFileUrlToast(id, options);
+    },
+    onSwipeStart: () => {
+      pauseAllToasts('press');
+    },
+    onSwipeEnd: () => {
+      resumeAllToasts('press');
+    },
+  });
+  syncToasterExpanded();
+}
+
+function showFileUrlNotice(urls: readonly string[]): void {
+  if (urls.length === 0) return;
+  const key = urls.join('\n');
+  const existing = toastStack.find((item) => item.key === key);
+
+  if (existing) {
+    existing.copied = false;
+    existing.copyFailed = false;
+    const { items } = upsertToastStack(toastStack, existing, TOAST_MAX_VISIBLE);
+    toastStack = items;
+    existing.timer.start(TOAST_AUTO_DISMISS_MS);
+    drawFileUrlToasts();
+    return;
+  }
+
+  const id = 'file-url-toast-' + String(++toastSeq);
+  const timer = createToastTimer(
+    () => {
+      dismissFileUrlToast(id);
+    },
+    { initialPauseReasons: toastPauseReasons },
+  );
+  const next: ManagedToast = {
+    id,
+    key,
+    urls: [...urls],
+    copied: false,
+    timer,
+  };
+
+  const { items, evicted } = upsertToastStack(toastStack, next, TOAST_MAX_VISIBLE);
+  toastStack = items;
+  for (const old of evicted) {
+    old.timer.stop();
+    removeToastElement(old.id);
+  }
+  timer.start(TOAST_AUTO_DISMISS_MS);
+  drawFileUrlToasts();
+}
+
+function dismissFileUrlToast(id: string, options?: { swipeOut?: boolean }): void {
+  const target = toastStack.find((item) => item.id === id);
+  if (!target) return;
+  target.timer.stop();
+  toastStack = toastStack.filter((item) => item.id !== id);
+  removeToastElement(id, options);
+
+  if (toastStack.length === 0) {
+    toastPauseReasons.delete('hover');
+    toastPauseReasons.delete('press');
+    toastPauseReasons.delete('focus');
+  }
+  drawFileUrlToasts();
+}
+
+function dismissAllFileUrlToasts(): void {
+  if (toastStack.length === 0) return;
+  const current = toastStack;
+  toastStack = [];
+  for (const toast of current) {
+    toast.timer.stop();
+    removeToastElement(toast.id);
+  }
+  toastPauseReasons.delete('hover');
+  toastPauseReasons.delete('press');
+  toastPauseReasons.delete('focus');
+  drawFileUrlToasts();
+}
+
+async function copyFileToastUrls(id: string): Promise<void> {
+  const current = toastStack.find((item) => item.id === id);
+  if (!current) return;
+  try {
+    await navigator.clipboard.writeText(current.urls.join('\n'));
+    if (!toastStack.includes(current)) return;
+    current.copied = true;
+    current.copyFailed = false;
+    drawFileUrlToasts();
+    current.timer.start(TOAST_COPIED_DISMISS_MS);
+  } catch {
+    if (!toastStack.includes(current)) return;
+    current.copied = false;
+    current.copyFailed = true;
+    drawFileUrlToasts();
+  }
+}
+
+toasterEl.addEventListener('pointerenter', (event) => {
+  if (event.pointerType === 'mouse' && toastStack.length > 0) {
+    pauseAllToasts('hover');
+  }
+});
+toasterEl.addEventListener('pointerleave', (event) => {
+  if (event.pointerType === 'mouse') {
+    resumeAllToasts('hover');
+  }
+});
+toasterEl.addEventListener('pointerdown', () => {
+  if (toastStack.length > 0) {
+    pauseAllToasts('press');
+  }
+});
+window.addEventListener('pointerup', () => {
+  resumeAllToasts('press');
+});
+window.addEventListener('pointercancel', () => {
+  resumeAllToasts('press');
+});
+toasterEl.addEventListener('focusin', () => {
+  if (toastStack.length > 0) {
+    pauseAllToasts('focus');
+  }
+});
+toasterEl.addEventListener('focusout', (event) => {
+  if (event.relatedTarget instanceof Node && toasterEl.contains(event.relatedTarget)) return;
+  resumeAllToasts('focus');
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseAllToasts('hidden');
+  else resumeAllToasts('hidden');
+});
 
 async function openEntryAndRecover(
   entry: UnifiedEntry,
   options: { openInNewTab: boolean },
 ): Promise<void> {
-  const opened = await openEntry(entry, options);
-  if (!opened && (entry.kind === 'tab' || entry.kind === 'closed')) {
+  const result = await openEntry(entry, options);
+  if (result.ok) {
+    dismissAllFileUrlToasts();
+    return;
+  }
+  if (result.reason === 'file-url-blocked') {
+    showFileUrlNotice([entry.url]);
+  }
+  if (entry.kind === 'tab' || entry.kind === 'closed') {
     scheduleTabsAndSessionsRefresh();
   }
 }
@@ -398,10 +603,31 @@ document.addEventListener('keydown', (event) => {
   )
     return;
 
+  if (event.key === 'Escape' && cancelActiveToastSwipe(toasterEl)) {
+    event.preventDefault();
+    return;
+  }
+
+  if (
+    event.key === 'Escape' &&
+    toastStack.length > 0 &&
+    toasterEl.contains(document.activeElement)
+  ) {
+    event.preventDefault();
+    dismissFileUrlToast(toastStack[0].id);
+    return;
+  }
+
   if (event.key === 'Escape' && searchInput.value) {
     event.preventDefault();
     searchInput.value = '';
     clearSearchState();
+    return;
+  }
+
+  if (event.key === 'Escape' && toastStack.length > 0) {
+    event.preventDefault();
+    dismissFileUrlToast(toastStack[0].id);
     return;
   }
 
@@ -474,6 +700,7 @@ languageSelect.addEventListener('change', () => {
   window.localStorage.setItem(languageKey, languageSelect.value);
   applyLanguage(languageSelect.value);
   savedStatus.textContent = '';
+  drawFileUrlToasts();
   drawSaved();
   renderDashboard();
   refreshActiveSearchIfNeeded();
@@ -563,20 +790,60 @@ function drawSaved() {
 }
 
 async function openSavedEntry(entry: UnifiedEntry, options: { openInNewTab: boolean }) {
-  if (!(await openEntry(entry, options)))
-    savedStatus.textContent = t('ページを開けませんでした', 'Could not open the page');
+  const result = await openEntry(entry, options);
+  if (result.ok) {
+    dismissAllFileUrlToasts();
+    return;
+  }
+  if (result.reason === 'file-url-blocked') {
+    showFileUrlNotice([entry.url]);
+    savedStatus.textContent = t(
+      'ブラウザの制限で file:// を直接開けませんでした',
+      'Browser restrictions prevented opening the file:// link',
+    );
+    return;
+  }
+  savedStatus.textContent = t('ページを開けませんでした', 'Could not open the page');
 }
 async function openSavedCategory(category: SavedCategory) {
   const results = await Promise.all(
-    category.tabs.map((tab) => openEntry({ kind: 'bookmark', ...tab }, { openInNewTab: true })),
+    category.tabs.map(async (tab) => ({
+      url: tab.url,
+      result: await openEntry({ kind: 'bookmark', ...tab }, { openInNewTab: true }),
+    })),
   );
-  const failed = results.filter((ok) => !ok).length;
-  savedStatus.textContent = failed
-    ? t(failed + '件のタブを開けませんでした', 'Could not open ' + quantity(failed, '件', 'tab'))
-    : t(
-        category.tabs.length + '件のタブを開きました',
-        'Opened ' + quantity(category.tabs.length, '件', 'tab'),
-      );
+  const blockedFileUrls = results
+    .filter(({ result }) => !result.ok && result.reason === 'file-url-blocked')
+    .map(({ url }) => url);
+  const uniqueBlockedFileUrls = Array.from(new Set(blockedFileUrls));
+  const failed = results.filter(({ result }) => !result.ok).length;
+
+  if (uniqueBlockedFileUrls.length > 0) {
+    showFileUrlNotice(uniqueBlockedFileUrls);
+  } else if (failed === 0) {
+    dismissAllFileUrlToasts();
+  }
+
+  if (failed === 0) {
+    savedStatus.textContent = t(
+      category.tabs.length + '件のタブを開きました',
+      'Opened ' + quantity(category.tabs.length, '件', 'tab'),
+    );
+    return;
+  }
+
+  if (blockedFileUrls.length === failed) {
+    savedStatus.textContent = t(
+      failed + '件の file:// タブはブラウザの制限により直接開けませんでした',
+      'Browser restrictions prevented opening ' + quantity(failed, '件', 'file:// tab'),
+    );
+    return;
+  }
+
+  savedStatus.textContent = t(
+    failed + '件のタブを開けませんでした',
+    'Could not open ' + quantity(failed, '件', 'tab'),
+  );
 }
 
 async function refreshSaved() {
@@ -689,7 +956,8 @@ pageForm.addEventListener('submit', (event) => {
 async function submitPage() {
   if (addPageButton.disabled) return;
   const previous = pageIndex === undefined ? undefined : pageFolder.tabs[pageIndex];
-  if (previous?.url !== pageUrl.value && !isHttpUrl(pageUrl.value)) {
+  const inputUrl = pageUrl.value.trim();
+  if (previous?.url !== inputUrl && !isHttpUrl(inputUrl)) {
     pageError.textContent = t(
       'https:// または http:// で始まるURLを入力してください',
       'Enter a URL starting with https:// or http://',

@@ -211,4 +211,33 @@ describe('omnibox', () => {
     await openOmniboxTarget('https://docs.example.com/', 'newBackgroundTab', cached);
     expect(createTab).toHaveBeenCalledWith({ url: 'https://docs.example.com/', active: false });
   });
+
+  it('switches to an existing open file:// tab or navigates directly when none is open', async () => {
+    const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
+    const updateWindow = vi.spyOn(fakeBrowser.windows, 'update').mockResolvedValue(mockWindow);
+    const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
+    const queryTabs = vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([
+      {
+        ...mockTab,
+        id: 55,
+        windowId: 3,
+        title: 'Local Index',
+        url: 'file:///C:/docs/index.html',
+      },
+    ]);
+
+    expect(await openOmniboxTarget('file:///C:/docs/index.html', 'currentTab')).toBe(true);
+    expect(updateTab).toHaveBeenCalledWith(55, { active: true });
+    expect(updateWindow).toHaveBeenCalledWith(3, { focused: true });
+
+    queryTabs.mockResolvedValue([]);
+    expect(await openOmniboxTarget('file:///C:/docs/other.html', 'currentTab')).toBe(true);
+    expect(updateTab).toHaveBeenLastCalledWith({ url: 'file:///C:/docs/other.html' });
+
+    expect(await openOmniboxTarget('file:///C:/docs/other.html', 'newForegroundTab')).toBe(true);
+    expect(createTab).toHaveBeenLastCalledWith({
+      url: 'file:///C:/docs/other.html',
+      active: true,
+    });
+  });
 });
