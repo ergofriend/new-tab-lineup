@@ -2,6 +2,8 @@
 
 A new tab page for Chrome and Firefox, available in English and Japanese.
 
+Install: [Chrome Web Store](https://chromewebstore.google.com/detail/new-tab-lineup/plejaonffgfmdllgpiheakgplnbipcbn) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/new-tab-lineup/)
+
 - **Search in one place** across open tabs, recently closed tabs, bookmarks, and browsing history.
 - **Jump to a site** from your bookmarks bar or your list of frequently visited sites.
 - **Save pages in folders** and reopen a whole project with one click.
