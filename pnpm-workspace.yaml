@@ -1,3 +1,5 @@
 allowBuilds:
   esbuild: true
   spawn-sync: false
+blockExoticSubdeps: true
+minimumReleaseAge: 4320

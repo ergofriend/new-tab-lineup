@@ -2,10 +2,11 @@
 
 ## Build the packages
 
-Use a clean checkout of the commit you intend to submit. For an update, set a new version in `package.json` before building. Record the commit and version together so the extension and its review source can be traced to the same revision. The commands below were tested with Node.js 26.14.0 and pnpm 11.21.0.
+Use a clean checkout of the commit you intend to submit. For an update, set a new version in `package.json` before building. Record the commit and version together so the extension and its review source can be traced to the same revision. The commands below were tested with Node.js 26.15.0 and pnpm 11.21.0.
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm exec wxt prepare
 pnpm check
 pnpm zip
 pnpm exec wxt zip -b firefox
@@ -19,7 +20,19 @@ WXT writes three files to `.output/`. Replace `<version>` with the version in `p
 | `new-tab-lineup-<version>-firefox.zip` | Firefox Add-ons extension upload  |
 | `new-tab-lineup-<version>-sources.zip` | Firefox source-code review upload |
 
-Open both extension ZIPs. Each must contain `manifest.json` at the root, `newtab.html`, and the scripts, styles, and icons the build references. Check the version and target (Chrome MV3, Firefox MV2). The source ZIP should include `entrypoints/`, `public/icon/`, `wxt.config.ts`, `package.json`, and `pnpm-lock.yaml`. To reproduce the Firefox build, extract that ZIP and run `pnpm install --frozen-lockfile` followed by `pnpm exec wxt build -b firefox`. The resulting extension is in `.output/firefox-mv2/`.
+Open both extension ZIPs. Each must contain `manifest.json` at the root, `newtab.html`, and the scripts, styles, and icons the build references. Check the version and target (Chrome MV3, Firefox MV2). The source ZIP should include `entrypoints/`, `public/icon/`, `wxt.config.ts`, `package.json`, `pnpm-lock.yaml`, and `pnpm-workspace.yaml`. To reproduce the Firefox build, extract that ZIP and run `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm exec wxt prepare`, and `pnpm exec wxt build -b firefox`. The resulting extension is in `.output/firefox-mv2/`.
+
+### Automated GitHub Release workflow
+
+From a clean, up-to-date `main` checkout, run `pnpm check` first, then bump `package.json`, create the release commit, and tag `vX.Y.Z` in one step with `pnpm version` (`patch`, `minor`, or `major`; add `-m "chore: bump version to %s"` if you want a custom commit message). Push the branch and tag to trigger `.github/workflows/release.yml`:
+
+```sh
+pnpm check
+pnpm version patch
+git push origin main --follow-tags
+```
+
+The workflow checks that the tag matches `package.json`, runs `pnpm check`, builds the three ZIP archives, verifies both manifests, generates `SHA256SUMS.txt`, and publishes all four files to a GitHub Release in an isolated publish job. You can also trigger the workflow manually (`workflow_dispatch`) for a dry-run build whose outputs are uploaded as workflow artifacts without creating a release. After downloading release assets, verify them with `sha256sum -c SHA256SUMS.txt`.
 
 ## Submit to Chrome
 
