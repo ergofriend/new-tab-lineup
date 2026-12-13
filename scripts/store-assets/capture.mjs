@@ -10,7 +10,7 @@ async function screenshot(page, file) {
   const icons = page.locator('img.favicon[src]:visible');
   await expect(icons.first()).toBeVisible();
   await icons.evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
-  await page.screenshot({ path: file });
+  await page.screenshot({ path: file, animations: 'disabled' });
 }
 
 async function capture(browserType, store, build) {
