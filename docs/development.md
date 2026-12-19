@@ -8,6 +8,22 @@ Run `pnpm check` to check linting, formatting, and TypeScript types and run the 
 
 For store submissions, see the [release guide](RELEASE.md) and [English and Japanese listing copy](store-listing.md).
 
+## Run dashboard E2E tests
+
+CI builds both targets once and runs every `*.e2e.mjs` suite against those builds. Run the same checks locally from the repository root:
+
+```sh
+pnpm build
+pnpm exec wxt build -b firefox
+pnpm exec playwright install --no-shell chromium firefox
+export CHROME_CHANNEL=chromium
+pnpm test:e2e
+```
+
+On PowerShell, use `$env:CHROME_CHANNEL = 'chromium'` in place of `export`. The Chromium channel runs the full browser in headless mode so keyboard focus matches the desktop browser. On Ubuntu, add `--with-deps` to the install command to install system libraries and Japanese fonts as CI does.
+
+Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Each file exercises both browsers. Node runs up to two files at a time to limit concurrent browser launches.
+
 ## Load the extension in your Chrome profile
 
 1. Run `pnpm build`.

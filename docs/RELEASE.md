@@ -32,7 +32,11 @@ pnpm version patch
 git push origin main --follow-tags
 ```
 
-The workflow checks that the tag matches `package.json`, runs `pnpm check`, builds the three ZIP archives, verifies both manifests, generates `SHA256SUMS.txt`, and publishes all four files to a GitHub Release in an isolated publish job. You can also trigger the workflow manually (`workflow_dispatch`) for a dry-run build whose outputs are uploaded as workflow artifacts without creating a release. After downloading release assets, verify them with `sha256sum -c SHA256SUMS.txt`.
+The workflow checks that the tag matches `package.json`, runs `pnpm check`, builds the three ZIP archives, verifies both manifests, and generates `SHA256SUMS.txt`. A separate job attests all four files on tag pushes. Only then can the publish job download the same artifact by ID and create the GitHub Release. Manual runs (`workflow_dispatch`) build workflow artifacts without attesting or publishing them. After downloading release assets, verify them with `sha256sum -c SHA256SUMS.txt`.
+
+The build uses `ubuntu-24.04`. Only attestation and publication run on [`ubuntu-slim`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners), with 5- and 10-minute limits respectively. Both jobs consume the same build artifact. Publication regenerates the checksum list in the expected order and checks the entire file before creating the release.
+
+For the optional [manual store workflow](STORE_SUBMISSION.md), choose a published, attested release from the history of `main`. Releases through v0.2.0 predate these attestations and cannot pass verification. Use a new release tag for automated submissions. The dashboard instructions below remain available for manual submissions.
 
 ## Submit to Chrome
 

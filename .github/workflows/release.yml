@@ -26,6 +26,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       package_name: ${{ steps.meta.outputs.package_name }}
+      artifact_id: ${{ steps.assets.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,24 +63,54 @@ jobs:
         run: node scripts/ci/stage-release.mjs --stage
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: assets
         with:
           name: release-assets
           path: .output/release-assets/
           if-no-files-found: error
           retention-days: 14
 
-  publish:
-    name: Publish GitHub Release
+  attest:
+    name: Attest release assets
     needs: build
     if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Require the exact build artifact
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          path: release-assets
+          digest-mismatch: error
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/*.zip
+            release-assets/SHA256SUMS.txt
+          create-storage-record: false
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build, attest]
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-assets
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
           path: release-assets
           digest-mismatch: error
 
@@ -113,10 +144,18 @@ jobs:
 
           (
             cd release-assets
-            diff -u <(printf '%s\n' "${CHROME_ZIP}" "${FIREFOX_ZIP}" "${SOURCES_ZIP}") <(awk '{print $2}' SHA256SUMS.txt)
-            sha256sum --strict -c SHA256SUMS.txt
+            expected=$(sha256sum "${CHROME_ZIP}" "${FIREFOX_ZIP}" "${SOURCES_ZIP}" | sha256sum)
+            actual=$(sha256sum < SHA256SUMS.txt)
+            [[ "$expected" == "$actual" ]] || {
+              echo "Release checksums do not match the expected packages" >&2
+              exit 1
+            }
           )
 
+          [[ "$(gh api "repos/${REPO}/commits/refs%2Ftags%2F${RELEASE_TAG}" --jq .sha)" == "${GITHUB_SHA}" ]] || {
+            echo "Release tag moved after the build started" >&2
+            exit 1
+          }
           gh release create "${RELEASE_TAG}" \
             --repo "${REPO}" \
             --verify-tag \

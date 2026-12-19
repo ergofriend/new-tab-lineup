@@ -1,0 +1,120 @@
+name: Submit to stores
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (vX.Y.Z)
+        required: true
+        type: string
+      store:
+        description: Store
+        required: true
+        type: choice
+        options:
+          - chrome
+          - firefox
+          - both
+      dry_run:
+        description: Verify only. Uncheck to submit (Chrome held for manual release, Firefox can go live after review).
+        type: boolean
+        required: true
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: submit-stores
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  verify:
+    if: ${{ github.repository == 'ergofriend/new-tab-lineup' && github.ref == 'refs/heads/main' && inputs.dry_run }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+          package-manager-cache: false
+      - name: Verify release provenance and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/verify-store-release.ts
+
+  chrome:
+    if: >-
+      github.repository == 'ergofriend/new-tab-lineup' && github.ref == 'refs/heads/main' &&
+      github.event.inputs.dry_run == 'false' && (inputs.store == 'chrome' || inputs.store == 'both')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: chrome-store
+    permissions:
+      contents: read
+      attestations: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+          package-manager-cache: false
+      - name: Verify release provenance and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/verify-store-release.ts
+      - name: Obtain short-lived Chrome Web Store credentials
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          access_token_lifetime: 600s
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Submit Chrome package for staged review
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: node scripts/ci/submit-store.ts chrome
+
+  firefox:
+    if: >-
+      github.repository == 'ergofriend/new-tab-lineup' && github.ref == 'refs/heads/main' &&
+      github.event.inputs.dry_run == 'false' && (inputs.store == 'firefox' || inputs.store == 'both')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: firefox-store
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+          package-manager-cache: false
+      - name: Verify release provenance and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/verify-store-release.ts
+      - name: Submit listed Firefox package and reviewer sources
+        env:
+          AMO_ISSUER: ${{ secrets.AMO_ISSUER }}
+          AMO_SECRET: ${{ secrets.AMO_SECRET }}
+        run: node scripts/ci/submit-store.ts firefox

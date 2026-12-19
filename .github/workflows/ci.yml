@@ -36,6 +36,8 @@ jobs:
           package-manager-cache: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
 
       - name: Install and verify
         env:
@@ -52,3 +54,11 @@ jobs:
         run: |
           pnpm build
           pnpm exec wxt build -b firefox
+
+      - name: Install Playwright browsers and system dependencies
+        run: pnpm exec playwright install --with-deps --no-shell chromium firefox
+
+      - name: Run dashboard E2E in Chromium and Firefox
+        env:
+          CHROME_CHANNEL: chromium
+        run: pnpm test:e2e
