@@ -6,6 +6,7 @@ import {
   renderBookmarksBar,
   renderToastStack,
   type FileUrlToastItem,
+  type StatusToastItem,
 } from '../render';
 import {
   computeSonnerSwipeOffset,
@@ -406,6 +407,51 @@ describe('Sonner toast stack, swipe physics, and bookmarks bar', () => {
     expect(li1.dataset.removed).toBe('true');
     expect(li1.dataset.swipeOut).toBe('true');
     expect(li1.inert).toBe(true);
+  });
+
+  it('renders status and error toasts with localized copy and hidden file action controls', () => {
+    const onCopy = vi.fn<(id: string) => void>();
+    const onDismiss = vi.fn<(id: string, options?: { swipeOut?: boolean }) => void>();
+
+    const statusItem: StatusToastItem = {
+      kind: 'status',
+      id: 's1',
+      key: 'status:default:Folder saved',
+      messageJa: 'フォルダーを保存しました',
+      messageEn: 'Folder saved',
+      tone: 'default',
+    };
+    const errorItem: StatusToastItem = {
+      kind: 'status',
+      id: 's2',
+      key: 'status:error:Could not delete the folder',
+      messageJa: 'フォルダーを削除できませんでした',
+      messageEn: 'Could not delete the folder',
+      tone: 'error',
+    };
+
+    renderToastStack(document.body, [statusItem, errorItem], { onCopy, onDismiss });
+    const [li1, li2] = rootContainer.children;
+
+    expect(li1.dataset.tone).toBe('default');
+    expect(li1.getAttribute('role')).toBe('status');
+    expect(li1.querySelector('.toast-message')?.textContent).toBe('フォルダーを保存しました');
+    expect(li1.querySelector('.toast-url')?.hidden).toBe(true);
+    expect(li1.querySelector('.toast-action-btn')?.hidden).toBe(true);
+    expect(li1.querySelector('.toast-icon')?.hidden).toBe(true);
+
+    expect(li2.dataset.tone).toBe('error');
+    expect(li2.getAttribute('role')).toBe('alert');
+    expect(li2.querySelector('.toast-message')?.textContent).toBe(
+      'フォルダーを削除できませんでした',
+    );
+    expect(li2.querySelector('.toast-icon')?.hidden).toBe(false);
+    expect(li2.querySelector('.toast-icon')?.querySelector('svg')).not.toBeNull();
+
+    setLanguage('en');
+    renderToastStack(document.body, [statusItem, errorItem], { onCopy, onDismiss });
+    expect(li1.querySelector('.toast-message')?.textContent).toBe('Folder saved');
+    expect(li2.querySelector('.toast-message')?.textContent).toBe('Could not delete the folder');
   });
 
   it('intercepts Shift and Alt clicks on file:// bookmarks bar links to route through onOpen', () => {

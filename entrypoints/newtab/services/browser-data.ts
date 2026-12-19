@@ -1,4 +1,4 @@
-import { quantity, t } from '../language';
+import { quantity, t, type Language } from '../language';
 import { normalizeDedupUrl } from '../search';
 import { browser, type Browser } from 'wxt/browser';
 import type {
@@ -6,7 +6,6 @@ import type {
   BookmarkEntry,
   ClosedTabEntry,
   DashboardSnapshot,
-  ContentsMode,
   SavedCategory,
   HistoryEntry,
   OpenTabEntry,
@@ -16,13 +15,32 @@ import type {
 
 const NEW_TAB_URL_PREFIXES = ['chrome://newtab', 'edge://newtab', 'brave://newtab', 'about:newtab'];
 
-export function formatHost(rawUrl: string): string {
+export function getDisplayLanguage(preference: string | null): Language {
+  if (preference === 'ja' || preference === 'en') return preference;
+  try {
+    const locale = browser.i18n.getUILanguage();
+    return /^ja(?:[-_]|$)/i.test(locale) ? 'ja' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+export function formatHost(rawUrl: string, { decodePath = false } = {}): string {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol === 'file:') {
       return parsed.href;
     }
-    return parsed.host + (parsed.pathname !== '/' ? parsed.pathname : '');
+    let pathname = parsed.pathname;
+    if (pathname === '/') return parsed.host;
+    if (decodePath) {
+      try {
+        pathname = decodeURI(pathname);
+      } catch {
+        // Keep original pathname when percent-encoding is malformed.
+      }
+    }
+    return parsed.host + pathname;
   } catch {
     return rawUrl;
   }
@@ -146,8 +164,10 @@ export async function fetchOpenTabs(): Promise<OpenTabEntry[]> {
   return entries;
 }
 
-export async function fetchClosedTabs(maxResults = 25): Promise<ClosedTabEntry[]> {
-  const sessions = await browser.sessions.getRecentlyClosed({ maxResults });
+export async function fetchClosedTabs(): Promise<ClosedTabEntry[]> {
+  const sessions = await browser.sessions.getRecentlyClosed({
+    maxResults: browser.sessions.MAX_SESSION_RESULTS ?? 25,
+  });
   const entries: ClosedTabEntry[] = [];
 
   for (const session of sessions) {
@@ -336,30 +356,48 @@ export async function closeTab(tabId: number): Promise<boolean> {
 }
 
 const categoryPrefix = 'saved-category:';
-const listKey = 'saved-show-all';
-const contentsKey = 'saved-contents';
+const orderKey = 'saved-folder-order';
+const pageLimitKey = 'saved-page-limit';
+export type PageLimit = 0 | 3 | 5 | 10 | 'all';
+const legacyContentsKey = 'saved-contents';
 
 const fallbackPrefix = 'clean-new-tab:';
 const fallbackChanged = 'clean-new-tab:saved-changed';
 
 function isSavedKey(key: string) {
-  return key.startsWith(categoryPrefix) || key === listKey || key === contentsKey;
+  return (
+    key.startsWith(categoryPrefix) ||
+    key === orderKey ||
+    key === pageLimitKey ||
+    key === legacyContentsKey
+  );
 }
 
-async function writeSavedValue(key: string, value: SavedCategory | boolean | ContentsMode | null) {
+type SavedValue = SavedCategory | PageLimit | string[] | null;
+
+function writeSavedValue(key: string, value: SavedValue) {
+  return writeSavedValues({ [key]: value });
+}
+
+async function writeSavedValues(values: Record<string, SavedValue>) {
   const local = browser.storage?.local;
-  const fallbackKey = fallbackPrefix + key;
-  // A fallback entry remains authoritative if the extension later gains storage permission.
-  if (!local || window.localStorage.getItem(fallbackKey) !== null) {
-    if (value === null) window.localStorage.removeItem(fallbackKey);
-    else window.localStorage.setItem(fallbackKey, JSON.stringify(value));
-    // Native storage events only reach other documents.
-    window.dispatchEvent(new Event(fallbackChanged));
-  } else if (value === null) {
-    await local.remove(key);
-  } else {
-    await local.set({ [key]: value });
+  const updates: Record<string, SavedValue> = {};
+  const removals: string[] = [];
+  const fallback = window.localStorage;
+  let changed = false;
+  for (const [key, value] of Object.entries(values)) {
+    const fallbackKey = fallbackPrefix + key;
+    // Keep using fallback entries after storage permission becomes available.
+    if (!local || fallback.getItem(fallbackKey) !== null) {
+      if (value === null) fallback.removeItem(fallbackKey);
+      else fallback.setItem(fallbackKey, JSON.stringify(value));
+      changed = true;
+    } else if (value === null) removals.push(key);
+    else updates[key] = value;
   }
+  if (local && Object.keys(updates).length) await local.set(updates);
+  if (local && removals.length) await local.remove(removals);
+  if (changed) window.dispatchEvent(new Event(fallbackChanged));
 }
 
 export async function saveCategory(name: string, tabs: readonly BookmarkBarItem[]) {
@@ -371,7 +409,27 @@ export async function saveCategory(name: string, tabs: readonly BookmarkBarItem[
     created: Date.now(),
     tabs: tabs.map(({ title, url }) => ({ title, url })),
   };
-  await writeSavedValue(categoryPrefix + category.id, category);
+  await navigator.locks.request(orderKey, async () => {
+    const { categories } = await loadSavedCategories();
+    await writeSavedValues({
+      [orderKey]: [...categories.map((item) => item.id), category.id],
+      [categoryPrefix + category.id]: category,
+    });
+  });
+}
+
+export function moveCategory(id: string, targetId: string) {
+  return navigator.locks.request(orderKey, async () => {
+    const { categories } = await loadSavedCategories();
+    const order = categories.map((item) => item.id);
+    const from = order.indexOf(id);
+    const to = order.indexOf(targetId);
+    if (from < 0 || to < 0) throw new Error('Folder not found');
+    if (from === to) return;
+    order.splice(from, 1);
+    order.splice(to, 0, id);
+    await writeSavedValue(orderKey, order);
+  });
 }
 
 export async function renameCategory(id: string, name: string) {
@@ -384,7 +442,7 @@ function makeSavedPage(rawUrl: string, title: string, previousUrl?: string) {
   const input = rawUrl.trim();
   if (input !== previousUrl && !isHttpUrl(input)) throw new Error('Enter an HTTP or HTTPS URL');
   const url = input === previousUrl ? input : new URL(input).href;
-  return { url, title: title.trim() || formatHost(url) };
+  return { url, title: title.trim() || formatHost(url, { decodePath: true }) };
 }
 
 export async function addCategoryPage(id: string, rawUrl: string, title: string) {
@@ -431,12 +489,8 @@ export function removeCategory(id: string) {
   return navigator.locks.request(key, () => writeSavedValue(key, null));
 }
 
-export function saveListMode(all: boolean) {
-  return writeSavedValue(listKey, all);
-}
-
-export function saveContentsMode(mode: ContentsMode) {
-  return writeSavedValue(contentsKey, mode);
+export function savePageLimit(limit: PageLimit) {
+  return writeSavedValue(pageLimitKey, limit);
 }
 
 export async function loadSavedCategories() {
@@ -476,9 +530,25 @@ export async function loadSavedCategories() {
         ),
     )
     .toSorted((a, b) => b.created - a.created || a.id.localeCompare(b.id));
-  const value = data[contentsKey];
-  const contents: ContentsMode = value === 'always' || value === 'single' ? value : 'individual';
-  return { categories, all: data[listKey] === true, contents };
+  // Unordered legacy folders keep their existing newest-first order.
+  const order = data[orderKey];
+  if (Array.isArray(order)) {
+    const ranks = new Map<string, number>();
+    for (const id of order) if (typeof id === 'string' && !ranks.has(id)) ranks.set(id, ranks.size);
+    categories.sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
+  }
+  const limit = data[pageLimitKey];
+  // An explicit count takes precedence over the retired opening mode.
+  const legacy = data[legacyContentsKey];
+  const pageLimit: PageLimit =
+    limit === 0 || limit === 3 || limit === 5 || limit === 10 || limit === 'all'
+      ? limit
+      : legacy === 'single'
+        ? 0
+        : legacy === 'always'
+          ? 'all'
+          : 5;
+  return { categories, pageLimit };
 }
 
 export function onSavedCategoriesChanged(refresh: () => void) {

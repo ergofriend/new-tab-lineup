@@ -1,4 +1,5 @@
 export const TOAST_AUTO_DISMISS_MS = 6000;
+export const TOAST_STATUS_DISMISS_MS = 4000;
 export const TOAST_COPIED_DISMISS_MS = 2000;
 export const TOAST_EXIT_MS = 200;
 export const TOAST_MAX_VISIBLE = 3;

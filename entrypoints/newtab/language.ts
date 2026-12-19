@@ -1,9 +1,8 @@
 export type Language = 'ja' | 'en';
 let language: Language = 'ja';
 
-export function setLanguage(value: string | null): Language {
-  language = value === 'en' ? 'en' : 'ja';
-  return language;
+export function setLanguage(value: Language): void {
+  language = value;
 }
 
 export function t(ja: string, en: string): string {

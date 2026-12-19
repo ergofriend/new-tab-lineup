@@ -3,13 +3,13 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
   onSavedCategoriesChanged,
   loadSavedCategories,
+  moveCategory,
   saveCategory,
   removeCategory,
   renameCategory,
   addCategoryPage,
   changeCategoryPage,
-  saveListMode,
-  saveContentsMode,
+  savePageLimit,
 } from '../services/browser-data';
 
 let storageAvailable = true;
@@ -48,27 +48,39 @@ beforeEach(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { localStorage }));
 });
 afterEach(() => vi.unstubAllGlobals());
-it('defaults to five categories with independently expandable contents', async () => {
+it('defaults to five pages per folder with independently expandable contents', async () => {
   expect(await loadSavedCategories()).toEqual({
-    all: false,
-    contents: 'individual',
+    pageLimit: 5,
     categories: [],
   });
 });
+it.each([true, false])('ignores legacy folder visibility %s', async (value) => {
+  await fakeBrowser.storage.local.set({ 'saved-show-all': value });
+  expect((await loadSavedCategories()).pageLimit).toBe(5);
+});
+it.each([
+  ['individual', 5],
+  ['single', 0],
+  ['always', 'all'],
+  ['unknown', 5],
+] as const)('migrates %s only when no page count exists', async (mode, expected) => {
+  await fakeBrowser.storage.local.set({ 'saved-contents': mode });
+  expect((await loadSavedCategories()).pageLimit).toBe(expected);
+  await savePageLimit(5);
+  expect((await loadSavedCategories()).pageLimit).toBe(5);
+});
+it.each([0, 3, 5, 10, 'all'] as const)('restores %s pages per folder', async (limit) => {
+  await savePageLimit(limit);
+  expect((await loadSavedCategories()).pageLimit).toBe(limit);
+});
 it('keeps concurrent saves separate and retains preference changes when deleting', async () => {
   const tabs = [{ title: 'Docs', url: 'https://example.org/' }];
-  await Promise.all([
-    saveCategory(' A ', tabs),
-    saveCategory('B', tabs),
-    saveListMode(true),
-    saveContentsMode('single'),
-  ]);
+  await Promise.all([saveCategory(' A ', tabs), saveCategory('B', tabs), savePageLimit('all')]);
   const state = await loadSavedCategories();
   expect(state.categories.map((category) => category.name).toSorted()).toEqual(['A', 'B']);
   await removeCategory(state.categories[0].id);
   expect(await loadSavedCategories()).toEqual({
-    all: true,
-    contents: 'single',
+    pageLimit: 'all',
     categories: [state.categories[1]],
   });
 });
@@ -78,6 +90,37 @@ it('rejects empty categories', async () => {
   );
   expect((await loadSavedCategories()).categories).toEqual([]);
 });
+
+const names = async () => (await loadSavedCategories()).categories.map((folder) => folder.name);
+it.each([true, false])(
+  'preserves legacy order and appends after manual moves (%s)',
+  async (available) => {
+    storageAvailable = available;
+    const tabs = [{ title: 'Map', url: 'https://example.org/' }];
+    const legacy = Array.from({ length: 7 }, (_, i) => ({
+      id: String(i),
+      created: i,
+      name: String(i),
+      tabs,
+    }));
+    const records = Object.fromEntries(
+      legacy.map((folder) => ['saved-category:' + folder.id, folder]),
+    );
+    if (available) await fakeBrowser.storage.local.set(records);
+    else
+      for (const [key, folder] of Object.entries(records))
+        window.localStorage.setItem('clean-new-tab:' + key, JSON.stringify(folder));
+    expect(await names()).toEqual(['6', '5', '4', '3', '2', '1', '0']);
+    await moveCategory('6', '3');
+    expect(await names()).toEqual(['5', '4', '3', '6', '2', '1', '0']);
+    await moveCategory('2', '5');
+    await removeCategory('4');
+    await saveCategory('New', tabs);
+    expect(await names()).toEqual(['2', '5', '3', '6', '1', '0', 'New']);
+    await expect(moveCategory('4', '2')).rejects.toThrow('Folder not found');
+    expect((await loadSavedCategories()).categories[0]).toEqual(legacy[2]);
+  },
+);
 
 const read = async () => (await loadSavedCategories()).categories[0];
 
@@ -110,18 +153,17 @@ it('saves and notifies without the extension storage API, preserving data when i
   const refresh = vi.fn<() => void>();
   onSavedCategoriesChanged(refresh);
   await saveCategory('旅行', [{ title: 'Map', url: 'https://example.org/map' }]);
-  await saveListMode(true);
-  await saveContentsMode('single');
-  expect(refresh).toHaveBeenCalledTimes(3);
+  await savePageLimit('all');
+  expect(refresh).toHaveBeenCalledTimes(2);
   const fallback = await loadSavedCategories();
   expect(fallback.categories.map((category) => category.name)).toEqual(['旅行']);
   storageAvailable = true;
   expect((await loadSavedCategories()).categories).toHaveLength(2);
-  expect(await loadSavedCategories()).toMatchObject({ all: true, contents: 'single' });
-  await saveListMode(false);
+  expect(await loadSavedCategories()).toMatchObject({ pageLimit: 'all' });
+  await savePageLimit(3);
   await removeCategory(fallback.categories[0].id);
   const final = await loadSavedCategories();
-  expect(final.all).toBe(false);
+  expect(final.pageLimit).toBe(3);
   expect(final.categories.map((category) => category.name)).toEqual(['既存']);
 });
 

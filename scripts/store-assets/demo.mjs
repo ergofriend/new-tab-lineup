@@ -1,4 +1,4 @@
-export function prepareDemo({ language, sites }) {
+export function prepareDemo({ language, sites, folderPreview = false }) {
   const event = { addListener() {} };
   const entries = sites.map(([ja, en, url], i) => ({
     id: i + 1,
@@ -18,15 +18,28 @@ export function prepareDemo({ language, sites }) {
     group('3', '音楽と映像', 'Music and film', [2, 5, 8]),
   ];
   const pick = (...indices) => indices.map((index) => entries[index]);
+  if (folderPreview) {
+    folders[0].tabs.push(...pick(10));
+    folders[1].tabs.push(...pick(11, 6));
+    localStorage.setItem('clean-new-tab:card-scroll', 'false');
+    localStorage.setItem('clean-new-tab:saved-page-limit', '3');
+  }
   const api = {
     runtime: { id: 'store-preview', getURL: (path) => new URL(path, location.origin).href },
-    tabs: { query: () => pick(0, 1, 2, 9), onCreated: event, onRemoved: event, onUpdated: event },
+    tabs: {
+      query: () => (folderPreview ? pick(0, 1, 2) : pick(0, 1, 2, 9)),
+      onCreated: event,
+      onRemoved: event,
+      onUpdated: event,
+    },
     sessions: {
       getRecentlyClosed: () =>
-        pick(3, 4, 5, 7).map((tab) => ({ tab: { ...tab, sessionId: String(tab.id) } })),
+        (folderPreview ? pick(3, 4, 5) : pick(3, 4, 5, 7)).map((tab) => ({
+          tab: { ...tab, sessionId: String(tab.id) },
+        })),
       onChanged: event,
     },
-    topSites: { get: () => pick(6, 7, 8, 11) },
+    topSites: { get: () => (folderPreview ? pick(6, 7, 8) : pick(6, 7, 8, 11)) },
     bookmarks: {
       getTree: () => [{ children: [{ id: '1', children: pick(6, 9, 8, 11) }] }],
       onCreated: event,

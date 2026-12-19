@@ -61,5 +61,3 @@ export interface SavedCategory {
   created: number;
   tabs: BookmarkBarItem[];
 }
-
-export type ContentsMode = 'individual' | 'always' | 'single';

@@ -20,6 +20,8 @@ Type part of a title or URL. Use the arrow keys to select a match, then press En
 
 Create a folder from open tabs or add a page by URL. The extension stores these folders separately from your browser bookmarks.
 
+Drag folders to reorder them or use the folder menu. Choose how many pages each folder shows initially in Settings. The default is five. Choose 0 to start with all folders collapsed, or select 3, 10, or all pages. Click a folder heading to open or close it independently.
+
 ![The expanded Weekend in Kyoto and Reading list folders in dark mode, each with an Open all pages button](store-assets/chrome/en/03-folders.png)
 
 [Development guide](docs/development.md) · [Privacy policy](docs/PRIVACY_POLICY.md)

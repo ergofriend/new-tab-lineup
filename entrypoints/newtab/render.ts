@@ -1,3 +1,4 @@
+import type { PageLimit } from './services/browser-data';
 import { attachFaviconContrast } from './favicon-contrast';
 import { t, quantity } from './language';
 import { formatHost, getFaviconUrl, isFileUrl, isHttpUrl } from './services/browser-data';
@@ -30,15 +31,30 @@ export function getSearchOptionId(index: number): string {
   return `search-option-${index}`;
 }
 
+// Layout writes inside a resize notification can resize an already measured ancestor.
+export function onNextFrame(callback: () => void) {
+  let pending = false;
+  return () => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      callback();
+    });
+  };
+}
+
 export function observeDashboardLayout(grid: HTMLElement) {
   const panels = Array.from(grid.querySelectorAll<HTMLElement>('.panel'));
-  const observer = new ResizeObserver(() => {
-    const heights = panels.map((panel) => panel.offsetHeight);
-    const tallest = Math.max(...heights);
-    if (!tallest) return;
-    const index = heights.indexOf(tallest);
-    panels.forEach((panel, i) => panel.classList.toggle('panel-tallest', i === index));
-  });
+  const observer = new ResizeObserver(
+    onNextFrame(() => {
+      const heights = panels.map((panel) => panel.offsetHeight);
+      const tallest = Math.max(...heights);
+      if (!tallest) return;
+      const index = heights.indexOf(tallest);
+      panels.forEach((panel, i) => panel.classList.toggle('panel-tallest', i === index));
+    }),
+  );
   panels.forEach((panel) => observer.observe(panel));
 }
 
@@ -158,6 +174,10 @@ export function renderRow(entry: UnifiedEntry, options: RowRenderOptions): HTMLL
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'close-btn';
+    if (entry.kind === 'tab') {
+      li.id = 'tab-' + entry.tabId;
+      btn.id = 'close-tab-' + entry.tabId;
+    }
     btn.title = t('タブを閉じる', 'Close tab');
     btn.setAttribute('aria-label', t(`${entry.title} を閉じる`, `Close ${entry.title}`));
     btn.textContent = '×';
@@ -269,26 +289,147 @@ export function updateActiveSearchResult(
   }
 }
 
-export function renderCategoryChoices(container: HTMLElement, tabs: readonly BookmarkBarItem[]) {
+function createStrokeIconSvg(
+  size: number,
+  paths: readonly string[],
+  options: { className?: string; strokeWidth?: string } = {},
+): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', options.strokeWidth ?? '1.7');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  if (options.className) svg.setAttribute('class', options.className);
+  for (const d of paths) {
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function createFolderIconSvg(size = 18, className = 'folder-icon'): SVGSVGElement {
+  return createStrokeIconSvg(
+    size,
+    ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z'],
+    { className },
+  );
+}
+
+function createChevronIconSvg(): SVGSVGElement {
+  return createStrokeIconSvg(14, ['M9 6l6 6-6 6'], {
+    className: 'folder-chevron',
+    strokeWidth: '1.8',
+  });
+}
+
+function createMoreIconSvg(): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const cx of ['5', '12', '19']) {
+    const circle = document.createElementNS(svg.namespaceURI, 'circle');
+    circle.setAttribute('cx', cx);
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '1.6');
+    svg.append(circle);
+  }
+  return svg;
+}
+
+function createPlusIconSvg(size = 15): SVGSVGElement {
+  return createStrokeIconSvg(size, ['M12 5v14M5 12h14'], { strokeWidth: '1.9' });
+}
+
+export function createAlertIconSvg(size = 15, className = 'alert-icon'): SVGSVGElement {
+  const svg = createStrokeIconSvg(size, ['M12 8v4', 'M12 16h.01'], {
+    className,
+    strokeWidth: '1.8',
+  });
+  const circle = document.createElementNS(svg.namespaceURI, 'circle');
+  circle.setAttribute('cx', '12');
+  circle.setAttribute('cy', '12');
+  circle.setAttribute('r', '9');
+  svg.append(circle);
+  return svg;
+}
+
+export function renderCategoryChoices(
+  container: HTMLElement,
+  tabs: readonly (BookmarkBarItem & { favIconUrl?: string })[],
+) {
   const fragment = document.createDocumentFragment();
   tabs.forEach((tab, index) => {
     const label = document.createElement('label');
+    label.className = 'choice-row';
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.value = String(index);
-    label.title = tab.url;
-    label.append(input, tab.title);
+    label.title = `${tab.title}\n${tab.url}`;
+
+    const text = document.createElement('span');
+    text.className = 'choice-text';
+    const title = document.createElement('span');
+    title.className = 'choice-title';
+    title.textContent = tab.title;
+    const host = document.createElement('span');
+    host.className = 'choice-url';
+    host.textContent = formatHost(tab.url, { decodePath: true });
+    text.append(title, host);
+
+    label.append(input, createFaviconImg(tab.url, tab.favIconUrl), text);
     fragment.append(label);
   });
-  if (!tabs.length) fragment.append(t('保存できるタブがありません', 'No tabs available to save'));
+  if (!tabs.length) {
+    const empty = document.createElement('div');
+    empty.className = 'choice-empty';
+    empty.textContent = t('保存できるタブがありません', 'No tabs available to save');
+    fragment.append(empty);
+  }
   container.replaceChildren(fragment);
+}
+
+// Measure only changed cards. Sparse grid placement keeps visual and tab order together.
+export function createFolderLayout(container: HTMLElement) {
+  const pending = new Map<HTMLElement, number>();
+  const apply = onNextFrame(() => {
+    if (!pending.size) return;
+    for (const [folder, rows] of pending) folder.style.setProperty('--folder-rows', String(rows));
+    pending.clear();
+    container.classList.add('measured');
+  });
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const height = entry.borderBoxSize[0]?.blockSize;
+      if (!height || !(entry.target instanceof HTMLElement)) continue;
+      pending.set(entry.target, Math.ceil(height / 4));
+    }
+    apply();
+  });
+  return () => {
+    observer.disconnect();
+    pending.clear();
+    container.classList.remove('measured');
+    if (container.childElementCount <= 3) return;
+    for (const folder of container.children) observer.observe(folder, { box: 'border-box' });
+  };
 }
 
 export function renderSavedList(
   container: HTMLElement,
   categories: readonly SavedCategory[],
   options: {
-    always: boolean;
+    pageLimit: PageLimit;
+    expandedPages: ReadonlySet<string>;
+    togglePages: (id: string) => void;
     expanded: ReadonlySet<string>;
     toggle: (id: string) => void;
     openAll: (category: SavedCategory) => void;
@@ -296,51 +437,102 @@ export function renderSavedList(
     editPage: (category: SavedCategory, index: number) => void;
     removePage: (category: SavedCategory, index: number) => void;
     rename: (category: SavedCategory) => void;
+    move: (id: string, targetId: string) => void;
     remove: (category: SavedCategory) => void;
     open: RowRenderOptions['onOpen'];
+    onCreateFolder?: () => void;
   },
 ) {
-  const focusedId = container.contains(document.activeElement) ? document.activeElement?.id : null;
+  const focused = container.contains(document.activeElement) ? document.activeElement : null;
+  const oldTrigger = focused?.closest('.set-actions')?.querySelector('summary');
+  const triggerIndex = oldTrigger
+    ? Array.from(container.querySelectorAll('summary')).indexOf(oldTrigger)
+    : -1;
+  const scrollPositions = new Map<HTMLElement, number>();
   const fragment = document.createDocumentFragment();
-  for (const category of categories) {
+  for (const [folderIndex, category] of categories.entries()) {
     const head = document.createElement('div');
     head.className = 'saved-row';
-    const shown = options.always || options.expanded.has(category.id);
-    const label = document.createElement(options.always ? 'strong' : 'button');
-    label.textContent = category.name;
+    const shown = options.expanded.has(category.id);
+    const label = document.createElement('button');
     label.className = 'category-title';
     label.title = category.name;
+    const nameEl = document.createElement('span');
+    nameEl.className = 'category-name';
+    nameEl.textContent = category.name;
+    const count = document.createElement('span');
+    count.id = 'page-count-' + category.id;
+    count.className = 'count';
+    const pageCount = t(
+      category.tabs.length + 'ページ',
+      quantity(category.tabs.length, 'ページ', 'page'),
+    );
+    count.textContent = pageCount;
+    label.append(createFolderIconSvg(), nameEl, count);
     const members = document.createElement('ul');
     members.id = 'members-' + category.id;
+    const scrollTop = shown ? document.getElementById(members.id)?.scrollTop : 0;
+    if (scrollTop) scrollPositions.set(members, scrollTop);
     members.className = 'item-list saved-members';
     members.hidden = !shown;
-    if (label instanceof HTMLButtonElement) {
-      label.id = 'toggle-' + category.id;
-      label.setAttribute('aria-expanded', String(shown));
-      label.setAttribute('aria-controls', members.id);
-      label.addEventListener('click', () => options.toggle(category.id));
-    }
-    const count = document.createElement('span');
-    count.className = 'count';
-    count.textContent = quantity(category.tabs.length, 'ページ', 'page');
+    label.type = 'button';
+    label.id = 'toggle-' + category.id;
+    label.setAttribute('aria-label', category.name);
+    label.setAttribute('aria-describedby', count.id);
+    label.setAttribute('aria-expanded', String(shown));
+    label.setAttribute('aria-controls', members.id);
+    label.append(createChevronIconSvg());
     const bulk = document.createElement('button');
-    bulk.textContent = t('全ページを開く', 'Open all pages');
+    bulk.type = 'button';
+    bulk.id = 'open-all-' + category.id;
+    bulk.className = 'btn-ghost open-all-btn';
+    const bulkLabel = document.createElement('span');
+    bulkLabel.textContent = t('すべて開く', 'Open all');
+    bulk.append(
+      createStrokeIconSvg(18, [
+        'M15 3h6v6m0-6-8 8',
+        'M11 4H9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-2',
+        'M3 9v10a2 2 0 0 0 2 2h10',
+      ]),
+      bulkLabel,
+    );
     bulk.disabled = !category.tabs.length;
+    bulk.setAttribute(
+      'aria-label',
+      category.tabs.length
+        ? t(
+            '「' + category.name + '」の' + pageCount + 'をすべて開く',
+            'Open all ' + pageCount + ' in “' + category.name + '”',
+          )
+        : t(
+            '「' + category.name + '」に開くページはありません',
+            'No pages to open in “' + category.name + '”',
+          ),
+    );
+    if (!category.tabs.length) {
+      bulk.title = t('開くページがありません', 'No pages to open');
+    }
     bulk.addEventListener('click', () => options.openAll(category));
     const actions = document.createElement('details');
     actions.className = 'set-actions';
     actions.name = 'set-actions';
     const trigger = document.createElement('summary');
     trigger.id = 'actions-' + category.id;
-    trigger.textContent = '•••';
+    trigger.className = 'btn-ghost icon-trigger';
     trigger.title = t(
       '「' + category.name + '」のその他の操作',
       'More actions for “' + category.name + '”',
     );
     trigger.setAttribute('aria-label', trigger.title);
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.append(createMoreIconSvg());
     const menu = document.createElement('div');
     menu.className = 'folder-menu';
+    menu.setAttribute('role', 'menu');
     const addPage = document.createElement('button');
+    addPage.id = 'add-page-to-' + category.id;
+    addPage.type = 'button';
+    addPage.setAttribute('role', 'menuitem');
     addPage.textContent = t('ページを追加', 'Add page');
     addPage.addEventListener('click', () => {
       actions.open = false;
@@ -348,13 +540,23 @@ export function renderSavedList(
       options.addPage(category);
     });
     const rename = document.createElement('button');
+    rename.id = 'rename-folder-' + category.id;
+    rename.type = 'button';
+    rename.setAttribute('role', 'menuitem');
     rename.textContent = t('名前を変更', 'Rename');
     rename.addEventListener('click', () => {
       actions.open = false;
       trigger.focus();
       options.rename(category);
     });
+    const divider = document.createElement('div');
+    divider.className = 'folder-menu-divider';
+    divider.setAttribute('role', 'separator');
     const remove = document.createElement('button');
+    remove.id = 'remove-folder-' + category.id;
+    remove.type = 'button';
+    remove.className = 'menu-item-danger';
+    remove.setAttribute('role', 'menuitem');
     remove.textContent = t('フォルダーを削除', 'Delete folder');
     remove.setAttribute(
       'aria-label',
@@ -365,20 +567,69 @@ export function renderSavedList(
       trigger.focus();
       options.remove(category);
     });
-    menu.append(addPage, rename, remove);
+    menu.append(addPage, rename);
+    function addMoveItem(target: SavedCategory | undefined, text: string) {
+      if (!target) return;
+      const button = document.createElement('button');
+      button.id =
+        (target === categories[folderIndex - 1] ? 'move-earlier-' : 'move-later-') + category.id;
+      button.type = 'button';
+      button.setAttribute('role', 'menuitem');
+      button.textContent = text;
+      button.addEventListener('click', () => {
+        actions.open = false;
+        trigger.focus();
+        options.move(category.id, target.id);
+      });
+      menu.append(button);
+    }
+    addMoveItem(categories[folderIndex - 1], t('前へ移動', 'Move earlier'));
+    addMoveItem(categories[folderIndex + 1], t('後ろへ移動', 'Move later'));
+    menu.append(divider, remove);
     actions.append(trigger, menu);
-    const heading = document.createElement('div');
-    heading.className = 'folder-heading';
-    heading.append(label, count);
-    head.append(heading, bulk, actions);
-    if (shown) {
-      category.tabs.forEach((tab, index) => {
+    head.append(label, bulk, actions);
+    const limit =
+      options.pageLimit === 0 || options.pageLimit === 'all'
+        ? category.tabs.length
+        : options.pageLimit;
+    const remaining = category.tabs.length - limit;
+    const more = remaining > 0 ? document.createElement('button') : null;
+    if (more) {
+      more.id = 'more-pages-' + category.id;
+      more.type = 'button';
+      more.className = 'btn-link more-pages';
+      more.hidden = !shown;
+      more.setAttribute('aria-controls', members.id);
+      more.addEventListener('click', () => {
+        options.togglePages(category.id);
+        populateMembers();
+        if (options.expandedPages.has(category.id)) {
+          members.querySelectorAll('a')[limit]?.focus();
+        } else {
+          members.scrollTop = 0;
+          more.focus();
+          more.scrollIntoView({ block: 'nearest' });
+        }
+      });
+    }
+    function populateMembers() {
+      const full = options.expandedPages.has(category.id);
+      if (more) {
+        more.setAttribute('aria-expanded', String(full));
+        more.textContent = full
+          ? t('先頭' + limit + '件に戻す', 'Show first ' + limit)
+          : t('残り' + remaining + '件を表示', 'Show ' + remaining + ' more');
+      }
+      const rows = document.createDocumentFragment();
+      const visible = full || !more ? category.tabs : category.tabs.slice(0, limit);
+      visible.forEach((tab, index) => {
         const row = document.createElement('li');
         row.className = 'item-row';
         const link = document.createElement('a');
         link.className = 'saved-page-link';
         link.id = 'link-page-' + category.id + '-' + index;
         link.href = tab.url;
+        link.title = `${tab.title}\n${tab.url}`;
         const entry = { kind: 'bookmark', ...tab } as const;
         link.addEventListener('click', (event) => {
           event.preventDefault();
@@ -396,7 +647,7 @@ export function renderSavedList(
         title.textContent = tab.title;
         const address = document.createElement('span');
         address.className = 'item-url';
-        address.textContent = formatHost(tab.url);
+        address.textContent = formatHost(tab.url, { decodePath: true });
         text.append(title, address);
         link.append(createFaviconImg(tab.url), text);
         row.append(link);
@@ -407,6 +658,9 @@ export function renderSavedList(
           button.type = 'button';
           button.id = action + '-page-' + category.id + '-' + index;
           const editing = action === 'edit';
+          button.className = editing
+            ? 'page-action-btn page-action-edit'
+            : 'page-action-btn page-action-delete';
           button.title = editing
             ? t('ページを編集', 'Edit page')
             : t('フォルダーから削除', 'Remove from folder');
@@ -437,30 +691,115 @@ export function renderSavedList(
           controls.append(button);
         }
         row.append(controls);
-        members.append(row);
+        rows.append(row);
       });
-      if (!category.tabs.length)
-        members.append(createEmptyItem(t('保存したページはありません', 'No saved pages'), false));
+      if (!category.tabs.length) {
+        const emptyRow = document.createElement('li');
+        emptyRow.className = 'saved-members-empty';
+        const emptyText = document.createElement('span');
+        emptyText.textContent = t('このフォルダーにページはありません', 'No pages in this folder');
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'btn-secondary empty-add-page-btn';
+        addBtn.append(
+          createPlusIconSvg(14),
+          document.createTextNode(t('ページを追加', 'Add page')),
+        );
+        addBtn.addEventListener('click', () => options.addPage(category));
+        emptyRow.append(emptyText, addBtn);
+        rows.append(emptyRow);
+      }
+      members.replaceChildren(rows);
     }
+    if (shown) populateMembers();
+    label.addEventListener('click', () => {
+      options.toggle(category.id);
+      const expanded = options.expanded.has(category.id);
+      if (members.hidden === !expanded) return;
+      label.setAttribute('aria-expanded', String(expanded));
+      members.hidden = !expanded;
+      if (more) more.hidden = !expanded;
+      if (expanded) populateMembers();
+      else members.replaceChildren();
+    });
     const folder = document.createElement('div');
     folder.className = 'saved-folder';
+    folder.setAttribute('data-folder-id', category.id);
     folder.setAttribute('role', 'group');
     folder.setAttribute('aria-label', category.name);
     folder.append(head, members);
+    if (more) folder.append(more);
     fragment.append(folder);
   }
-  if (!categories.length) fragment.append(t('保存したフォルダーはありません', 'No saved folders'));
+  if (!categories.length) {
+    const emptyCard = document.createElement('div');
+    emptyCard.className = 'saved-empty-card';
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'saved-empty-icon';
+    iconWrap.append(createFolderIconSvg(24));
+    const heading = document.createElement('p');
+    heading.className = 'saved-empty-title';
+    heading.textContent = t('保存フォルダーはまだありません', 'No saved folders yet');
+    const desc = document.createElement('p');
+    desc.className = 'saved-empty-desc';
+    desc.textContent = t(
+      '開いているタブをまとめて保存し、あとから一括で開けます。',
+      'Group open tabs into folders and reopen them all at once.',
+    );
+    emptyCard.append(iconWrap, heading, desc);
+    if (options.onCreateFolder) {
+      const createBtn = document.createElement('button');
+      createBtn.id = 'empty-create-folder';
+      createBtn.type = 'button';
+      createBtn.className = 'btn-primary saved-empty-cta';
+      createBtn.append(
+        createPlusIconSvg(15),
+        document.createTextNode(t('フォルダーを作成', 'Create folder')),
+      );
+      createBtn.addEventListener('click', options.onCreateFolder);
+      emptyCard.append(createBtn);
+    }
+    fragment.append(emptyCard);
+  }
   container.replaceChildren(fragment);
-  if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
+  for (const [members, scrollTop] of scrollPositions) members.scrollTop = scrollTop;
+  if (focused?.id) {
+    let target = document.getElementById(focused.id);
+    if (oldTrigger) {
+      if (target?.matches('[role="menuitem"]')) {
+        const details = target.closest('details');
+        if (details) details.open = true;
+      } else if (!target) {
+        const triggers = container.querySelectorAll('summary');
+        target =
+          document.getElementById(oldTrigger.id) ??
+          triggers[Math.min(triggerIndex, triggers.length - 1)] ??
+          document.getElementById('add-category');
+      }
+    }
+    target?.focus({ preventScroll: true });
+  }
 }
 
 export interface FileUrlToastItem {
+  kind?: 'file-url';
   id: string;
   key: string;
   urls: readonly string[];
   copied: boolean;
   copyFailed?: boolean;
 }
+
+export interface StatusToastItem {
+  kind: 'status';
+  id: string;
+  key: string;
+  messageJa: string;
+  messageEn: string;
+  tone?: 'default' | 'error';
+}
+
+export type ToastItem = FileUrlToastItem | StatusToastItem;
 
 export interface ToastStackHandlers {
   onCopy: (id: string) => void;
@@ -614,11 +953,56 @@ function attachToastSwipeHandlers(
   });
 }
 
-function updateToastElementContent(li: HTMLLIElement, item: FileUrlToastItem): void {
+function updateToastElementContent(li: HTMLLIElement, item: ToastItem): void {
+  const iconEl = li.querySelector<HTMLElement>('.toast-icon');
+  const message = li.querySelector('.toast-message');
+  const urlEl = li.querySelector<HTMLElement>('.toast-url');
+  const actionBtn = li.querySelector<HTMLButtonElement>('.toast-action-btn');
+  const closeBtn = li.querySelector<HTMLButtonElement>('.toast-close-btn');
+
+  if (closeBtn) {
+    const closeTitle = t('閉じる', 'Dismiss');
+    closeBtn.title = closeTitle;
+    closeBtn.setAttribute('aria-label', t('通知を閉じる', 'Dismiss notification'));
+  }
+
+  if (item.kind === 'status') {
+    const tone = item.tone ?? 'default';
+    li.dataset.tone = tone;
+    li.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    li.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
+    if (iconEl) {
+      if (tone === 'error') {
+        if (!iconEl.querySelector('svg')) iconEl.replaceChildren(createAlertIconSvg(16));
+        iconEl.hidden = false;
+      } else {
+        iconEl.hidden = true;
+      }
+    }
+    if (message) {
+      message.textContent = t(item.messageJa, item.messageEn);
+    }
+    if (urlEl) {
+      urlEl.textContent = '';
+      urlEl.title = '';
+      urlEl.hidden = true;
+    }
+    if (actionBtn) {
+      actionBtn.hidden = true;
+    }
+    return;
+  }
+
+  li.dataset.tone = 'default';
+  li.setAttribute('role', 'status');
+  li.setAttribute('aria-live', 'polite');
+  if (iconEl) {
+    iconEl.hidden = true;
+  }
+
   const isMultiple = item.urls.length > 1;
   const primaryUrl = item.urls[0] ?? '';
 
-  const message = li.querySelector('.toast-message');
   if (message) {
     message.textContent = isMultiple
       ? t(
@@ -631,16 +1015,16 @@ function updateToastElementContent(li: HTMLLIElement, item: FileUrlToastItem): v
         );
   }
 
-  const urlEl = li.querySelector<HTMLElement>('.toast-url');
   if (urlEl) {
+    urlEl.hidden = false;
     urlEl.title = item.urls.join('\n');
     urlEl.textContent = isMultiple
       ? `${primaryUrl} (${t(`ほか${item.urls.length - 1}件`, `+${item.urls.length - 1} more`)})`
       : primaryUrl;
   }
 
-  const actionBtn = li.querySelector<HTMLButtonElement>('.toast-action-btn');
   if (actionBtn) {
+    actionBtn.hidden = false;
     actionBtn.classList.toggle('is-copied', item.copied);
     if (item.copied) {
       actionBtn.textContent = t('コピー済み', 'Copied');
@@ -661,16 +1045,9 @@ function updateToastElementContent(li: HTMLLIElement, item: FileUrlToastItem): v
         : t(`${primaryUrl} をコピー`, `Copy ${primaryUrl}`),
     );
   }
-
-  const closeBtn = li.querySelector<HTMLButtonElement>('.toast-close-btn');
-  if (closeBtn) {
-    const closeTitle = t('閉じる', 'Dismiss');
-    closeBtn.title = closeTitle;
-    closeBtn.setAttribute('aria-label', t('通知を閉じる', 'Dismiss notification'));
-  }
 }
 
-function createToastElement(item: FileUrlToastItem, handlers: ToastStackHandlers): HTMLLIElement {
+function createToastElement(item: ToastItem, handlers: ToastStackHandlers): HTMLLIElement {
   const li = document.createElement('li');
   li.className = 'toast';
   li.setAttribute('role', 'status');
@@ -694,6 +1071,11 @@ function createToastElement(item: FileUrlToastItem, handlers: ToastStackHandlers
   const inner = document.createElement('div');
   inner.className = 'toast-inner';
 
+  const iconEl = document.createElement('span');
+  iconEl.className = 'toast-icon';
+  iconEl.setAttribute('aria-hidden', 'true');
+  iconEl.hidden = true;
+
   const body = document.createElement('div');
   body.className = 'toast-body';
 
@@ -713,7 +1095,7 @@ function createToastElement(item: FileUrlToastItem, handlers: ToastStackHandlers
     handlers.onCopy(item.id);
   });
 
-  inner.append(body, actionBtn);
+  inner.append(iconEl, body, actionBtn);
   li.append(closeBtn, inner);
 
   updateToastElementContent(li, item);
@@ -724,7 +1106,7 @@ function createToastElement(item: FileUrlToastItem, handlers: ToastStackHandlers
 
 export function renderToastStack(
   toaster: HTMLElement,
-  items: readonly FileUrlToastItem[],
+  items: readonly ToastItem[],
   handlers: ToastStackHandlers,
 ): void {
   const existingById = getToasterElementMap(toaster);

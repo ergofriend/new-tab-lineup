@@ -7,6 +7,7 @@ import {
   fetchTopSites,
   flattenBookmarks,
   formatHost,
+  getDisplayLanguage,
   isFileUrl,
   isHttpUrl,
   isNewTabUrl,
@@ -27,9 +28,41 @@ describe('browser-data', () => {
     fakeBrowser.reset();
   });
 
+  it.each([
+    ['ja', 'ja'],
+    ['ja-JP', 'ja'],
+    ['JA_jp', 'ja'],
+    ['en-US', 'en'],
+    ['fr-FR', 'en'],
+    ['jam', 'en'],
+    ['', 'en'],
+  ])('uses the browser UI locale %s only without a valid preference', (locale, expected) => {
+    const read = vi.spyOn(fakeBrowser.i18n, 'getUILanguage').mockReturnValue(locale);
+    expect(getDisplayLanguage('ja')).toBe('ja');
+    expect(getDisplayLanguage('en')).toBe('en');
+    expect(read).not.toHaveBeenCalled();
+    expect(getDisplayLanguage(null)).toBe(expected);
+    expect(getDisplayLanguage('invalid')).toBe(expected);
+  });
+
+  it('uses English if the UI locale cannot be read', () => {
+    vi.spyOn(fakeBrowser.i18n, 'getUILanguage').mockImplementation(() => {
+      throw new Error('Unavailable');
+    });
+    expect(getDisplayLanguage(null)).toBe('en');
+  });
+
   it('formats URL hosts cleanly', () => {
     expect(formatHost('https://example.com/')).toBe('example.com');
     expect(formatHost('https://example.com/docs/intro')).toBe('example.com/docs/intro');
+    const encoded = 'ja.wikipedia.org/wiki/%E4%BA%AC%E9%83%BD%E5%B8%82';
+    expect(formatHost('https://' + encoded)).toBe(encoded);
+    expect(formatHost('https://' + encoded, { decodePath: true })).toBe(
+      'ja.wikipedia.org/wiki/京都市',
+    );
+    expect(formatHost('https://example.com/%E0%A4%A', { decodePath: true })).toBe(
+      'example.com/%E0%A4%A',
+    );
     expect(formatHost('file:///C:/Users/alice/doc.html')).toBe('file:///C:/Users/alice/doc.html');
     expect(formatHost('file:///Users/alice/notes.pdf')).toBe('file:///Users/alice/notes.pdf');
     expect(formatHost('file://server/share/readme.txt')).toBe('file://server/share/readme.txt');
@@ -50,6 +83,8 @@ describe('browser-data', () => {
     const get = vi.spyOn(fakeBrowser.topSites, 'get').mockResolvedValue(sites);
     try {
       vi.stubEnv('BROWSER', 'firefox');
+      expect(await fetchTopSites()).toHaveLength(12);
+      expect(get).toHaveBeenLastCalledWith({ limit: 12 });
       expect(await fetchTopSites(25)).toHaveLength(25);
       expect(get).toHaveBeenLastCalledWith({ limit: 25 });
       vi.stubEnv('BROWSER', 'chrome');
@@ -206,7 +241,7 @@ describe('browser-data', () => {
       },
     ]);
 
-    const closed = await fetchClosedTabs(12);
+    const closed = await fetchClosedTabs();
     expect(closed).toEqual([
       {
         kind: 'closed',

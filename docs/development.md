@@ -32,6 +32,8 @@ Screenshots are saved in `store-assets/<browser>/<language>/`, where the browser
 | `02-search.png`    | Search results for Kyoto in the selected language |
 | `03-folders.png`   | Expanded folders in dark mode                     |
 
+The capture also refreshes the English Chrome images in `docs/images/` for the README. The sample uses three pages per folder, then switches to zero to show collapsed folders and one opened folder. Settings and both pairs of previews are in `.output/page-limit/<browser>/<language>/`.
+
 The command also writes a 128 × 128 listing icon and a 440 × 280 promotional image to `store-assets/chrome/`, and 32 × 32 and 64 × 64 icons to `store-assets/firefox/`. The icons in `public/icon/` are bundled with the extension.
 
 Playwright runs the Chrome build in Chromium and the Firefox build in Firefox. Each capture uses an isolated browser context with fixed sample data for the extension APIs. Requests for sites and icons are handled locally.

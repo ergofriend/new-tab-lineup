@@ -47,14 +47,14 @@ async function capture(browserType, store, build) {
             const file = path.join(build, url.pathname.slice(1));
             return route.fulfill({ path: file });
           });
-          await context.addInitScript(prepareDemo, { language, sites });
+          await context.addInitScript(prepareDemo, { language, sites, folderPreview: true });
           const page = await context.newPage();
           const errors = [];
           page.on('pageerror', (error) => errors.push(error.message));
           await page.goto('http://localhost/newtab.html');
-          await expect(page.locator('#open-tabs-list .item-row')).toHaveCount(4);
-          await expect(page.locator('#closed-tabs-list .item-row')).toHaveCount(4);
-          await expect(page.locator('#top-sites-list .item-row')).toHaveCount(4);
+          await expect(page.locator('#open-tabs-list .item-row')).toHaveCount(3);
+          await expect(page.locator('#closed-tabs-list .item-row')).toHaveCount(3);
+          await expect(page.locator('#top-sites-list .item-row')).toHaveCount(3);
           await expect(page.locator('.category-title')).toHaveCount(3);
           await expect(page.locator('html')).toHaveAttribute('lang', language);
           await page.evaluate(() => document.fonts.ready.then(() => true));
@@ -64,13 +64,45 @@ async function capture(browserType, store, build) {
           await expect(page.locator('#search-results-list [role="option"]')).toHaveCount(4);
           await screenshot(page, path.join(directory, '02-search.png'));
           await page.locator('#search-input').fill('');
-          await page.locator('.category-title').first().click();
-          await expect(page.locator('.saved-members:visible .item-row')).toHaveCount(3);
-          await page.locator('.category-title').nth(1).click();
+          await expect(page.locator('.more-pages')).toHaveCount(2);
+          await page.locator('#more-pages-1').click();
+          await expect(page.locator('#members-1 .item-row')).toHaveCount(4);
+          await page.locator('#link-page-1-3').blur();
+          await page.mouse.move(0, 0);
           await page
             .locator('#saved-heading')
             .evaluate((el) => el.scrollIntoView({ block: 'start' }));
           await screenshot(page, path.join(directory, '03-folders.png'));
+          if (store === 'chrome' && language === 'en') {
+            await mkdir('docs/images', { recursive: true });
+            await copyFile(
+              path.join(directory, '01-dashboard.png'),
+              'docs/images/dashboard-dark.png',
+            );
+            await copyFile(path.join(directory, '02-search.png'), 'docs/images/search-dark.png');
+          }
+          const preview = path.join('.output', 'page-limit', store, language);
+          await mkdir(preview, { recursive: true });
+          await copyFile(path.join(directory, '03-folders.png'), path.join(preview, 'after.png'));
+          await page.locator('#more-pages-1').click();
+          await page.mouse.move(0, 0);
+          await page.locator('#more-pages-1').blur();
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await screenshot(page, path.join(preview, 'before.png'));
+          await page.locator('#open-settings').click();
+          await page.locator('#saved-limit').click();
+          await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+          await page.mouse.move(0, 0);
+          await screenshot(page, path.join(preview, 'settings.png'));
+          await page.locator('#saved-limit-menu [value="0"]').click();
+          await page.locator('#close-settings').click();
+          await expect(page.locator('.category-title[aria-expanded="false"]')).toHaveCount(3);
+          await page.mouse.move(0, 0);
+          await screenshot(page, path.join(preview, 'collapsed.png'));
+          await page.locator('#toggle-1').click();
+          await expect(page.locator('.saved-page-link')).toHaveCount(4);
+          await page.mouse.move(0, 0);
+          await screenshot(page, path.join(preview, 'opened.png'));
           if (errors.length) throw new Error(errors.join('\n'));
         } finally {
           await context.close();
