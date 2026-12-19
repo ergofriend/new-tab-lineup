@@ -25,7 +25,11 @@ export function prepareDemo({ language, sites, folderPreview = false }) {
     localStorage.setItem('clean-new-tab:saved-page-limit', '3');
   }
   const api = {
-    runtime: { id: 'store-preview', getURL: (path) => new URL(path, location.origin).href },
+    runtime: {
+      getPlatformInfo: () => ({ os: 'win' }),
+      id: 'store-preview',
+      getURL: (path) => new URL(path, location.origin).href,
+    },
     tabs: {
       query: () => (folderPreview ? pick(0, 1, 2) : pick(0, 1, 2, 9)),
       onCreated: event,
@@ -41,7 +45,24 @@ export function prepareDemo({ language, sites, folderPreview = false }) {
     },
     topSites: { get: () => (folderPreview ? pick(6, 7, 8) : pick(6, 7, 8, 11)) },
     bookmarks: {
-      getTree: () => [{ children: [{ id: '1', children: pick(6, 9, 8, 11) }] }],
+      getTree: () => [
+        {
+          children: [
+            {
+              id: '1',
+              title: language === 'ja' ? 'ブックマーク バー' : 'Bookmarks bar',
+              children: [
+                ...pick(6, 9, 8, 11),
+                ...folders.map(({ id, name, tabs }) => ({
+                  id,
+                  title: name,
+                  children: tabs.map((tab, index) => ({ ...tab, id: id + '-' + index })),
+                })),
+              ],
+            },
+          ],
+        },
+      ],
       onCreated: event,
       onRemoved: event,
       onMoved: event,
@@ -55,8 +76,7 @@ export function prepareDemo({ language, sites, folderPreview = false }) {
     },
     storage: {
       local: {
-        get: () =>
-          Object.fromEntries(folders.map((folder) => ['saved-category:' + folder.id, folder])),
+        get: () => ({}),
       },
       onChanged: event,
     },

@@ -51,13 +51,4 @@ export interface DashboardSnapshot {
   openTabs: OpenTabEntry[];
   closedTabs: ClosedTabEntry[];
   topSites: TopSiteEntry[];
-  allBookmarks: BookmarkEntry[];
-  bookmarksBar: BookmarkBarItem[];
-}
-
-export interface SavedCategory {
-  id: string;
-  name: string;
-  created: number;
-  tabs: BookmarkBarItem[];
 }

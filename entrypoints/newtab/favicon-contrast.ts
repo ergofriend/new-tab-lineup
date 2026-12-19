@@ -24,7 +24,6 @@ const MAX_DETAIL_PIXEL_RATIO = 0.05;
 
 const toneCache = new Map<string, FaviconTone>();
 let sharedCanvas: HTMLCanvasElement | null = null;
-let themeListenerRegistered = false;
 
 function toLinear(channel: number): number {
   const s = channel / 255;
@@ -134,13 +133,7 @@ export function shouldInvertFavicon(tone: FaviconTone, isDark: boolean): boolean
 }
 
 export function isDarkColorScheme(): boolean {
-  try {
-    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false;
-  } catch {
-    return false;
-  }
+  return typeof document !== 'undefined' && document.documentElement?.dataset.theme === 'dark';
 }
 
 function getOffscreenContext(): CanvasRenderingContext2D | null {
@@ -193,19 +186,7 @@ export function refreshFaviconContrast(
   }
 }
 
-function ensureThemeListener(): void {
-  if (themeListenerRegistered) return;
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-  themeListenerRegistered = true;
-  const media = window.matchMedia('(prefers-color-scheme: dark)');
-  media.addEventListener('change', (event) => {
-    refreshFaviconContrast(document, event.matches);
-  });
-}
-
 export function attachFaviconContrast(img: HTMLImageElement, fallbackSrc?: string): void {
-  ensureThemeListener();
-
   const srcKey = img.src;
   if (!srcKey || srcKey === fallbackSrc) {
     applyTone(img, 'normal', isDarkColorScheme());

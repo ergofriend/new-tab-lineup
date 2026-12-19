@@ -10,6 +10,17 @@ function setupDashboard({ sites: destinations, count }) {
     return { id: index + 1, sessionId: String(index + 1), title, url };
   });
   const api = globalThis.browser;
+  if (count === 5) {
+    const tree = api.bookmarks.getTree();
+    for (const folder of tree[0].children[0].children.filter((item) => item.children)) {
+      folder.children = entries.slice(0, 5).map(({ id, title, url }) => ({
+        id: folder.id + '-' + id,
+        title,
+        url,
+      }));
+    }
+    api.bookmarks.getTree = () => tree;
+  }
   localStorage.setItem('clean-new-tab:closed-limit', '5');
   if (!localStorage.getItem('clean-new-tab:saved-contents')) {
     localStorage.setItem('clean-new-tab:saved-contents', '"individual"');
@@ -27,6 +38,46 @@ function setupDashboard({ sites: destinations, count }) {
   };
 }
 
+async function checkCompactCards(page) {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(page.locator('.saved-members .saved-page-link')).toHaveCount(15);
+  const measurements = await page
+    .locator('.dashboard-grid .panel, .saved-folder')
+    .evaluateAll((cards) =>
+      cards.map((card) => {
+        const rect = (selector) => card.querySelector(selector).getBoundingClientRect();
+        const { top, left } = card.getBoundingClientRect();
+        const header = card.querySelector('.panel-header');
+        const divider = header
+          ? header.getBoundingClientRect().bottom -
+            parseFloat(getComputedStyle(header).borderBottomWidth)
+          : rect('.saved-members').top;
+        const offset = (selector) => {
+          const box = rect(selector);
+          return (box.top + box.bottom - top - divider) / 2;
+        };
+        const icon = rect('.favicon');
+        return {
+          height: divider - top,
+          title: offset('h2, .category-title .category-name'),
+          count: offset('.count'),
+          icon: icon.left + icon.width / 2 - left,
+          text: rect('.item-title').left - left,
+          fifth: rect('.item-list > :nth-child(5)').bottom,
+        };
+      }),
+    );
+  expect(measurements).toHaveLength(6);
+  for (const card of measurements) {
+    expect(card.height).toBeCloseTo(52, 0);
+    expect(card.title).toBeCloseTo(0, 0);
+    expect(card.count).toBeCloseTo(0, 0);
+    expect(card.icon).toBeCloseTo(26, 0);
+    expect(card.text).toBeCloseTo(42, 0);
+    expect(card.fifth).toBeLessThanOrEqual(768);
+  }
+}
+
 for (const engine of [chromium, firefox]) {
   const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
   test(engine.name() + ' sizes wide dashboard cards by frequent sites', async () => {
@@ -37,7 +88,7 @@ for (const engine of [chromium, firefox]) {
     );
     try {
       await Promise.all(
-        [10, 2, 12, 0].map(async (count) => {
+        [10, 2, 12, 0, 5].map(async (count) => {
           const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
           await page.route('**/*', (route) => {
             const url = new URL(route.request().url());
@@ -62,6 +113,7 @@ for (const engine of [chromium, firefox]) {
             .locator('.dashboard-grid .panel')
             .evaluateAll((panels) => panels.map((panel) => panel.offsetHeight));
           expect(new Set(heights).size).toBe(1);
+          if (count === 5) await checkCompactCards(page);
           const rows = Math.max(5, count);
           expect(
             await lists.evaluateAll((elements) => elements.map((el) => el.clientHeight)),
@@ -95,7 +147,6 @@ for (const engine of [chromium, firefox]) {
           await limit.press('ArrowDown');
           await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
           await page.keyboard.press('Home');
-          await page.keyboard.press('ArrowDown');
           await page.keyboard.press('Enter');
           await expect(limit).toBeFocused();
           await expect(limit).toHaveAttribute('value', '3');

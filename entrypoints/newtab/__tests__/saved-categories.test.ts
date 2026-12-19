@@ -1,210 +1,127 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
-  onSavedCategoriesChanged,
-  loadSavedCategories,
-  moveCategory,
-  saveCategory,
-  removeCategory,
-  renameCategory,
-  addCategoryPage,
-  changeCategoryPage,
+  bookmarkShortcut,
+  loadLegacyFolders,
+  deleteLegacyFolder,
+  fetchBookmarks,
+  flattenBookmarks,
+  loadPageLimit,
   savePageLimit,
+  type BookmarkNode,
 } from '../services/browser-data';
 
-let storageAvailable = true;
-vi.mock('wxt/browser', async () => {
-  const { fakeBrowser: testBrowser } = await import('wxt/testing/fake-browser');
-  return {
-    browser: {
-      get storage() {
-        return storageAvailable ? testBrowser.storage : undefined;
-      },
-    },
-  };
+const getItem = vi.fn<(key: string) => string | null>();
+const setItem = vi.fn<(key: string, value: string) => void>();
+beforeEach(() => {
+  getItem.mockReset().mockReturnValue(null);
+  setItem.mockReset();
+  fakeBrowser.reset();
+  vi.stubGlobal('window', { localStorage: { getItem, setItem } });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
-beforeEach(() => {
-  fakeBrowser.reset();
-  storageAvailable = true;
-  const values = new Map<string, string>();
-  const localStorage = {
-    get length() {
-      return values.size;
-    },
-    key(i: number) {
-      return Array.from(values.keys())[i] ?? null;
-    },
-    getItem(key: string) {
-      return values.get(key) ?? null;
-    },
-    setItem(key: string, value: string) {
-      values.set(key, value);
-    },
-    removeItem(key: string) {
-      values.delete(key);
-    },
-  };
-  vi.stubGlobal('window', Object.assign(new EventTarget(), { localStorage }));
+const old = { id: 'a', name: '資料', tabs: [{ title: '見本', url: 'https://example.org/' }] };
+function mockLocks() {
+  vi.stubGlobal('navigator', {
+    locks: { request: (_key: string, run: () => Promise<void>) => run() },
+  });
+}
+it('uses storage keys, not record ids, and never rewrites shared order or unrelated records', async () => {
+  mockLocks();
+  const local = fakeBrowser.storage.local;
+  const keep = { 'saved-folder-order': ['b', 'a'], unrelated: 1, 'saved-category:a': old };
+  await local.set({ ...keep, 'saved-category:b': old });
+  const { folders } = await loadLegacyFolders();
+  expect(folders.map((f) => f.id)).toEqual(['b', 'a']);
+  await deleteLegacyFolder(folders[0]);
+  expect(await local.get(null)).toEqual(keep);
+  expect((await loadLegacyFolders()).folders).toHaveLength(1);
 });
-afterEach(() => vi.unstubAllGlobals());
-it('defaults to five pages per folder with independently expandable contents', async () => {
-  expect(await loadSavedCategories()).toEqual({
-    pageLimit: 5,
-    categories: [],
+it('refuses stale deletion and preserves unreadable values unless explicitly selected', async () => {
+  mockLocks();
+  const local = fakeBrowser.storage.local;
+  await local.set({ 'saved-category:a': old, 'saved-category:b': 'broken' });
+  const { folders } = await loadLegacyFolders();
+  expect(folders[1]?.incomplete).toBe(true);
+  await local.set({ 'saved-category:a': { ...old, name: '変更' } });
+  await expect(deleteLegacyFolder(folders[0])).rejects.toThrow('Folder changed');
+  expect(await local.get(null)).toEqual({
+    'saved-category:a': { ...old, name: '変更' },
+    'saved-category:b': 'broken',
   });
 });
-it.each([true, false])('ignores legacy folder visibility %s', async (value) => {
-  await fakeBrowser.storage.local.set({ 'saved-show-all': value });
-  expect((await loadSavedCategories()).pageLimit).toBe(5);
+it('one unavailable store does not hide the other or rewrite broken JSON', async () => {
+  const key = 'clean-new-tab:saved-category:old';
+  vi.stubGlobal('window', { localStorage: { length: 1, key: () => key, getItem: () => '{' } });
+  const local = fakeBrowser.storage.local;
+  vi.spyOn(local, 'get').mockRejectedValue(new Error('read failed'));
+  await local.set({ 'saved-category:a': old });
+  const result = await loadLegacyFolders();
+  expect(result.failed).toBe(true);
+  expect(result.folders).toMatchObject([{ source: 'web', id: 'old', incomplete: true }]);
 });
 it.each([
-  ['individual', 5],
-  ['single', 0],
-  ['always', 'all'],
-  ['unknown', 5],
-] as const)('migrates %s only when no page count exists', async (mode, expected) => {
-  await fakeBrowser.storage.local.set({ 'saved-contents': mode });
-  expect((await loadSavedCategories()).pageLimit).toBe(expected);
-  await savePageLimit(5);
-  expect((await loadSavedCategories()).pageLimit).toBe(5);
+  [0, 5],
+  ['all', 10],
+  [3, 3],
+  [10, 10],
+  [-1, 5],
+] as const)('reads %s as %s visible rows without changing storage', async (stored, rows) => {
+  await fakeBrowser.storage.local.set({ 'saved-page-limit': stored });
+  expect(await loadPageLimit()).toBe(rows);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({ 'saved-page-limit': stored });
 });
-it.each([0, 3, 5, 10, 'all'] as const)('restores %s pages per folder', async (limit) => {
-  await savePageLimit(limit);
-  expect((await loadSavedCategories()).pageLimit).toBe(limit);
-});
-it('keeps concurrent saves separate and retains preference changes when deleting', async () => {
-  const tabs = [{ title: 'Docs', url: 'https://example.org/' }];
-  await Promise.all([saveCategory(' A ', tabs), saveCategory('B', tabs), savePageLimit('all')]);
-  const state = await loadSavedCategories();
-  expect(state.categories.map((category) => category.name).toSorted()).toEqual(['A', 'B']);
-  await removeCategory(state.categories[0].id);
-  expect(await loadSavedCategories()).toEqual({
-    pageLimit: 'all',
-    categories: [state.categories[1]],
-  });
-});
-it('rejects empty categories', async () => {
-  await expect(saveCategory('Empty', [])).rejects.toThrow(
-    'A folder name and at least one tab are required',
-  );
-  expect((await loadSavedCategories()).categories).toEqual([]);
-});
-
-const names = async () => (await loadSavedCategories()).categories.map((folder) => folder.name);
-it.each([true, false])(
-  'preserves legacy order and appends after manual moves (%s)',
-  async (available) => {
-    storageAvailable = available;
-    const tabs = [{ title: 'Map', url: 'https://example.org/' }];
-    const legacy = Array.from({ length: 7 }, (_, i) => ({
-      id: String(i),
-      created: i,
-      name: String(i),
-      tabs,
-    }));
-    const records = Object.fromEntries(
-      legacy.map((folder) => ['saved-category:' + folder.id, folder]),
-    );
-    if (available) await fakeBrowser.storage.local.set(records);
-    else
-      for (const [key, folder] of Object.entries(records))
-        window.localStorage.setItem('clean-new-tab:' + key, JSON.stringify(folder));
-    expect(await names()).toEqual(['6', '5', '4', '3', '2', '1', '0']);
-    await moveCategory('6', '3');
-    expect(await names()).toEqual(['5', '4', '3', '6', '2', '1', '0']);
-    await moveCategory('2', '5');
-    await removeCategory('4');
-    await saveCategory('New', tabs);
-    expect(await names()).toEqual(['2', '5', '3', '6', '1', '0', 'New']);
-    await expect(moveCategory('4', '2')).rejects.toThrow('Folder not found');
-    expect((await loadSavedCategories()).categories[0]).toEqual(legacy[2]);
-  },
-);
-
-const read = async () => (await loadSavedCategories()).categories[0];
-
-it.each([true, false])(
-  'edits and removes individual duplicate entries, keeping the empty folder (%s)',
-  async (available) => {
-    storageAvailable = available;
-    const page = { title: 'Docs', url: 'https://example.org/' };
-    await saveCategory('Pages', [page, page]);
-
-    const folder = await read();
-    await expect(
-      changeCategoryPage(folder, 1, { title: '', url: 'javascript:alert(1)' }),
-    ).rejects.toThrow('Enter an HTTP or HTTPS URL');
-    await changeCategoryPage(folder, 1, { title: '', url: 'https://example.com' });
-    expect((await read()).tabs).toEqual([
-      page,
-      { title: 'example.com', url: 'https://example.com/' },
-    ]);
-    await expect(changeCategoryPage(folder, 1, null)).rejects.toThrow('The page list has changed');
-    await changeCategoryPage(await read(), 0, null);
-    await changeCategoryPage(await read(), 0, null);
-    expect(await read()).toEqual({ ...folder, tabs: [] });
-  },
-);
-
-it('saves and notifies without the extension storage API, preserving data when it returns', async () => {
-  await saveCategory('既存', [{ title: 'Docs', url: 'https://example.org/' }]);
-  storageAvailable = false;
-  const refresh = vi.fn<() => void>();
-  onSavedCategoriesChanged(refresh);
-  await saveCategory('旅行', [{ title: 'Map', url: 'https://example.org/map' }]);
-  await savePageLimit('all');
-  expect(refresh).toHaveBeenCalledTimes(2);
-  const fallback = await loadSavedCategories();
-  expect(fallback.categories.map((category) => category.name)).toEqual(['旅行']);
-  storageAvailable = true;
-  expect((await loadSavedCategories()).categories).toHaveLength(2);
-  expect(await loadSavedCategories()).toMatchObject({ pageLimit: 'all' });
+it('reads only display preferences and leaves legacy records intact', async () => {
+  const legacy = {
+    'saved-category:old': { name: '旧', tabs: [] },
+    'saved-folder-order': ['old'],
+    'saved-contents': 'single',
+  };
+  await fakeBrowser.storage.local.set(legacy);
+  expect(await loadPageLimit()).toBe(5);
   await savePageLimit(3);
-  await removeCategory(fallback.categories[0].id);
-  const final = await loadSavedCategories();
-  expect(final.pageLimit).toBe(3);
-  expect(final.categories.map((category) => category.name)).toEqual(['既存']);
+  expect(await loadPageLimit()).toBe(3);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({ ...legacy, 'saved-page-limit': 3 });
+  expect(setItem).not.toHaveBeenCalled();
+});
+it('keeps a pre-existing local limit when extension storage becomes available', async () => {
+  getItem.mockImplementation((key) => (key === 'clean-new-tab:saved-page-limit' ? '10' : null));
+  expect(await loadPageLimit()).toBe(10);
+  await savePageLimit(5);
+  expect(setItem).toHaveBeenCalledWith('clean-new-tab:saved-page-limit', '5');
+});
+it.each(['mac', 'win', 'linux'] as const)('shows the Firefox shortcut on %s', async (os) => {
+  vi.spyOn(fakeBrowser.runtime, 'getPlatformInfo').mockResolvedValue({ os, arch: 'x86-64' });
+  expect(await bookmarkShortcut()).toBe(os === 'mac' ? '⌘ + Shift + O' : 'Ctrl + Shift + O');
 });
 
-it.each([true, false])(
-  'renames only the stored name (extension storage: %s)',
-  async (available) => {
-    storageAvailable = available;
-    await saveCategory('旅行', [{ title: '地図', url: 'https://example.org/map' }]);
-    const [folder] = (await loadSavedCategories()).categories;
-    await renameCategory(folder.id, ' 京都旅行 ');
-    await expect(renameCategory(folder.id, '  ')).rejects.toThrow('Enter a folder name');
-    expect((await loadSavedCategories()).categories).toEqual([{ ...folder, name: '京都旅行' }]);
-    await removeCategory(folder.id);
-    await expect(renameCategory(folder.id, '復元')).rejects.toThrow('Folder not found');
+function folder(id: string, children: BookmarkNode[] = []): BookmarkNode {
+  return { id, title: id, children, syncing: false };
+}
+it.each(['1', 'toolbar_____'])(
+  'separates bar links, source folders and nested search for %s',
+  async (id) => {
+    const link = { id: 'link', url: 'https://example.com/', title: 'Bar', syncing: false };
+    const deep = { ...link, id: 'deep', title: 'Deep', url: 'https://example.org/' };
+    const tree = [
+      folder('root', [
+        folder('other', [folder('empty')]),
+        folder(id, [link, folder('work', [folder('nested', [deep])])]),
+      ]),
+    ];
+    vi.spyOn(fakeBrowser.bookmarks, 'getTree').mockResolvedValue(tree);
+    const result = await fetchBookmarks();
+    expect(result.bookmarksBar).toEqual([{ title: 'Bar', url: link.url }]);
+    expect(result.folders.map((item) => item.folder.id)).toEqual(['empty', 'work']);
+    expect(result.allBookmarks.map((item) => item.title)).toEqual(['Bar', 'Deep']);
   },
 );
-
-it.each([true, false])(
-  'appends manually entered sites without losing concurrent edits (%s)',
-  async (available) => {
-    storageAvailable = available;
-    await saveCategory('資料', [{ title: 'Docs', url: 'https://example.org/' }]);
-    const [folder] = (await loadSavedCategories()).categories;
-    await Promise.all([
-      addCategoryPage(folder.id, 'https://example.com', ''),
-      renameCategory(folder.id, '更新'),
-    ]);
-    await addCategoryPage(folder.id, 'http://example.org/map', ' 地図 ');
-    await expect(addCategoryPage(folder.id, 'javascript:alert(1)', '')).rejects.toThrow(
-      'Enter an HTTP or HTTPS URL',
-    );
-    expect((await loadSavedCategories()).categories).toEqual([
-      {
-        ...folder,
-        name: '更新',
-        tabs: [
-          ...folder.tabs,
-          { title: 'example.com', url: 'https://example.com/' },
-          { title: '地図', url: 'http://example.org/map' },
-        ],
-      },
-    ]);
-  },
-);
+it('searches a deeply nested tree without recursive calls', () => {
+  let node: BookmarkNode = { id: 'end', title: 'end', url: 'https://example.org/', syncing: false };
+  for (let i = 0; i < 12000; i++) node = folder(String(i), [node]);
+  expect(flattenBookmarks([node])).toHaveLength(1);
+});

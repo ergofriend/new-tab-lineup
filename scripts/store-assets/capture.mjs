@@ -3,7 +3,8 @@ import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import path from 'node:path';
 import { sites, prepareDemo } from './demo.mjs';
 
-const output = path.resolve('store-assets');
+const light = process.argv.includes('--light');
+const output = path.resolve(light ? '.output/store-light' : 'store-assets');
 const viewport = { width: 1280, height: 800 };
 
 async function screenshot(page, file) {
@@ -24,7 +25,7 @@ async function capture(browserType, store, build) {
           viewport,
           locale: language,
           deviceScaleFactor: 1,
-          colorScheme: 'dark',
+          colorScheme: light ? 'light' : 'dark',
           serviceWorkers: 'block',
         });
         try {
@@ -42,7 +43,7 @@ async function capture(browserType, store, build) {
                 contentType: 'image/png',
               });
             }
-            if (!/^\/(newtab\.html|(?:assets|chunks)\/[\w.-]+)$/.test(url.pathname))
+            if (!/^\/(newtab\.html|theme\.js|(?:assets|chunks)\/[\w.-]+)$/.test(url.pathname))
               return route.abort();
             const file = path.join(build, url.pathname.slice(1));
             return route.fulfill({ path: file });
@@ -64,16 +65,21 @@ async function capture(browserType, store, build) {
           await expect(page.locator('#search-results-list [role="option"]')).toHaveCount(4);
           await screenshot(page, path.join(directory, '02-search.png'));
           await page.locator('#search-input').fill('');
-          await expect(page.locator('.more-pages')).toHaveCount(2);
-          await page.locator('#more-pages-1').click();
+          await page.locator('#open-settings').click();
+          await page.locator('#show-urls').check();
+          await page.locator('#close-settings').click();
+          await page.locator('#members-1').evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+          await expect(page.locator('#top-1')).toBeVisible();
           await expect(page.locator('#members-1 .item-row')).toHaveCount(4);
-          await page.locator('#link-page-1-3').blur();
+
           await page.mouse.move(0, 0);
           await page
             .locator('#saved-heading')
             .evaluate((el) => el.scrollIntoView({ block: 'start' }));
           await screenshot(page, path.join(directory, '03-folders.png'));
-          if (store === 'chrome' && language === 'en') {
+          if (!light && store === 'chrome' && language === 'en') {
             await mkdir('docs/images', { recursive: true });
             await copyFile(
               path.join(directory, '01-dashboard.png'),
@@ -81,12 +87,17 @@ async function capture(browserType, store, build) {
             );
             await copyFile(path.join(directory, '02-search.png'), 'docs/images/search-dark.png');
           }
-          const preview = path.join('.output', 'page-limit', store, language);
+          const preview = path.join(
+            '.output',
+            light ? 'page-limit-light' : 'page-limit',
+            store,
+            language,
+          );
           await mkdir(preview, { recursive: true });
           await copyFile(path.join(directory, '03-folders.png'), path.join(preview, 'after.png'));
-          await page.locator('#more-pages-1').click();
+          await page.locator('#top-1').click();
+          await page.locator('#members-1').blur();
           await page.mouse.move(0, 0);
-          await page.locator('#more-pages-1').blur();
           await page.evaluate(() => window.scrollTo(0, 0));
           await screenshot(page, path.join(preview, 'before.png'));
           await page.locator('#open-settings').click();
@@ -94,15 +105,11 @@ async function capture(browserType, store, build) {
           await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
           await page.mouse.move(0, 0);
           await screenshot(page, path.join(preview, 'settings.png'));
-          await page.locator('#saved-limit-menu [value="0"]').click();
+          await page.locator('#saved-limit-menu [value="5"]').click();
           await page.locator('#close-settings').click();
-          await expect(page.locator('.category-title[aria-expanded="false"]')).toHaveCount(3);
+          await expect(page.locator('.saved-members')).toHaveCount(3);
           await page.mouse.move(0, 0);
-          await screenshot(page, path.join(preview, 'collapsed.png'));
-          await page.locator('#toggle-1').click();
-          await expect(page.locator('.saved-page-link')).toHaveCount(4);
-          await page.mouse.move(0, 0);
-          await screenshot(page, path.join(preview, 'opened.png'));
+          await screenshot(page, path.join(preview, 'five-rows.png'));
           if (errors.length) throw new Error(errors.join('\n'));
         } finally {
           await context.close();
@@ -152,15 +159,29 @@ async function artwork() {
         copyFile('public/icon/' + size + '.png', path.join(firefoxDir, 'icon-' + size + '.png')),
       ),
     );
-    const mark = (await readFile('public/icon/128.png')).toString('base64');
-    await page.setViewportSize({ width: 440, height: 280 });
-    await page.setContent(
-      '<style>*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;height:100vh;background:linear-gradient(125deg,#243251,#465d8c)}.tile{width:230px;height:154px;border-radius:18px;background:#f3f6ff;box-shadow:-13px 13px #acbbdb,-26px 26px #7188b2;display:grid;place-items:center;transform:rotate(-6deg)}img{width:110px}</style><div class="tile"><img alt="" src="data:image/png;base64,' +
-        mark +
-        '"></div>',
-    );
-    await page.locator('img').evaluate((img) => img.decode());
-    await page.screenshot({ path: path.join(chromeDir, 'promo-440x280.png') });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function capturePromo() {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 440, height: 280 } });
+    const mark = await readFile('public/icon/128.png', 'base64');
+    const dashboard = await readFile(path.join(output, 'chrome/en/01-dashboard.png'), 'base64');
+    await page.setContent(`<style>
+      body { margin:0; overflow:hidden; background:linear-gradient(120deg,#101a30,#344973); color:#f6f8ff; font-family:"Segoe UI",sans-serif }
+      main { position:absolute; left:24px; top:53px }
+      main img { width:72px; margin-left:-9px }
+      h1 { margin:9px 0; font-size:38px; letter-spacing:-1.5px; line-height:1 }
+      aside { position:absolute; top:24px; left:202px; width:280px; height:300px; overflow:hidden; border:1px solid #647597; border-radius:14px; box-shadow:0 12px 32px #02071766 }
+      aside img { position:absolute; width:730px; left:-31px; top:-22px }
+    </style>
+    <main><img src="data:image/png;base64,${mark}"><h1>New Tab<br>Lineup</h1></main>
+    <aside><img src="data:image/png;base64,${dashboard}"></aside>`);
+    await page.evaluate(() => Promise.all(Array.from(document.images, (img) => img.decode())));
+    await page.screenshot({ path: path.join(output, 'chrome/promo-440x280.png') });
   } finally {
     await browser.close();
   }
@@ -169,5 +190,6 @@ if (process.argv.includes('--artwork')) await artwork();
 else {
   await capture(chromium, 'chrome', '.output/chrome-mv3');
   await capture(firefox, 'firefox', '.output/firefox-mv2');
+  if (!light) await capturePromo();
   console.log('Store images: ' + output);
 }

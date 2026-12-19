@@ -1,9 +1,11 @@
 import { t, quantity, setLanguage } from './language';
+import { applyTheme, readTheme, themeKey } from './theme';
+import { refreshFaviconContrast } from './favicon-contrast';
 import { browser } from 'wxt/browser';
 import {
   cancelActiveToastSwipe,
-  createAlertIconSvg,
-  createFolderLayout,
+  MAX_BULK_LINKS,
+  CONFIRM_BULK_LINKS,
   getRequiredElement,
   getSearchOptionId,
   markToastRemoving,
@@ -11,8 +13,12 @@ import {
   onNextFrame,
   renderBookmarksBar,
   renderToastStack,
-  renderSavedList,
-  renderCategoryChoices,
+  renderUrlTooltip,
+  renderFolder,
+  renderFolderPlaceholder,
+  renderLegacyFolders,
+  legacyLabel,
+  folderName,
   renderEntryList,
   updateActiveSearchResult,
   type ToastItem,
@@ -32,15 +38,15 @@ import {
 } from './toast-timer';
 import {
   closeTab,
-  loadSavedCategories,
-  moveCategory,
-  onSavedCategoriesChanged,
-  removeCategory,
-  renameCategory,
-  addCategoryPage,
-  changeCategoryPage,
-  isHttpUrl,
-  saveCategory,
+  loadLegacyFolders,
+  deleteLegacyFolder,
+  type LegacyFolder,
+  loadPageLimit,
+  onPageLimitChanged,
+  bookmarkShortcut,
+  isFolder,
+  type BookmarkFolder,
+  type PageLimit,
   savePageLimit,
   fetchBookmarks,
   fetchClosedTabs,
@@ -53,7 +59,7 @@ import {
 } from './services/browser-data';
 import type {
   BookmarkEntry,
-  SavedCategory,
+  BookmarkBarItem,
   ClosedTabEntry,
   HistoryEntry,
   OpenTabEntry,
@@ -70,6 +76,157 @@ const searchResultsList = getRequiredElement('search-results-list', HTMLUListEle
 const dashboardGrid = getRequiredElement('dashboard-grid', HTMLElement);
 observeDashboardLayout(dashboardGrid);
 const shell = getRequiredElement('newtab', HTMLElement);
+
+function urlTooltipOwner(node: EventTarget | null) {
+  if (!(node instanceof Element) || node.closest('button')) return null;
+  return node.closest<HTMLElement>('[aria-description]');
+}
+
+function urlLineFits(owner: HTMLElement) {
+  // Compare the rendered address with its own box, not with the full URL or title.
+  const line = owner.querySelector<HTMLElement>('.item-url');
+  return !!line && line.clientWidth > 0 && line.scrollWidth <= line.clientWidth;
+}
+
+function bindUrlTooltip() {
+  const tooltip = getRequiredElement('url-tooltip', HTMLDivElement);
+  let target: HTMLElement | null = null;
+  let pointerTarget: HTMLElement | null = null;
+  let timer: number | undefined;
+  let focusFrame = 0;
+  let instantUntil = 0;
+  let ignoreMouseUntil = 0;
+  let address: string | null = null;
+  let keyboardPreview = false;
+  let pointerWidth = 0;
+  const lineSize = new ResizeObserver(([entry]) => {
+    if (entry && entry.target.clientWidth !== pointerWidth) leaveRow();
+  });
+
+  function leaveRow() {
+    lineSize.disconnect();
+    if (pointerTarget && target === pointerTarget) dismiss();
+    pointerTarget = null;
+  }
+
+  const changes = new MutationObserver(() => {
+    if (
+      target &&
+      (!target.isConnected ||
+        !target.getClientRects().length ||
+        target.getAttribute('aria-description') !== address ||
+        (!keyboardPreview && urlLineFits(target)))
+    )
+      dismiss();
+  });
+
+  function dismiss() {
+    window.clearTimeout(timer);
+    cancelAnimationFrame(focusFrame);
+    focusFrame = 0;
+    changes.disconnect();
+    target = null;
+    if (!tooltip.hidden) {
+      instantUntil = performance.now() + 300;
+      tooltip.hidden = true;
+      tooltip.textContent = '';
+    }
+  }
+
+  function show(next: HTMLElement, keyboard: boolean) {
+    dismiss();
+    if (!keyboard && urlLineFits(next)) return;
+    keyboardPreview = keyboard;
+    target = next;
+    address = next.getAttribute('aria-description');
+    changes.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['hidden', 'aria-description', 'class'],
+    });
+    const open = () => {
+      if (!next.isConnected || !next.getClientRects().length || (!keyboard && urlLineFits(next)))
+        return dismiss();
+      renderUrlTooltip(tooltip, next);
+    };
+    // Tab can scroll the focused row into view before the next paint.
+    if (keyboard) {
+      focusFrame = requestAnimationFrame(() => {
+        focusFrame = 0;
+        open();
+      });
+    } else if (performance.now() < instantUntil) open();
+    else timer = window.setTimeout(open, 500);
+  }
+
+  document.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse' || event.buttons || performance.now() < ignoreMouseUntil)
+      return;
+    const next = urlTooltipOwner(event.target);
+    if (next === pointerTarget) return;
+    leaveRow();
+    pointerTarget = next;
+    const line = next?.querySelector<HTMLElement>('.item-url');
+    if (line && line.clientWidth > 0) {
+      pointerWidth = line.clientWidth;
+      lineSize.observe(line);
+    }
+    if (next && next !== target) show(next, false);
+  });
+  document.addEventListener('pointerout', (event) => {
+    if (!pointerTarget || urlTooltipOwner(event.relatedTarget) === pointerTarget) return;
+    leaveRow();
+  });
+  document.addEventListener('pointerup', (event) => {
+    if (event.pointerType === 'touch') ignoreMouseUntil = performance.now() + 50;
+  });
+  document.addEventListener('focusin', (event) => {
+    const next = urlTooltipOwner(event.target);
+    if (next && next.matches(':focus-visible')) show(next, true);
+    else dismiss();
+  });
+  document.addEventListener('focusout', dismiss);
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (!target || event.isComposing) return;
+      if (event.key === 'Escape') {
+        if (!tooltip.hidden) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        dismiss();
+      } else if (
+        !tooltip.hidden &&
+        tooltip.scrollHeight > tooltip.clientHeight &&
+        (event.key === 'PageDown' || event.key === 'PageUp')
+      ) {
+        event.preventDefault();
+        tooltip.scrollTop += (event.key === 'PageDown' ? 1 : -1) * (tooltip.clientHeight - 20);
+      }
+    },
+    true,
+  );
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      if (event.target !== tooltip && !focusFrame) dismiss();
+    },
+    true,
+  );
+  document.addEventListener('pointerdown', dismiss, true);
+  document.addEventListener('visibilitychange', dismiss);
+  window.addEventListener('blur', dismiss);
+  window.addEventListener('resize', () => {
+    leaveRow();
+    dismiss();
+  });
+  return () => {
+    if (pointerTarget?.querySelector('.item-url')) leaveRow();
+  };
+}
+const resetUrlHover = bindUrlTooltip();
+
 function updatePageSpacing() {
   document.body.classList.toggle(
     'page-overflows',
@@ -83,6 +240,47 @@ window.addEventListener('resize', schedulePageSpacing);
 const openTabsList = getRequiredElement('open-tabs-list', HTMLUListElement);
 const closedTabsList = getRequiredElement('closed-tabs-list', HTMLUListElement);
 const topSitesList = getRequiredElement('top-sites-list', HTMLUListElement);
+
+// Read every dirty list before changing card backgrounds. A row batch can
+// change the scroll range without resizing the visible part of the list.
+const dirtyLists = new Set<Element>();
+function flushShadows() {
+  const updates = Array.from(dirtyLists, (list) => {
+    const top = list.scrollTop;
+    return {
+      card: list.closest<HTMLElement>('.panel, .saved-folder'),
+      top,
+      bottom: list.scrollHeight - list.clientHeight - top,
+    };
+  });
+  dirtyLists.clear();
+  for (const { card, top, bottom } of updates) {
+    if (!card) continue;
+    setShadow(card, '--top-strength', top);
+    setShadow(card, '--bottom-strength', bottom);
+  }
+}
+function setShadow(card: HTMLElement, property: string, distance: number) {
+  // Firefox can leave a subpixel remainder at either limit.
+  const value = distance <= 1 ? '0' : String(Math.min(1, distance / 24));
+  if (card.style.getPropertyValue(property) !== value) card.style.setProperty(property, value);
+}
+const scheduleShadows = onNextFrame(flushShadows);
+const listSizes = new ResizeObserver((entries) => {
+  for (const { target } of entries) dirtyLists.add(target);
+  flushShadows();
+});
+
+function watchList(list: HTMLElement) {
+  const refresh = () => {
+    dirtyLists.add(list);
+    scheduleShadows();
+  };
+  listSizes.observe(list);
+  new MutationObserver(refresh).observe(list, { childList: true });
+  list.addEventListener('scroll', refresh, { passive: true });
+}
+for (const list of [openTabsList, closedTabsList, topSitesList]) watchList(list);
 
 const openTabsCount = getRequiredElement('open-tabs-count', HTMLElement);
 const closedTabsCount = getRequiredElement('closed-tabs-count', HTMLElement);
@@ -445,7 +643,6 @@ function renderSearchResults(): void {
     t('一致する項目がありません', 'No matches'),
     (_entry, idx) => ({
       showBadge: true,
-      showUrl: true,
       isActive: idx === activeResultIndex,
       optionId: getSearchOptionId(idx),
       onOpen: handleOpenEntry,
@@ -565,6 +762,8 @@ async function refreshTabsAndSessions(): Promise<void> {
 
 let bookmarksRefreshTimer: number | undefined;
 function scheduleBookmarksRefresh(): void {
+  invalidateBulk();
+
   if (document.visibilityState !== 'visible') return;
   window.clearTimeout(bookmarksRefreshTimer);
   bookmarksRefreshTimer = window.setTimeout(() => {
@@ -572,29 +771,39 @@ function scheduleBookmarksRefresh(): void {
   }, 120);
 }
 
-async function refreshBookmarks(): Promise<void> {
-  if (document.visibilityState !== 'visible') return;
+let bookmarkRequest = 0;
+async function refreshBookmarks() {
+  const request = ++bookmarkRequest;
+  let result: Awaited<ReturnType<typeof fetchBookmarks>>;
   try {
-    const result = await fetchBookmarks();
-    allBookmarks = result.allBookmarks;
-    renderBookmarksBar(bookmarksBarEl, result.bookmarksBar, handleOpenEntry);
-    refreshActiveSearchIfNeeded();
+    result = await fetchBookmarks();
   } catch {
-    // Keep existing bookmarks rendered when browser API is temporarily unavailable.
+    if (request === bookmarkRequest) {
+      unavailable = true;
+      invalidateBulk();
+      if (!roots.length) drawSaved();
+      syncFolderActions();
+    }
+    return;
   }
+  if (request !== bookmarkRequest) return;
+  unavailable = false;
+  roots = result.folders;
+  drawSaved();
+  syncFolderActions();
+  allBookmarks = result.allBookmarks;
+  renderBookmarksBar(bookmarksBarEl, result.bookmarksBar, handleOpenEntry);
+  refreshActiveSearchIfNeeded();
 }
-
 let dashboardRequest = 0;
 async function refreshAll(): Promise<void> {
   const request = ++dashboardRequest;
+  void refreshBookmarks();
   const snapshot = await loadDashboardSnapshot(Number(topLimit.value));
   if (request !== dashboardRequest) return;
   openTabs = snapshot.openTabs;
   closedTabs = snapshot.closedTabs;
   topSites = snapshot.topSites;
-  allBookmarks = snapshot.allBookmarks;
-
-  renderBookmarksBar(bookmarksBarEl, snapshot.bookmarksBar, handleOpenEntry);
   renderDashboard();
   refreshActiveSearchIfNeeded();
 }
@@ -614,11 +823,12 @@ function registerBrowserListeners(): void {
 
   browser.sessions.onChanged.addListener(scheduleTabsAndSessionsRefresh);
 
-  browser.bookmarks.onCreated.addListener(scheduleBookmarksRefresh);
-  browser.bookmarks.onRemoved.addListener(scheduleBookmarksRefresh);
-  browser.bookmarks.onChanged.addListener(scheduleBookmarksRefresh);
-  browser.bookmarks.onMoved.addListener(scheduleBookmarksRefresh);
+  browser.bookmarks?.onCreated.addListener(scheduleBookmarksRefresh);
+  browser.bookmarks?.onRemoved.addListener(scheduleBookmarksRefresh);
+  browser.bookmarks?.onChanged.addListener(scheduleBookmarksRefresh);
+  browser.bookmarks?.onMoved.addListener(scheduleBookmarksRefresh);
 
+  browser.bookmarks?.onChildrenReordered?.addListener(scheduleBookmarksRefresh);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       void refreshAll();
@@ -646,12 +856,12 @@ searchInput.addEventListener('input', () => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (settingsDialog.open) return;
+  if (document.querySelector('dialog[open]')) return;
   if (
     handleSearchShortcut(event, {
       searchInput,
       activeElement: document.activeElement,
-      isDialogOpen: dialog.open || pageDialog.open || confirmDialog.open,
+      isDialogOpen: settingsDialog.open,
     })
   ) {
     return;
@@ -659,9 +869,6 @@ document.addEventListener('keydown', (event) => {
 
   if (
     event.isComposing ||
-    dialog.open ||
-    pageDialog.open ||
-    confirmDialog.open ||
     (event.target instanceof Element && event.target.closest('#saved-section'))
   )
     return;
@@ -743,7 +950,8 @@ function bindDashboardSwitch(id: string, apply: (enabled: boolean) => void) {
   const control = getRequiredElement(id, HTMLInputElement);
   const key = 'clean-new-tab:' + id;
   function restore() {
-    control.checked = localStorage.getItem(key) !== 'false';
+    const stored = localStorage.getItem(key);
+    control.checked = stored === null ? control.defaultChecked : stored === 'true';
     apply(control.checked);
   }
   restore();
@@ -756,6 +964,10 @@ function bindDashboardSwitch(id: string, apply: (enabled: boolean) => void) {
   });
 }
 const openTabsPanel = getRequiredElement('open-tabs-panel', HTMLElement);
+bindDashboardSwitch('show-urls', (enabled) => {
+  resetUrlHover();
+  document.documentElement.classList.toggle('show-urls', enabled);
+});
 bindDashboardSwitch('show-open-tabs', (enabled) => {
   openTabsPanel.hidden = !enabled;
 });
@@ -764,6 +976,23 @@ bindDashboardSwitch('card-scroll', (enabled) => {
 });
 
 const languageKey = 'clean-new-tab:language';
+const showTheme = bindSettingMenu('theme', async (value) => {
+  localStorage.setItem(themeKey, value);
+  syncTheme();
+});
+function syncTheme() {
+  const preference = readTheme();
+  showTheme(preference);
+  applyTheme(preference);
+  refreshFaviconContrast();
+}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (readTheme() === 'system') syncTheme();
+});
+window.addEventListener('storage', (event) => {
+  if (event.key === themeKey || event.key === null) syncTheme();
+});
+syncTheme();
 // Only bind labels from the static template; user page titles and folder names are data.
 const localizedLabels = Array.from(
   document.querySelectorAll<HTMLElement>('[data-en]'),
@@ -796,6 +1025,7 @@ function applyLanguage(value: string | null) {
   document.documentElement.lang = language;
   document.title = t('新しいタブ', 'New Tab');
   for (const { element, ja, en } of localizedLabels) element.textContent = t(ja, en);
+  showTheme(readTheme());
   for (const { element, ja, en } of accessibleLabels) element.setAttribute('aria-label', t(ja, en));
   for (const { element, ja, en } of localizedPlaceholders) element.placeholder = t(ja, en);
 }
@@ -804,6 +1034,7 @@ const showLanguage = bindSettingMenu('ui-language', async (value) => {
   localStorage.setItem(languageKey, value);
   if (value === document.documentElement.lang) return;
   applyLanguage(value);
+  void refreshLegacy();
   savedStatus.textContent = '';
   drawFileUrlToasts();
   drawSaved();
@@ -817,7 +1048,7 @@ void refreshAll();
 
 const savedSection = getRequiredElement('saved-section', HTMLElement);
 const savedList = getRequiredElement('saved-list', HTMLElement);
-const measureFolders = createFolderLayout(savedList);
+
 const savedStatus = getRequiredElement('saved-status', HTMLElement);
 
 function bindSettingMenu(id: string, save: (value: string, previous: string) => Promise<void>) {
@@ -928,39 +1159,12 @@ function bindSettingMenu(id: string, save: (value: string, previous: string) => 
 }
 const showPageLimit = bindSettingMenu('saved-limit', async (value, previous) => {
   if (value === previous) return;
-  const limit = value === 'all' ? value : Number(value);
-  if (limit === 'all' || limit === 0 || limit === 3 || limit === 5 || limit === 10) {
+  const limit = Number(value);
+  if (limit === 3 || limit === 5 || limit === 10) {
     await savePageLimit(limit);
-    await refreshSaved();
+    await refreshLimit();
   }
 });
-const dialog = getRequiredElement('category-dialog', HTMLDialogElement);
-const nameInput = getRequiredElement('category-name', HTMLInputElement);
-const choices = getRequiredElement('category-choices', HTMLElement);
-const selectedCountEl = getRequiredElement('category-selected-count', HTMLElement);
-const toggleAllButton = getRequiredElement('category-toggle-all', HTMLButtonElement);
-const form = getRequiredElement('category-form', HTMLFormElement);
-const saveButton = getRequiredElement('save-category', HTMLButtonElement);
-const error = getRequiredElement('category-error', HTMLElement);
-const confirmDialog = getRequiredElement('confirm-dialog', HTMLDialogElement);
-const confirmForm = getRequiredElement('confirm-form', HTMLFormElement);
-const confirmTitle = getRequiredElement('confirm-title', HTMLElement);
-const confirmMessage = getRequiredElement('confirm-message', HTMLElement);
-const cancelConfirmButton = getRequiredElement('cancel-confirm', HTMLButtonElement);
-const acceptConfirmButton = getRequiredElement('accept-confirm', HTMLButtonElement);
-let saved: Awaited<ReturnType<typeof loadSavedCategories>> = {
-  categories: [],
-  pageLimit: 5,
-};
-const expandedPages = new Set<string>();
-let savedRequest = 0;
-const expandedCategories = new Set<string>();
-let candidateTabs: OpenTabEntry[] = [];
-
-function isFinePointer(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
-}
-
 function attachBackdropDismiss(dialogEl: HTMLDialogElement): void {
   let pointerDownOnBackdrop = false;
   function onBackdrop(event: MouseEvent) {
@@ -984,30 +1188,6 @@ function attachBackdropDismiss(dialogEl: HTMLDialogElement): void {
   });
 }
 
-function setFormError(
-  errorEl: HTMLElement,
-  message: string,
-  invalidInput?: HTMLInputElement,
-): void {
-  const text = document.createElement('span');
-  text.textContent = message;
-  errorEl.replaceChildren(createAlertIconSvg(15, 'form-error-icon'), text);
-  if (invalidInput) {
-    invalidInput.setAttribute('aria-invalid', 'true');
-    invalidInput.setAttribute('aria-describedby', errorEl.id);
-  }
-}
-
-function clearFormError(errorEl: HTMLElement, ...inputs: HTMLInputElement[]): void {
-  errorEl.replaceChildren();
-  for (const input of inputs) {
-    input.removeAttribute('aria-invalid');
-    if (input.getAttribute('aria-describedby') === errorEl.id) {
-      input.removeAttribute('aria-describedby');
-    }
-  }
-}
-
 function announceSavedStatus(
   messageJa: string,
   messageEn: string,
@@ -1016,256 +1196,6 @@ function announceSavedStatus(
   savedStatus.textContent = options.toast === false ? t(messageJa, messageEn) : '';
   if (options.toast !== false) {
     showStatusToast(messageJa, messageEn, options.tone ?? 'default');
-  }
-}
-
-let pendingConfirmResolve: ((confirmed: boolean) => void) | null = null;
-let confirmOpenerId: string | null = null;
-
-function confirmAction(options: {
-  title: string;
-  message: string;
-  confirmLabel: string;
-  openerId?: string | null;
-}): Promise<boolean> {
-  if (pendingConfirmResolve) {
-    pendingConfirmResolve(false);
-    pendingConfirmResolve = null;
-  }
-  confirmOpenerId = options.openerId ?? null;
-  confirmTitle.textContent = options.title;
-  confirmMessage.textContent = options.message;
-  acceptConfirmButton.textContent = options.confirmLabel;
-  confirmDialog.returnValue = 'cancel';
-  confirmDialog.showModal();
-  cancelConfirmButton.focus();
-  return new Promise((resolve) => {
-    pendingConfirmResolve = resolve;
-  });
-}
-
-cancelConfirmButton.addEventListener('click', () => {
-  confirmDialog.close('cancel');
-});
-confirmForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  confirmDialog.close('confirm');
-});
-confirmDialog.addEventListener('close', () => {
-  const confirmed = confirmDialog.returnValue === 'confirm';
-  const resolve = pendingConfirmResolve;
-  const openerId = confirmOpenerId;
-  pendingConfirmResolve = null;
-  confirmOpenerId = null;
-  if (!confirmed && openerId) {
-    document.getElementById(openerId)?.focus({ preventScroll: true });
-  }
-  resolve?.(confirmed);
-});
-attachBackdropDismiss(confirmDialog);
-
-function updateCategorySelectionMeta(): void {
-  const inputs = Array.from(choices.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-  const total = inputs.length;
-  const checked = inputs.filter((input) => input.checked).length;
-  if (total === 0) {
-    selectedCountEl.textContent = '';
-    toggleAllButton.hidden = true;
-    return;
-  }
-  selectedCountEl.textContent = t(
-    `${checked} / ${total} 件選択`,
-    `${checked} of ${total} selected`,
-  );
-  toggleAllButton.hidden = false;
-  const allChecked = checked === total;
-  toggleAllButton.textContent = allChecked
-    ? t('選択を解除', 'Clear all')
-    : t('すべて選択', 'Select all');
-}
-
-toggleAllButton.addEventListener('click', () => {
-  const inputs = Array.from(choices.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-  if (!inputs.length) return;
-  const selectAll = inputs.some((input) => !input.checked);
-  for (const input of inputs) input.checked = selectAll;
-  updateCategorySelectionMeta();
-  if (selectAll && error.textContent) {
-    clearFormError(error, nameInput);
-  }
-});
-
-choices.addEventListener('change', () => {
-  updateCategorySelectionMeta();
-  if (error.textContent && choices.querySelector('input:checked')) {
-    clearFormError(error, nameInput);
-  }
-});
-
-async function moveSavedFolder(id: string, targetId: string) {
-  try {
-    await moveCategory(id, targetId);
-    await refreshSaved();
-    const position = saved.categories.findIndex((folder) => folder.id === id) + 1;
-    if (position)
-      announceSavedStatus(
-        'フォルダーを' + position + '番目に移動しました',
-        'Moved folder to position ' + position,
-        { toast: false },
-      );
-    document.getElementById('actions-' + id)?.focus();
-  } catch {
-    announceSavedStatus('フォルダーを移動できませんでした', 'Could not move folder', {
-      tone: 'error',
-    });
-  }
-}
-
-let draggedFolder: HTMLElement | null = null;
-let dropFolder: HTMLElement | null = null;
-function clearFolderDrag() {
-  draggedFolder?.classList.remove('dragging');
-  dropFolder?.removeAttribute('data-drop');
-  draggedFolder = dropFolder = null;
-}
-
-// Keep touch panning native. The actions menu also works without a drag gesture.
-savedList.addEventListener('pointerdown', (event) => {
-  if (!(event.target instanceof Element)) return;
-  const header = event.target.closest<HTMLElement>('.saved-row');
-  if (!header) return;
-  header.draggable =
-    event.pointerType !== 'touch' &&
-    event.button === 0 &&
-    savedList.childElementCount > 1 &&
-    !event.target.closest('.open-all-btn,.set-actions');
-});
-savedList.addEventListener('dragstart', (event) => {
-  if (
-    !(event.target instanceof HTMLElement) ||
-    !event.target.matches('.saved-row') ||
-    !event.dataTransfer
-  )
-    return;
-  draggedFolder = event.target.closest('.saved-folder');
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData('application/x-new-tab-folder', 'move');
-  draggedFolder?.classList.add('dragging');
-});
-function updateFolderDrop(event: DragEvent) {
-  if (!draggedFolder || !(event.target instanceof Element)) return;
-  const target = event.target.closest<HTMLElement>('.saved-folder');
-  if (target !== dropFolder) {
-    dropFolder?.removeAttribute('data-drop');
-    dropFolder = target === draggedFolder ? null : target;
-    if (dropFolder) {
-      const later =
-        draggedFolder.compareDocumentPosition(dropFolder) & Node.DOCUMENT_POSITION_FOLLOWING;
-      dropFolder.dataset.drop = later
-        ? t('この後に移動', 'Move after')
-        : t('この前に移動', 'Move before');
-    }
-  }
-  if (!dropFolder) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-}
-savedList.addEventListener('dragenter', updateFolderDrop);
-savedList.addEventListener('dragover', updateFolderDrop);
-savedList.addEventListener('dragleave', (event) => {
-  if (!(event.relatedTarget instanceof Node) || !savedList.contains(event.relatedTarget)) {
-    dropFolder?.removeAttribute('data-drop');
-    dropFolder = null;
-  }
-});
-savedList.addEventListener('drop', (event) => {
-  const id = draggedFolder?.dataset.folderId;
-  const targetId = dropFolder?.dataset.folderId;
-  if (!id || !targetId) return;
-  event.preventDefault();
-  clearFolderDrag();
-  void moveSavedFolder(id, targetId);
-});
-savedList.addEventListener('dragend', clearFolderDrag);
-
-function drawSaved() {
-  clearFolderDrag();
-  const { categories, pageLimit } = saved;
-  showPageLimit(String(pageLimit));
-  getRequiredElement('saved-count', HTMLElement).textContent = quantity(
-    categories.length,
-    '件',
-    'folder',
-  );
-  renderSavedList(savedList, categories, {
-    pageLimit,
-    expandedPages,
-    togglePages(id) {
-      if (expandedPages.has(id)) expandedPages.delete(id);
-      else expandedPages.add(id);
-    },
-    expanded: expandedCategories,
-    toggle(id) {
-      const wasOpen = expandedCategories.has(id);
-      if (wasOpen) expandedCategories.delete(id);
-      else expandedCategories.add(id);
-    },
-    open(entry, options) {
-      void openSavedEntry(entry, options);
-    },
-    openAll(category) {
-      void openSavedCategory(category);
-    },
-    addPage: showPageDialog,
-    editPage: showPageDialog,
-    removePage(folder, index) {
-      void removeSavedPage(folder, index);
-    },
-    rename: showCategoryDialog,
-    move(id, targetId) {
-      void moveSavedFolder(id, targetId);
-    },
-    remove(category) {
-      void removeSavedCategory(category);
-    },
-    onCreateFolder() {
-      showCategoryDialog(undefined, 'empty-create-folder');
-    },
-  });
-  measureFolders();
-}
-
-async function removeSavedCategory(category: SavedCategory) {
-  const visibleIndex = saved.categories.findIndex((item) => item.id === category.id);
-  const confirmed = await confirmAction({
-    title: t('フォルダーを削除', 'Delete folder'),
-    message: t(
-      'フォルダー「' + category.name + '」を削除しますか？ 開いているタブはそのまま残ります。',
-      'Delete folder “' + category.name + '”? Your open tabs will stay open.',
-    ),
-    confirmLabel: t('フォルダーを削除', 'Delete folder'),
-    openerId: 'actions-' + category.id,
-  });
-  if (!confirmed) return;
-  try {
-    await removeCategory(category.id);
-    expandedCategories.delete(category.id);
-    await refreshSaved();
-    const nextCategory =
-      saved.categories[Math.min(visibleIndex, saved.categories.length - 1)] ?? saved.categories[0];
-    if (nextCategory) {
-      (
-        document.getElementById('toggle-' + nextCategory.id) ??
-        document.getElementById('actions-' + nextCategory.id)
-      )?.focus({ preventScroll: true });
-    } else {
-      getRequiredElement('add-category', HTMLButtonElement).focus({ preventScroll: true });
-    }
-    announceSavedStatus('フォルダーを削除しました', 'Folder deleted');
-  } catch {
-    announceSavedStatus('フォルダーを削除できませんでした', 'Could not delete the folder', {
-      tone: 'error',
-    });
   }
 }
 
@@ -1286,75 +1216,161 @@ async function openSavedEntry(entry: UnifiedEntry, options: { openInNewTab: bool
   }
   announceSavedStatus('ページを開けませんでした', 'Could not open the page', { tone: 'error' });
 }
-async function openSavedCategory(category: SavedCategory) {
-  const results = await Promise.all(
-    category.tabs.map(async (tab) => ({
-      url: tab.url,
-      result: await openEntry({ kind: 'bookmark', ...tab }, { openInNewTab: true }),
-    })),
-  );
-  const blockedFileUrls = results
-    .filter(({ result }) => !result.ok && result.reason === 'file-url-blocked')
-    .map(({ url }) => url);
-  const uniqueBlockedFileUrls = Array.from(new Set(blockedFileUrls));
-  const failed = results.filter(({ result }) => !result.ok).length;
 
-  if (uniqueBlockedFileUrls.length > 0) {
-    showFileUrlNotice(uniqueBlockedFileUrls);
-  } else if (failed === 0) {
-    dismissAllFileUrlToasts();
+const bulkDialog = getRequiredElement('bulk-dialog', HTMLDialogElement);
+const pathDialog = getRequiredElement('path-dialog', HTMLDialogElement);
+const progress = getRequiredElement('bulk-progress', HTMLElement);
+const progressText = getRequiredElement('bulk-count', HTMLElement);
+const warning = getRequiredElement('bookmark-warning', HTMLElement);
+const retry = getRequiredElement('retry-bookmarks', HTMLButtonElement);
+const stopBulk = getRequiredElement('stop-bulk', HTMLButtonElement);
+attachBackdropDismiss(bulkDialog);
+attachBackdropDismiss(pathDialog);
+
+interface BulkJob {
+  rootId: string;
+  stopped: boolean;
+  changed: boolean;
+}
+let bulkJob: BulkJob | undefined;
+const batchSize = 5;
+
+function syncFolderActions() {
+  warning.hidden = !unavailable;
+  for (const button of savedList.querySelectorAll<HTMLButtonElement>('.open-all-btn')) {
+    button.disabled = unavailable || button.dataset.empty === 'true';
+    button.setAttribute('aria-disabled', String(button.disabled || !!bulkJob));
   }
-
-  if (failed === 0) {
-    announceSavedStatus(
-      category.tabs.length + '件のタブを開きました',
-      'Opened ' + quantity(category.tabs.length, '件', 'tab'),
-    );
-    return;
-  }
-
-  if (blockedFileUrls.length === failed) {
-    announceSavedStatus(
-      failed + '件の file:// タブはブラウザの制限により直接開けませんでした',
-      'Browser restrictions prevented opening ' + quantity(failed, '件', 'file:// tab'),
-      { toast: false },
-    );
-    return;
-  }
-
-  announceSavedStatus(
-    failed + '件のタブを開けませんでした',
-    'Could not open ' + quantity(failed, '件', 'tab'),
-    { tone: 'error' },
-  );
 }
 
-async function refreshSaved() {
-  const seq = ++savedRequest;
+retry.addEventListener('click', () => void retryBookmarks());
+async function retryBookmarks() {
+  if (retry.disabled) return;
+  retry.disabled = true;
   try {
-    const next = await loadSavedCategories();
-    if (seq !== savedRequest) return;
-    const changed = next.pageLimit !== saved.pageLimit;
-    if (changed) {
-      expandedPages.clear();
-      expandedCategories.clear();
+    await refreshBookmarks();
+  } finally {
+    retry.disabled = false;
+    if (unavailable) retry.focus();
+    else
+      (savedList.querySelector<HTMLElement>('.category-title') ?? searchInput).focus({
+        preventScroll: true,
+      });
+  }
+}
+function invalidateBulk() {
+  if (!bulkJob) return;
+  bulkJob.stopped = true;
+  bulkJob.changed = true;
+  if (bulkDialog.open) bulkDialog.close('cancel');
+}
+stopBulk.addEventListener('click', () => {
+  if (bulkJob) bulkJob.stopped = true;
+  stopBulk.disabled = true;
+});
+
+function confirmBulk(path: string, total: number, count: number) {
+  const description = getRequiredElement('bulk-description', HTMLElement);
+  description.textContent =
+    total > count
+      ? t(
+          '「' +
+            path +
+            '」直下のリンク全' +
+            total +
+            '件のうち、先頭の1〜' +
+            count +
+            '件だけを開きます。残りは開きません。',
+          'Only links 1–' +
+            count +
+            ' of ' +
+            total +
+            ' directly in “' +
+            path +
+            '” will open. The rest will stay closed.',
+        )
+      : t(
+          '「' + path + '」直下のリンク' + count + '件を開きます。子フォルダーは含みません。',
+          'Open all ' + count + ' links directly in “' + path + '”, excluding subfolders.',
+        );
+  getRequiredElement('confirm-bulk', HTMLButtonElement).textContent = t(
+    count + '件を開く',
+    'Open ' + count + ' links',
+  );
+  bulkDialog.returnValue = 'cancel';
+  const answer = new Promise<boolean>((resolve) =>
+    bulkDialog.addEventListener('close', () => resolve(bulkDialog.returnValue === 'open'), {
+      once: true,
+    }),
+  );
+  bulkDialog.showModal();
+  getRequiredElement('cancel-bulk', HTMLButtonElement).focus();
+  return answer;
+}
+
+async function openFolderLinks(rootId: string, path: string, links: BookmarkBarItem[]) {
+  if (bulkJob || unavailable || !links.length) return;
+  const job: BulkJob = { rootId, stopped: false, changed: false };
+  bulkJob = job;
+  syncFolderActions();
+  const selected = links.slice(0, MAX_BULK_LINKS);
+  let opened = 0,
+    failed = 0;
+  const blocked = new Set<string>();
+  try {
+    if (
+      links.length >= CONFIRM_BULK_LINKS &&
+      !(await confirmBulk(path, links.length, selected.length))
+    ) {
+      if (job.changed)
+        announceSavedStatus(
+          'ブックマークが更新されたため、操作を中止しました',
+          'Bookmarks changed. Opening canceled.',
+        );
+      return;
     }
-    const previousIds = new Set(saved.categories.map((folder) => folder.id));
-    for (const folder of next.categories) {
-      if (next.pageLimit !== 0 && (changed || !previousIds.has(folder.id)))
-        expandedCategories.add(folder.id);
+    progress.hidden = selected.length <= batchSize;
+    stopBulk.disabled = false;
+    // Only issue the next group once all previous requests have settled.
+    for (let i = 0; i < selected.length && !job.stopped; i += batchSize) {
+      progressText.textContent =
+        t('リンクを開いています', 'Opening links') + ' · ' + i + ' / ' + selected.length;
+      // oxlint-disable-next-line no-await-in-loop -- bound concurrent browser requests
+      await Promise.all(
+        selected.slice(i, i + batchSize).map(async (link) => {
+          const result = await openEntry({ kind: 'bookmark', ...link }, { openInNewTab: true });
+          if (result.ok) opened++;
+          else {
+            failed++;
+            if (result.reason === 'file-url-blocked') blocked.add(link.url);
+          }
+        }),
+      );
+      if (i + batchSize < selected.length && !job.stopped) {
+        // oxlint-disable-next-line no-await-in-loop -- allow cancellation between groups
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 80));
+      }
     }
-    for (const id of expandedPages) {
-      const folder = next.categories.find((item) => item.id === id);
-      if (!folder || next.pageLimit === 'all' || folder.tabs.length <= next.pageLimit)
-        expandedPages.delete(id);
-    }
-    saved = next;
-    drawSaved();
-  } catch {
-    announceSavedStatus('フォルダーを読み込めませんでした', 'Could not load folders', {
-      tone: 'error',
-    });
+    if (blocked.size) showFileUrlNotice([...blocked]);
+    else if (!failed) dismissAllFileUrlToasts();
+    const skipped = selected.length - opened - failed;
+    if (skipped || failed) {
+      announceSavedStatus(
+        '開いたリンク ' + opened + '件、失敗 ' + failed + '件、未実行 ' + skipped + '件',
+        'Opened ' + opened + ' · Failed ' + failed + ' · Skipped ' + skipped,
+        { tone: failed ? 'error' : 'default' },
+      );
+    } else
+      announceSavedStatus(
+        opened + '件のタブを開きました',
+        'Opened ' + quantity(opened, '件', 'tab'),
+      );
+  } finally {
+    const restore = progress.contains(document.activeElement);
+    progress.hidden = true;
+    bulkJob = undefined;
+    syncFolderActions();
+    if (restore) document.getElementById('heading-' + rootId)?.focus({ preventScroll: true });
   }
 }
 
@@ -1364,309 +1380,334 @@ function settingsFailed() {
   });
   drawSaved();
 }
-const pageDialog = getRequiredElement('page-dialog', HTMLDialogElement);
-const pageForm = getRequiredElement('page-form', HTMLFormElement);
-const pageUrl = getRequiredElement('page-url', HTMLInputElement);
-const pageTitle = getRequiredElement('page-title', HTMLInputElement);
-const pageError = getRequiredElement('page-error', HTMLElement);
-const addPageButton = getRequiredElement('add-page', HTMLButtonElement);
-let pageFolder: SavedCategory;
-let pageIndex: number | undefined;
-function showPageDialog(folder: SavedCategory, index?: number) {
-  pageFolder = folder;
-  pageIndex = index;
-  const page = index === undefined ? undefined : folder.tabs[index];
-  pageUrl.value = page?.url ?? '';
-  pageTitle.value = page?.title ?? '';
-  clearFormError(pageError, pageUrl, pageTitle);
-  addPageButton.textContent = page ? t('変更を保存', 'Save changes') : t('追加', 'Add');
-  getRequiredElement('page-heading', HTMLElement).textContent = page
-    ? t('ページを編集', 'Edit page')
-    : t('「' + folder.name + '」にページを追加', 'Add a page to “' + folder.name + '”');
-  pageDialog.showModal();
-  if (isFinePointer()) {
-    pageUrl.focus();
-    if (page) pageUrl.select();
-  }
+
+const manage = getRequiredElement('manage-bookmarks', HTMLButtonElement);
+const shortcut = getRequiredElement('bookmark-shortcut', HTMLElement);
+let keys = '';
+function showManager() {
+  if (!import.meta.env.FIREFOX) return;
+  manage.hidden = true;
+  shortcut.hidden = false;
+  shortcut.textContent = t('ブックマークを管理', 'Manage bookmarks') + ' · ' + keys;
 }
-pageUrl.addEventListener('input', () => {
-  if (pageError.textContent) {
-    clearFormError(pageError, pageUrl);
-  }
-});
-attachBackdropDismiss(pageDialog);
-pageDialog.addEventListener('close', () => {
-  const active = document.activeElement;
-  // Firefox can retain focus inside the closing dialog during its exit transition.
-  if (pageDialog.open || (active && active !== document.body && !pageDialog.contains(active)))
-    return;
-  const openerId =
-    pageIndex === undefined
-      ? 'actions-' + pageFolder.id
-      : 'edit-page-' + pageFolder.id + '-' + pageIndex;
-  (
-    document.getElementById(openerId) ?? document.getElementById('actions-' + pageFolder.id)
-  )?.focus();
-});
-async function removeSavedPage(folder: SavedCategory, index: number) {
-  const title = folder.tabs[index].title;
-  const actionId = 'delete-page-' + folder.id + '-' + index;
-  const confirmed = await confirmAction({
-    title: t('ページを削除', 'Remove page'),
-    message: t(
-      '「' + title + '」をこのフォルダーから削除しますか？',
-      'Remove “' + title + '” from this folder?',
-    ),
-    confirmLabel: t('削除', 'Remove'),
-    openerId: actionId,
+if (import.meta.env.FIREFOX) {
+  void bookmarkShortcut().then((value) => {
+    keys = value;
+    return showManager();
   });
-  if (!confirmed) return;
-  try {
-    await changeCategoryPage(folder, index, null);
-    await refreshSaved();
-    const remaining =
-      saved.categories.find((category) => category.id === folder.id)?.tabs.length ?? 0;
-    const link = document.getElementById(
-      'link-page-' + folder.id + '-' + Math.min(index, remaining - 1),
-    );
-    (
-      link ??
-      document.getElementById('toggle-' + folder.id) ??
-      document.getElementById('actions-' + folder.id)
-    )?.focus();
-    announceSavedStatus('フォルダーからページを削除しました', 'Page removed from the folder');
-  } catch {
-    announceSavedStatus('ページを削除できませんでした', 'Could not remove the page', {
-      tone: 'error',
-    });
-  }
-}
-getRequiredElement('cancel-page', HTMLButtonElement).addEventListener('click', () =>
-  pageDialog.close(),
-);
-pageForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  void submitPage();
-});
-async function submitPage() {
-  if (addPageButton.disabled) return;
-  const previous = pageIndex === undefined ? undefined : pageFolder.tabs[pageIndex];
-  const inputUrl = pageUrl.value.trim();
-  if (previous?.url !== inputUrl && !isHttpUrl(inputUrl)) {
-    setFormError(
-      pageError,
-      t(
-        'https:// または http:// で始まるURLを入力してください',
-        'Enter a URL starting with https:// or http://',
+} else {
+  manage.addEventListener(
+    'click',
+    () =>
+      void openSavedEntry(
+        { kind: 'bookmark', title: manage.textContent ?? '', url: 'chrome://bookmarks/' },
+        { openInNewTab: false },
       ),
-      pageUrl,
-    );
-    pageUrl.focus();
-    return;
-  }
-  const idleLabel = previous ? t('変更を保存', 'Save changes') : t('追加', 'Add');
-  addPageButton.disabled = true;
-  addPageButton.textContent = previous ? t('保存中…', 'Saving…') : t('追加中…', 'Adding…');
-  try {
-    if (pageIndex === undefined)
-      await addCategoryPage(pageFolder.id, pageUrl.value, pageTitle.value);
-    else
-      await changeCategoryPage(pageFolder, pageIndex, {
-        url: pageUrl.value,
-        title: pageTitle.value,
-      });
-    await refreshSaved();
-    pageDialog.close();
-    announceSavedStatus(
-      previous ? 'ページを更新しました' : 'フォルダーにページを追加しました',
-      previous ? 'Page updated' : 'Page added to the folder',
-    );
-  } catch {
-    setFormError(
-      pageError,
-      previous
-        ? t(
-            '変更できませんでした。一覧からページを開き直してください。',
-            'Could not apply the change. Reopen the page editor from the folder.',
-          )
-        : t('ページを追加できませんでした', 'Could not add the page'),
-    );
-  } finally {
-    addPageButton.disabled = false;
-    addPageButton.textContent = idleLabel;
-  }
-}
-let editingId: string | undefined;
-let categoryOpenerId: string | null = null;
-getRequiredElement('add-category', HTMLButtonElement).addEventListener('click', () =>
-  showCategoryDialog(),
-);
-function showCategoryDialog(category?: SavedCategory, openerId = 'add-category') {
-  editingId = category?.id;
-  categoryOpenerId = category ? 'actions-' + category.id : openerId;
-  getRequiredElement('category-dialog-title', HTMLElement).textContent = category
-    ? t('フォルダー名を変更', 'Rename folder')
-    : t('タブを選んでフォルダーを作成', 'Create a folder from open tabs');
-  getRequiredElement('category-tab-picker', HTMLFieldSetElement).hidden = !!category;
-  saveButton.textContent = category
-    ? t('変更を保存', 'Save changes')
-    : t('フォルダーを作成', 'Create folder');
-  candidateTabs = openTabs.slice();
-  form.reset();
-  nameInput.value = category?.name ?? '';
-  saveButton.disabled = !category && !candidateTabs.length;
-  clearFormError(error, nameInput);
-  renderCategoryChoices(choices, candidateTabs);
-  updateCategorySelectionMeta();
-  dialog.showModal();
-  if (isFinePointer()) {
-    nameInput.focus();
-    if (category) nameInput.select();
-  }
-}
-nameInput.addEventListener('input', () => {
-  if (error.textContent && nameInput.value.trim()) {
-    clearFormError(error, nameInput);
-  }
-});
-attachBackdropDismiss(dialog);
-dialog.addEventListener('close', () => {
-  if (dialog.open) return;
-  const targetId = categoryOpenerId;
-  categoryOpenerId = null;
-  const target =
-    (targetId ? document.getElementById(targetId) : null) ??
-    document.getElementById('add-category');
-  target?.focus({ preventScroll: true });
-});
-getRequiredElement('cancel-category', HTMLButtonElement).addEventListener('click', () =>
-  dialog.close(),
-);
-form.addEventListener('submit', (event) => {
-  event.preventDefault();
-  void submitCategory();
-});
-async function submitCategory() {
-  if (saveButton.disabled) return;
-  const selected = Array.from(
-    choices.querySelectorAll<HTMLInputElement>('input:checked'),
-    (input) => candidateTabs[Number(input.value)],
   );
-  if (!nameInput.value.trim()) {
-    setFormError(error, t('フォルダー名を入力してください', 'Enter a folder name'), nameInput);
-    nameInput.focus();
-    return;
-  }
-  if (!editingId && !selected.length) {
-    setFormError(
-      error,
-      t('保存するタブを1つ以上選んでください', 'Select at least one tab to save'),
-    );
-    choices.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
-    return;
-  }
-  const isEditing = Boolean(editingId);
-  const idleLabel = isEditing
-    ? t('変更を保存', 'Save changes')
-    : t('フォルダーを作成', 'Create folder');
-  saveButton.disabled = true;
-  saveButton.textContent = isEditing ? t('保存中…', 'Saving…') : t('作成中…', 'Creating…');
+}
+
+interface Level {
+  folder: BookmarkFolder;
+  scroll: number;
+}
+interface CardState {
+  source: string;
+  levels: Level[];
+  rendered?: string;
+}
+let roots: Awaited<ReturnType<typeof fetchBookmarks>>['folders'] = [];
+let unavailable = false;
+let pageLimit: PageLimit = 5;
+const cards = new Map<string, CardState>();
+let limitRequest = 0;
+async function refreshLimit() {
+  const request = ++limitRequest;
   try {
-    if (editingId) await renameCategory(editingId, nameInput.value);
-    else await saveCategory(nameInput.value, selected);
-    await refreshSaved();
-    dialog.close();
-    announceSavedStatus(
-      isEditing ? 'フォルダー名を変更しました' : 'フォルダーを保存しました',
-      isEditing ? 'Folder renamed' : 'Folder saved',
-    );
+    const value = await loadPageLimit();
+    if (request !== limitRequest) return;
+    pageLimit = value;
+    savedList.style.setProperty('--visible-rows', String(value));
+    showPageLimit(String(value));
   } catch {
-    setFormError(
-      error,
-      isEditing
-        ? t('フォルダー名を変更できませんでした', 'Could not rename the folder')
-        : t('フォルダーを保存できませんでした', 'Could not save the folder'),
+    showPageLimit(String(pageLimit));
+  }
+}
+
+function revealFocus(target: HTMLElement) {
+  target.focus({ preventScroll: true });
+  const reveal = () => {
+    if (document.activeElement !== target) return;
+    const bounds = target.getBoundingClientRect();
+    const list = target.closest('.saved-members')?.getBoundingClientRect();
+    if (
+      bounds.top < Math.max(0, list?.top ?? 0) ||
+      bounds.bottom > Math.min(innerHeight, list?.bottom ?? innerHeight)
+    )
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  reveal();
+  requestAnimationFrame(() => requestAnimationFrame(reveal));
+}
+
+function restoreCardFocus(card: HTMLElement, targetId: string) {
+  const target = document.getElementById(targetId);
+  const fallback = card.querySelector<HTMLElement>('.category-title');
+  if (target && !target.hidden && card.contains(target)) revealFocus(target);
+  else if (fallback) {
+    revealFocus(fallback);
+    if (card.querySelector('[aria-busy="true"]')) fallback.dataset.pendingFocus = targetId;
+  }
+}
+
+// Compare just the visible level. Descendants are resolved from the latest tree on entry.
+function cardSignature(state: CardState) {
+  const current = state.levels[state.levels.length - 1];
+  return JSON.stringify([
+    document.documentElement.lang,
+    state.source,
+    state.levels.map((level) => [level.folder.id, level.folder.title]),
+    current.folder.children.map((node) => [node.id, node.title, node.url, isFolder(node)]),
+  ]);
+}
+
+function drawCard(card: HTMLElement, state: CardState, signature = cardSignature(state)) {
+  state.rendered = signature;
+  const id = card.dataset.folderId!;
+  const levels = state.levels;
+  const current = levels[levels.length - 1];
+  const members = () => card.querySelector('ul')!;
+  function redraw(focusId: string) {
+    drawCard(card, state);
+    restoreCardFocus(card, focusId);
+  }
+  const previous = card.querySelector('ul');
+  if (previous) listSizes.unobserve(previous);
+  renderFolder(card, current.folder, {
+    path: [state.source, ...levels.map((level) => folderName(level.folder))]
+      .filter((part) => part?.trim())
+      .join(' / '),
+    nested: levels.length > 1,
+    enter(child) {
+      const folder = current.folder.children.find((node) => node.id === child.id);
+      if (!folder || !isFolder(folder)) return;
+      current.scroll = members().scrollTop;
+      levels.push({ folder, scroll: 0 });
+      redraw('back-' + id);
+    },
+    back() {
+      levels.pop();
+      redraw('child-' + current.folder.id);
+    },
+    open: (entry, options) => void openSavedEntry(entry, options),
+    onRowsReady() {
+      const fallback = card.querySelector<HTMLElement>('.category-title');
+      if (current.scroll && members().scrollTop === 0) members().scrollTop = current.scroll;
+      if (fallback?.dataset.pendingFocus && document.activeElement === fallback) {
+        const targetId = fallback.dataset.pendingFocus;
+        delete fallback.dataset.pendingFocus;
+        restoreCardFocus(card, targetId);
+      }
+    },
+    busy: !!bulkJob,
+    unavailable,
+    showPath(path) {
+      getRequiredElement('path-content', HTMLElement).textContent = path;
+      pathDialog.showModal();
+    },
+    openAll: (links, path) => void openFolderLinks(id, path, links),
+  });
+  if (!members().hasAttribute('aria-busy')) members().scrollTop = current.scroll;
+  watchList(members());
+}
+
+function drawSaved() {
+  showManager();
+  showPageLimit(String(pageLimit));
+  getRequiredElement('saved-count', HTMLElement).textContent = quantity(
+    roots.length,
+    '件',
+    'folder',
+  );
+  const focus = savedList.contains(document.activeElement) ? document.activeElement : null;
+  const focusRoot = focus?.closest<HTMLElement>('.saved-folder')?.dataset.folderId;
+  const nextCards: HTMLElement[] = [];
+  const live = new Set(roots.map(({ folder }) => folder.id));
+  if (bulkJob && !live.has(bulkJob.rootId)) invalidateBulk();
+  for (const id of cards.keys()) {
+    if (live.has(id)) continue;
+    const removed = document.getElementById('members-' + id);
+    if (removed) listSizes.unobserve(removed);
+    cards.delete(id);
+  }
+  for (const { folder, source } of roots) {
+    const state: CardState = cards.get(folder.id) ?? {
+      source,
+      levels: [{ folder, scroll: 0 }],
+    };
+    state.source = source;
+    const old = document.getElementById('members-' + folder.id);
+    if (old && !old.hasAttribute('aria-busy'))
+      state.levels[state.levels.length - 1].scroll = old.scrollTop;
+    state.levels[0].folder = folder;
+    // Resolve the path against the latest tree. A moved or removed child returns us to its parent.
+    for (let i = 1; i < state.levels.length; i++) {
+      const next = state.levels[i - 1].folder.children.find(
+        (node) => node.id === state.levels[i].folder.id,
+      );
+      if (!next || !isFolder(next)) {
+        state.levels.length = i;
+        break;
+      }
+      state.levels[i].folder = next;
+    }
+    cards.set(folder.id, state);
+
+    const card = old?.closest<HTMLElement>('.saved-folder') ?? document.createElement('div');
+    const signature = cardSignature(state);
+    if (signature !== state.rendered) {
+      if (bulkJob?.rootId === folder.id) invalidateBulk();
+      card.className = 'saved-folder';
+      card.dataset.folderId = folder.id;
+      card.setAttribute('role', 'group');
+      drawCard(card, state, signature);
+    }
+    nextCards.push(card);
+  }
+  const reorder =
+    !roots.length ||
+    nextCards.length !== savedList.childElementCount ||
+    nextCards.some((el, index) => savedList.children[index] !== el);
+  if (reorder) {
+    const fragment = document.createDocumentFragment();
+    fragment.append(...nextCards);
+    if (!roots.length) fragment.append(renderFolderPlaceholder(unavailable));
+    savedList.replaceChildren(fragment);
+    for (const [id, state] of cards) {
+      const members = document.getElementById('members-' + id);
+      const scroll = state.levels[state.levels.length - 1].scroll;
+      if (scroll && members && !members.hasAttribute('aria-busy')) members.scrollTop = scroll;
+    }
+  }
+  if (focus && (reorder || !focus.isConnected)) {
+    const card = document
+      .getElementById('heading-' + focusRoot)
+      ?.closest<HTMLElement>('.saved-folder');
+    if (card) restoreCardFocus(card, focus.id);
+    else revealFocus(savedList.querySelector<HTMLElement>('.category-title') ?? searchInput);
+  }
+}
+
+savedSection.addEventListener('keydown', (event) => {
+  if (event.isComposing || !(event.target instanceof Element) || event.target.closest('dialog'))
+    return;
+  if (event.key === 'Escape' && toastStack.length) {
+    event.preventDefault();
+    dismissFileUrlToast(toastStack[0].id);
+    return;
+  }
+  if (event.key === 'ArrowLeft' || event.key === 'Escape') {
+    const back = event.target
+      .closest('.saved-folder')
+      ?.querySelector<HTMLButtonElement>('.folder-back');
+    if (back) {
+      event.preventDefault();
+      back.click();
+    }
+  }
+});
+onPageLimitChanged(() => void refreshLimit());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void refreshLimit();
+});
+void refreshLimit();
+
+const legacyNotice = getRequiredElement('legacy-notice', HTMLElement);
+
+const legacyList = getRequiredElement('legacy-list', HTMLElement);
+const legacyDialog = getRequiredElement('legacy-dialog', HTMLDialogElement);
+attachBackdropDismiss(legacyDialog);
+let legacyRequest = 0;
+let deleting = false;
+let pendingLegacy: { folder: LegacyFolder; index: number } | undefined;
+
+async function refreshLegacy() {
+  const request = ++legacyRequest;
+  const { folders, failed } = await loadLegacyFolders();
+  if (request !== legacyRequest) return;
+  if (failed)
+    announceSavedStatus(
+      '一部の旧フォルダーを読み込めませんでした。再読み込みしてください。',
+      'Some saved folders could not be loaded. Reload to retry.',
+      { tone: 'error' },
+    );
+  legacyNotice.hidden = folders.length === 0;
+  getRequiredElement('legacy-count', HTMLElement).textContent = String(folders.length);
+  renderLegacyFolders(legacyList, folders, confirmLegacy);
+}
+
+function confirmLegacy(folder: LegacyFolder, index: number) {
+  if (deleting || pendingLegacy) return;
+  pendingLegacy = { folder, index };
+  const { name, detail } = legacyLabel(folder, index);
+  getRequiredElement('legacy-description', HTMLElement).textContent =
+    t(
+      '「' +
+        name +
+        '」（' +
+        detail +
+        '）とその中身だけをこの端末から完全に削除します。ブラウザのブックマークには影響しません。元に戻せません。',
+      'Only “' +
+        name +
+        '” (' +
+        detail +
+        ') and its contents will be permanently deleted from this device. Browser bookmarks are unaffected. This cannot be undone.',
+    ) +
+    (folder.incomplete
+      ? t(' 読み取れないデータも削除されます。', ' Unreadable data will also be deleted.')
+      : '');
+  legacyDialog.returnValue = 'cancel';
+  legacyDialog.showModal();
+  getRequiredElement('cancel-legacy', HTMLButtonElement).focus();
+}
+legacyDialog.addEventListener('close', () => void finishLegacyDelete());
+async function finishLegacyDelete() {
+  const target = pendingLegacy;
+  pendingLegacy = undefined;
+  if (!target || legacyDialog.returnValue !== 'delete') return;
+  deleting = true;
+  try {
+    await deleteLegacyFolder(target.folder);
+    announceSavedStatus('旧フォルダーを削除しました', 'Saved folder deleted');
+  } catch {
+    announceSavedStatus(
+      '削除できませんでした。内容を確認してから再試行してください。',
+      'Could not delete the folder. Check its contents and try again.',
+      { tone: 'error' },
     );
   } finally {
-    saveButton.disabled = !isEditing && !candidateTabs.length;
-    saveButton.textContent = idleLabel;
+    deleting = false;
+    const restore =
+      legacyList.contains(document.activeElement) || document.activeElement === document.body;
+    await refreshLegacy();
+    if (restore && document.activeElement === document.body) {
+      const rows = legacyList.querySelectorAll<HTMLElement>('summary');
+      (
+        rows[Math.min(target.index, rows.length - 1)] ??
+        (manage.hidden ? getRequiredElement('open-settings', HTMLButtonElement) : manage)
+      ).focus();
+    }
   }
 }
-onSavedCategoriesChanged(() => {
-  if (document.visibilityState === 'visible') void refreshSaved();
+void refreshLegacy();
+window.addEventListener('storage', (event) => {
+  if (event.key === null || event.key.startsWith('clean-new-tab:saved-category:'))
+    void refreshLegacy();
 });
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void refreshSaved();
-});
-void refreshSaved();
-
-function dismissSavedMenus(event: Event) {
-  if (!(event.target instanceof Node)) return;
-  for (const menu of savedSection.querySelectorAll<HTMLDetailsElement>('details[open]')) {
-    if (!menu.contains(event.target)) menu.open = false;
-  }
-}
-document.addEventListener('click', dismissSavedMenus);
-document.addEventListener('focusin', dismissSavedMenus);
-savedSection.addEventListener('keydown', (event) => {
-  if (event.isComposing || !(event.target instanceof Element)) return;
-
-  if (event.key === 'Escape') {
-    const menu = event.target.closest('details[open]');
-    if (menu instanceof HTMLDetailsElement) {
-      event.preventDefault();
-      menu.open = false;
-      menu.querySelector('summary')?.focus();
-      return;
-    }
-    if (!dialog.open && !pageDialog.open && !confirmDialog.open && toastStack.length > 0) {
-      event.preventDefault();
-      dismissFileUrlToast(toastStack[0].id);
-    }
-    return;
-  }
-
-  const actionsDetails = event.target.closest<HTMLDetailsElement>('details.set-actions');
-  if (!actionsDetails) return;
-
-  const summary = actionsDetails.querySelector('summary');
-  const items = Array.from(actionsDetails.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
-  if (!items.length) return;
-
-  if (event.target === summary) {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      actionsDetails.open = true;
-      items[0].focus();
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      actionsDetails.open = true;
-      items[items.length - 1].focus();
-    } else if (event.key === 'Enter' || event.key === ' ') {
-      if (!actionsDetails.open) {
-        requestAnimationFrame(() => {
-          if (actionsDetails.open) items[0]?.focus();
-        });
-      }
-    }
-    return;
-  }
-
-  if (!actionsDetails.open || !(event.target instanceof HTMLButtonElement)) return;
-  const currentIndex = items.indexOf(event.target);
-  if (currentIndex < 0) return;
-
-  if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    items[(currentIndex + 1) % items.length].focus();
-  } else if (event.key === 'ArrowUp') {
-    event.preventDefault();
-    items[(currentIndex - 1 + items.length) % items.length].focus();
-  } else if (event.key === 'Home') {
-    event.preventDefault();
-    items[0].focus();
-  } else if (event.key === 'End') {
-    event.preventDefault();
-    items[items.length - 1].focus();
-  }
+browser.storage?.onChanged?.addListener((changes, area) => {
+  if (
+    !deleting &&
+    area === 'local' &&
+    Object.keys(changes).some((key) => key.startsWith('saved-category:'))
+  )
+    void refreshLegacy();
 });

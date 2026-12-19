@@ -1,0 +1,603 @@
+/* oxlint-disable no-await-in-loop -- Focus and viewport changes share one page. */
+import test from 'node:test';
+import path from 'node:path';
+import { chromium, firefox, expect } from '@playwright/test';
+import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+
+function seed() {
+  const api = globalThis.browser;
+  const tree = api.bookmarks.getTree();
+  const bar = tree[0].children[0];
+  const [trip, reading, media] = bar.children.filter((node) => node.children);
+  const [map, station, wiki] = trip.children;
+  trip.children = [
+    map,
+    {
+      id: 'transport',
+      title: '交通とアクセス',
+      children: [station, { id: 'bus', title: '市バス', children: [] }],
+    },
+    wiki,
+  ];
+  const long = Array.from({ length: 75 }, (_, i) => ({
+    id: 'p' + i,
+    title: 'Page ' + i,
+    url: 'https://example.org/' + i,
+  }));
+  long.push({ id: 'end', title: 'End', children: [] });
+  tree[0].children.push({
+    id: 'other',
+    title: 'その他のブックマーク',
+    children: [
+      { id: 'many', title: '資料', children: long },
+      { id: 'empty', title: 'あとで読む', children: [] },
+      { id: 'refs', title: '参考リンク', children: [{ ...reading.children[0], id: 'ref' }] },
+    ],
+  });
+  media.children.unshift({ id: 'separator', type: 'separator', title: '' });
+  globalThis.tree = tree;
+  api.bookmarks.getTree = () => tree;
+  api.bookmarks.onChanged = {
+    addListener(fn) {
+      globalThis.refreshTree = fn;
+    },
+  };
+  globalThis.opened = [];
+  api.tabs.create = api.tabs.update = ({ url }) => globalThis.opened.push(url);
+  localStorage.setItem('clean-new-tab:saved-category:private', 'untouched');
+}
+for (const engine of [chromium, firefox]) {
+  const chrome = engine === chromium;
+  const name = chrome ? 'chrome' : 'firefox';
+  const build = chrome ? 'chrome-mv3' : 'firefox-mv2';
+  async function withDemo(run, hasTouch = false, demoSites = sites) {
+    const browser = await engine.launch(chrome ? { channel: process.env.CHROME_CHANNEL } : {});
+    try {
+      console.log(name, browser.version());
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 1000 },
+        locale: 'ja',
+        colorScheme: 'light',
+        hasTouch,
+        reducedMotion: 'reduce',
+      });
+      const page = await context.newPage();
+      context.setDefaultTimeout(5000);
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await context.route('**/*', (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== 'http://localhost') return route.abort();
+        if (url.pathname === '/_favicon/') {
+          const dest = new URL(url.searchParams.get('pageUrl'));
+          if (!sites.some((site) => site[2] === dest.href)) return route.abort();
+          return route.fulfill({
+            path: path.join('scripts/store-assets/favicons', dest.hostname + '.png'),
+          });
+        }
+        return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
+      });
+      await context.addInitScript({
+        content:
+          '(' +
+          prepareDemo.toString() +
+          ')(' +
+          JSON.stringify({ sites: demoSites, language: 'ja' }) +
+          ');(' +
+          seed.toString() +
+          ')();',
+      });
+      await page.goto('http://localhost/newtab.html');
+      await run(page);
+      expect(errors).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  }
+
+  test(name + ' applies theme before startup, across tabs and on system changes', () =>
+    withDemo(async (page) => {
+      const root = page.locator('html');
+      const theme = page.locator('#theme');
+      const menu = page.locator('#theme-menu');
+      await expect(root).toHaveCSS('color-scheme', 'light');
+      await page.locator('#open-settings').click();
+      await expect(theme).toHaveText('システムに合わせる');
+      await theme.press('ArrowDown');
+      await expect(menu.locator('[value=system]')).toBeFocused();
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      await expect(theme).toBeFocused();
+      await expect(theme).toHaveText('ダーク');
+      await expect(root).toHaveCSS('color-scheme', 'dark');
+      await page.reload();
+      await expect(root).toHaveCSS('color-scheme', 'dark');
+      const other = await page.context().newPage();
+      await other.addInitScript(() => {
+        document.addEventListener('readystatechange', () => {
+          if (document.readyState === 'interactive')
+            globalThis.initialTheme = document.documentElement.dataset.theme;
+        });
+      });
+      await other.goto(page.url());
+      expect(await other.evaluate(() => globalThis.initialTheme)).toBe('dark');
+      await other.emulateMedia({ colorScheme: 'dark' });
+      await page.bringToFront();
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.setViewportSize({ width: 320, height: 540 });
+      await page.locator('#open-settings').click();
+      await theme.click();
+      await expect(menu.locator('[value=dark]')).toBeFocused();
+      const box = await menu.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect(root).toHaveCSS('color-scheme', 'light');
+      await expect(other.locator('html')).toHaveCSS('color-scheme', 'light');
+      await page.reload();
+      await expect(root).toHaveCSS('color-scheme', 'light');
+      await page.locator('#open-settings').click();
+      await page.locator('#ui-language').click();
+      await page.locator('#ui-language-menu [value=en]').click();
+      await expect(theme).toHaveAccessibleName('Theme Light');
+      await theme.click();
+      await menu.locator('[value=system]').click();
+      await expect(theme).toHaveText('Use system setting');
+      await expect(root).toHaveCSS('color-scheme', 'dark');
+      await page.emulateMedia({ colorScheme: 'light' });
+      await expect(root).toHaveCSS('color-scheme', 'light');
+      await expect(other.locator('html')).toHaveCSS('color-scheme', 'dark');
+      await page.locator('#close-settings').click();
+      const bar = page.locator('.bm-pill').first();
+      await bar.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await bar.hover();
+      const tip = page.locator('#url-tooltip');
+      await expect(tip).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      await expect(tip).toContainText(await bar.getAttribute('href'));
+      const anchor = await bar.boundingBox();
+      expect((await tip.boundingBox()).y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expect(tip).toHaveCSS('background-color', 'rgb(39, 39, 44)');
+      await other.close();
+    }),
+  );
+
+  test(name + ' shares the URL hover delay and cancels stale previews', () =>
+    withDemo(async (page) => {
+      const tip = page.locator('#url-tooltip');
+      const bar = page.locator('.bm-pill').first();
+      const row = page.locator('#open-tabs-list .item-row').first();
+      await expect(bar).toBeVisible();
+      const point = async (target) => {
+        const box = await target.boundingBox();
+        await page.mouse.move(box.x + 12, box.y + box.height / 2);
+      };
+      const start = new Date('2026-01-01T00:00:00Z');
+      await page.clock.install({ time: start });
+      await page.clock.pauseAt(new Date(start.getTime() + 1000));
+      await point(bar);
+      await page.clock.runFor(499);
+      await expect(tip).toBeHidden();
+      await page.clock.runFor(1);
+      await expect(tip).toContainText(await bar.getAttribute('href'));
+      await expect(tip).toHaveCSS('pointer-events', 'none');
+      await page.mouse.move(1, 1);
+      await expect(tip).toBeHidden();
+      await page.clock.runFor(299);
+      await point(row);
+      await expect(tip).toContainText(await row.getAttribute('aria-description'));
+      await point(row.locator('.close-btn'));
+      await expect(tip).toBeHidden();
+      await page.clock.runFor(301);
+      await point(bar);
+      await page.clock.runFor(300);
+      await expect(tip).toBeHidden();
+      await page.mouse.move(1, 1);
+      await page.clock.runFor(501);
+      await expect(tip).toBeHidden();
+      await point(row);
+      await page.clock.runFor(500);
+      await expect(tip).toBeVisible();
+      await row.evaluate((el) => el.remove());
+      await expect(tip).toBeHidden();
+      await page.clock.resume();
+    }),
+  );
+
+  test(
+    name + ' keeps the back highlight inside the header and clears the URL before going back',
+    () =>
+      withDemo(async (page) => {
+        const child = page.locator('#child-transport');
+        await child.click();
+        const back = page.locator('#back-1');
+        await back.hover();
+        const geometry = await back.evaluate((button) => {
+          const card = button.closest('.saved-folder').getBoundingClientRect();
+          const icon = button.querySelector('svg').getBoundingClientRect();
+          const title = button.parentElement
+            .querySelector('.category-name')
+            .getBoundingClientRect();
+          return {
+            hit: button.getBoundingClientRect().right - card.x,
+            center: icon.x + icon.width / 2 - card.x,
+            height: button.parentElement.offsetHeight,
+            gap: title.left - icon.right,
+            titleHit: button.contains(document.elementFromPoint(title.x + 1, title.y + 10)),
+          };
+        });
+        expect(geometry).toEqual({ hit: 42, center: 26, height: 52, gap: 2, titleHit: false });
+        await expect(back).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(back.locator('svg')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await page.mouse.down();
+        expect((await back.boundingBox()).width).toBeCloseTo(44, 2);
+        await page.mouse.move(1, 1);
+        await page.mouse.up();
+        await back.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(back.locator('svg')).toHaveCSS('outline-style', 'solid');
+        await page.keyboard.press('Tab');
+        const link = page.locator('#members-1 a').first();
+        await link.focus();
+        const tip = page.locator('#url-tooltip');
+        await expect(tip).toContainText(await link.getAttribute('aria-description'));
+        await page.keyboard.press('Escape');
+        await expect(tip).toBeHidden();
+        await expect(link).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(child).toBeFocused();
+      }),
+  );
+
+  test(name + ' wraps long URL text at the viewport edge and dismisses on scroll', () =>
+    withDemo(async (page) => {
+      await page.setViewportSize({ width: 320, height: 480 });
+      const tip = page.locator('#url-tooltip');
+      const link = page.locator('#members-many a').first();
+      const long = 'https://example.invalid/?test=<b>value</b>&x=' + 'a'.repeat(260);
+      await link.evaluate((el, url) => el.setAttribute('aria-description', url), long);
+      await link.scrollIntoViewIfNeeded();
+      await link.hover();
+      await expect(tip).toHaveText(long);
+      await expect(tip.locator('b')).toHaveCount(0);
+      await expect(tip).toBeInViewport({ ratio: 1 });
+      expect(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await page.locator('#members-many').evaluate((list) => (list.scrollTop = 90));
+      await expect(tip).toBeHidden();
+    }),
+  );
+
+  test(name + ' touch does not open a mouse preview', () =>
+    withDemo(async (page) => {
+      const row = page.locator('#open-tabs-list .item-row').first();
+      await row.evaluate((el) =>
+        el.addEventListener('click', (event) => event.stopImmediatePropagation(), {
+          capture: true,
+        }),
+      );
+      await row.tap();
+      await page.waitForTimeout(550);
+      await expect(page.locator('#url-tooltip')).toBeHidden();
+    }, true),
+  );
+
+  const previewSites = sites.map((site, i) => {
+    const origin = 'https://example.invalid/' + i;
+    return i % 3 === 0
+      ? ['詳細', 'Details', origin + '/weekly-report'.repeat(4) + '?full=1#summary']
+      : ['省略される長いタイトル'.repeat(8), 'Long title', origin];
+  });
+
+  test(name + ' previews only clipped visible URL lines on hover', () =>
+    withDemo(
+      async (page) => {
+        const tip = page.locator('#url-tooltip');
+        await page.locator('#open-settings').click();
+        await page.locator('#show-urls').check();
+        await page.locator('#close-settings').click();
+        const clipped = (el) => el.scrollWidth > el.clientWidth;
+        const checkRow = async (row, overflow) => {
+          await row.hover();
+          const address = await row.getAttribute('aria-description');
+          await expect(row).toHaveAccessibleDescription(address);
+          expect(await row.locator('.item-url').evaluate(clipped)).toBe(overflow);
+          if (overflow) {
+            await expect(tip).toContainText(address);
+          } else {
+            expect(await row.locator('.item-title').evaluate(clipped)).toBe(true);
+            await expect(row.locator('.item-url')).not.toContainText('https://');
+            await page.waitForTimeout(550);
+            await expect(tip).toBeHidden();
+          }
+        };
+        for (const list of ['#open-tabs-list', '#closed-tabs-list', '#top-sites-list']) {
+          const rows = page.locator(list + ' .item-row');
+          await checkRow(rows.nth(1), false);
+          await checkRow(rows.first(), true);
+        }
+        await checkRow(page.locator('#members-2 a').first(), false);
+        await checkRow(page.locator('#members-1 a').first(), true);
+        await page.locator('#child-transport').click();
+        await checkRow(page.locator('#members-1 a').first(), true);
+        const bar = page.locator('.bm-pill').first();
+        await bar.hover();
+        await expect(tip).toContainText(await bar.getAttribute('href'));
+        const row = page.locator('#open-tabs-list .item-row').nth(1);
+        await row.focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        await expect(row).toBeFocused();
+        await expect(tip).toContainText(await row.getAttribute('aria-description'));
+      },
+      false,
+      previewSites,
+    ),
+  );
+
+  test(name + ' invalidates URL previews on resize, settings and row changes', () =>
+    withDemo(
+      async (page) => {
+        const tip = page.locator('#url-tooltip');
+        const rows = page.locator('#open-tabs-list .item-row');
+        const short = rows.nth(1);
+        const long = rows.first();
+        const toggle = () => page.locator('#show-urls').evaluate((el) => el.click());
+        await short.hover();
+        await toggle();
+        await page.waitForTimeout(550);
+        await expect(tip).toBeHidden();
+        await long.hover();
+        await page.setViewportSize({ width: 690, height: 1000 });
+        await long.hover();
+        await page.waitForTimeout(550);
+        await expect(tip).toBeHidden();
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        await long.hover();
+        await expect(tip).toContainText(await long.getAttribute('aria-description'));
+        await page.setViewportSize({ width: 690, height: 1000 });
+        await expect(tip).toBeHidden();
+        // The card can change size without a window resize.
+        const line = long.locator('.item-url');
+        await line.evaluate((el) => (el.style.maxWidth = '120px'));
+        await page.mouse.move(1, 1);
+        await long.hover();
+        await expect(tip).toContainText(await long.getAttribute('aria-description'));
+        await line.evaluate((el) => el.style.removeProperty('max-width'));
+        await expect(tip).toBeHidden();
+        await toggle();
+        await short.hover();
+        await expect(tip).toContainText(await short.getAttribute('aria-description'));
+        await toggle();
+        await expect(tip).toBeHidden();
+        await page.mouse.move(1, 1);
+        await page.waitForTimeout(350);
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        await long.hover();
+        await long.evaluate((el) => el.replaceWith(el.cloneNode(true)));
+        await page.waitForTimeout(550);
+        await expect(tip).toBeHidden();
+      },
+      false,
+      previewSites,
+    ),
+  );
+
+  test(name + ' shares URL visibility across lists and nested folders', () =>
+    withDemo(async (page) => {
+      const toggle = page.locator('#show-urls');
+      const setUrls = async (enabled) => {
+        await page.locator('#open-settings').click();
+        await expect(toggle).toHaveAccessibleName('URLを表示');
+        await toggle.setChecked(enabled);
+        await expect(page.locator('#members-1 .item-url').first()).toBeVisible({
+          visible: enabled,
+        });
+        await page.locator('#close-settings').click();
+        await expect(page.locator('#open-settings')).toBeFocused();
+      };
+      const check = async (enabled) => {
+        await expect(toggle).toBeChecked({ checked: enabled });
+        for (const selector of [
+          '#open-tabs-list .item-row',
+          '#closed-tabs-list .item-row',
+          '#top-sites-list .item-row',
+          '#members-1 .saved-page-link',
+        ]) {
+          const row = page.locator(selector).first();
+          const url = row.locator('.item-url');
+          await expect(url).toBeVisible({ visible: enabled });
+          const address = await row.getAttribute('aria-description');
+          expect(address).toMatch(/^https?:/);
+          expect(await row.getAttribute('title')).toBeNull();
+          await row.focus();
+          await page.keyboard.press('Shift+Tab');
+          await page.keyboard.press('Tab');
+          await expect(row).toBeFocused();
+          await expect(page.locator('#url-tooltip')).toBeVisible();
+          await expect(page.locator('#url-tooltip')).toContainText(address);
+          await expect(row).toHaveAccessibleDescription(address);
+          expect((await row.boundingBox()).height).toBeCloseTo(enabled ? 50 : 38, 2);
+        }
+        await expect(page.locator('#members-1 .child-folder').first()).toHaveCSS(
+          'height',
+          enabled ? '50px' : '38px',
+        );
+      };
+      await check(false);
+      await page.locator('#child-transport').click();
+      await check(false);
+      await setUrls(true);
+      await expect(page.locator('#back-1')).toBeVisible();
+      await check(true);
+      await page.reload();
+      await check(true);
+      await page.setViewportSize({ width: 320, height: 650 });
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await check(true);
+      await setUrls(false);
+      await page.reload();
+      await check(false);
+      await page.locator('#search-input').fill('京都駅');
+      await expect(page.locator('#search-results-list .item-url').first()).toBeVisible();
+    }),
+  );
+
+  test(name + ' navigates a single bookmark card and preserves its neighbors', () =>
+    withDemo(async (page) => {
+      await page.locator('#open-settings').click();
+      await page.locator('#show-urls').check();
+      await page.locator('#close-settings').click();
+      const cards = page.locator('.saved-folder');
+      await expect(cards).toHaveCount(6);
+      await expect(page.locator('#bookmarks-bar a')).toHaveCount(4);
+      await expect(page.locator('#members-3 li')).toHaveCount(3);
+      await expect(page.locator('#add-category, .page-actions, .set-actions')).toHaveCount(0);
+      await expect(page.locator('.category-title[aria-expanded], .more-pages')).toHaveCount(0);
+      const child = page.locator('#child-transport');
+      const checkColumns = async () => {
+        const scrollY = await page.evaluate(() => window.scrollY);
+        for (const width of [360, 700, 701, 1440]) {
+          await page.setViewportSize({ width, height: 1000 });
+          const columns = await cards.first().evaluate((card) => {
+            const left = card.getBoundingClientRect().left;
+            const x = (selector, center = false) => {
+              const rect = card.querySelector(selector).getBoundingClientRect();
+              return rect.left - left + (center ? rect.width / 2 : 0);
+            };
+            const back = card.querySelector('.folder-back')?.getBoundingClientRect();
+            return {
+              icons: [
+                x('.folder-back svg, .category-title .folder-icon', true),
+                x('.favicon', true),
+                x('.child-folder .folder-icon', true),
+              ],
+              text: [
+                x('.category-title .category-name'),
+                x('.item-title'),
+                x('.item-url'),
+                x('.child-folder .category-name'),
+              ],
+              back: back && [back.width, back.height],
+            };
+          });
+          for (const center of columns.icons) expect(center).toBeCloseTo(26, 1);
+          for (const start of columns.text) expect(start).toBeCloseTo(42, 1);
+          if (columns.back) expect(columns.back).toEqual([44, 44]);
+        }
+        // Resizing can trigger browser scroll anchoring around the focused back button.
+        await page.evaluate((y) => window.scrollTo(0, y), scrollY);
+      };
+      await checkColumns();
+      await child.hover();
+      await expect(page.locator('#heading-1')).toContainText('京都の週末旅行');
+      const boxes = () =>
+        cards.evaluateAll((items) =>
+          items.map((item) => {
+            const { x, y, width, height } = item.getBoundingClientRect();
+            return [x, y, width, height];
+          }),
+        );
+      const before = await boxes();
+      expect(new Set(before.slice(0, 3).map((b) => b[0])).size).toBe(3);
+      const capture = async (step) => {
+        if (!process.env.BOOKMARK_SHOTS) return;
+        await page.mouse.move(1, 1);
+        await page.screenshot({
+          path: path.join(process.env.BOOKMARK_SHOTS, name + '-' + step + '.png'),
+          fullPage: true,
+        });
+      };
+      await capture('before');
+      await child.click({ position: { x: 4, y: 20 } });
+      await expect(page.locator('#back-1')).toBeFocused();
+      await expect(page.locator('#heading-1')).toContainText('交通とアクセス');
+      expect(await boxes()).toEqual(before);
+      await checkColumns();
+      await capture('after');
+      await expect(page.locator('#path-1')).toBeHidden();
+      await page.locator('#heading-1').hover();
+      await expect(page.locator('#path-1')).toBeVisible();
+      await page.mouse.move(1, 1);
+      await page.locator('#heading-1').press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#path-1')).toBeVisible();
+      await expect(page.locator('#path-1')).toHaveText(
+        'ブックマーク バー / 京都の週末旅行 / 交通とアクセス',
+      );
+      await page.locator('#open-all-1').click();
+      expect(await page.evaluate(() => globalThis.opened)).toEqual([sites[3][2]]);
+      await page.locator('#child-bus').press('Space');
+      await expect(page.locator('#open-all-1')).toBeDisabled();
+      await expect(page.locator('#members-1 .saved-members-empty')).toBeVisible();
+      expect(await boxes()).toEqual(before);
+      await page.keyboard.press('ArrowLeft');
+      await expect(page.locator('#child-bus')).toBeFocused();
+      await page.locator('#back-1').press('Enter');
+      await expect(child).toBeFocused();
+
+      const end = page.locator('#child-end');
+      await end.focus();
+      const scroll = () => page.locator('#members-many').evaluate((el) => el.scrollTop);
+      const previous = await scroll();
+      expect(previous).toBeGreaterThan(0);
+      await end.press('Enter');
+      await page.locator('#back-many').press('Enter');
+      await expect(end).toBeFocused();
+      expect(await scroll()).toBe(previous);
+      await child.press('Enter');
+      await page.evaluate(() => {
+        const bar = globalThis.tree[0].children[0];
+        bar.children.reverse();
+        bar.children.find((n) => n.id === '1' && n.children).title = '週末';
+        globalThis.refreshTree();
+      });
+      await expect(cards.first()).toHaveAttribute('data-folder-id', '3');
+      await expect(page.locator('#path-1')).toContainText('週末 / 交通とアクセス');
+      await expect(page.locator('#back-1')).toBeFocused();
+      await page.evaluate(() => {
+        globalThis.tree[0].children[0].children
+          .find((n) => n.id === '1' && n.children)
+          .children.splice(1, 1);
+        globalThis.refreshTree();
+      });
+      await expect(page.locator('#back-1')).toHaveCount(0);
+      await expect(page.locator('#heading-1')).toBeFocused();
+      expect(
+        await page.evaluate(() => localStorage.getItem('clean-new-tab:saved-category:private')),
+      ).toBe('untouched');
+      if (chrome) {
+        await page.locator('#manage-bookmarks').click();
+        expect(await page.evaluate(() => globalThis.opened.at(-1))).toBe('chrome://bookmarks/');
+      } else {
+        await expect(page.locator('#bookmark-shortcut')).toContainText('Ctrl + Shift + O');
+        await expect(page.locator('#manage-bookmarks')).toBeHidden();
+      }
+      await page.reload();
+      await child.press('Enter');
+      await page.reload();
+      await expect(child).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 720 });
+      await child.press('Enter');
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      await page.locator('#search-input').fill('京都駅');
+      await expect(page.locator('#search-results-list')).toContainText('京都駅');
+      await page.locator('#search-input').fill('');
+      await page.evaluate(() => {
+        globalThis.tree[0].children = [];
+        globalThis.refreshTree();
+      });
+      await expect(page.locator('.saved-empty-title')).toContainText('ありません');
+      await page.evaluate(() => {
+        globalThis.browser.bookmarks.getTree = () => Promise.reject(new Error('unavailable'));
+        globalThis.refreshTree();
+      });
+      await expect(page.locator('.saved-empty-title')).toContainText('読み込めません');
+    }),
+  );
+}

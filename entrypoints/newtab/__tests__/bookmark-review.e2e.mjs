@@ -1,0 +1,695 @@
+/* oxlint-disable no-await-in-loop -- Sequential browser interactions share a page. */
+import test from 'node:test';
+import path from 'node:path';
+import { chromium, firefox, expect } from '@playwright/test';
+import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+
+/* oxlint-disable unicorn/consistent-function-scoping -- Serialized by addInitScript. */
+function seed() {
+  const api = globalThis.browser;
+  const params = new URLSearchParams(location.search);
+  const n = Number(params.get('n'));
+  const link = (i) => ({ id: 'l' + i, title: '資料 ' + i, url: 'https://example.org/' + i });
+  const folder = (id, title, children = []) => ({ id, title, children });
+  const name = '関西地区共同研究プロジェクト・冬季現地視察の参考資料と議事録・';
+  const child = folder('child', name + '京都', [link(5000)]);
+  const root = folder('a', '調査資料', [...Array.from({ length: n }, (_, i) => link(i)), child]);
+  const roots = [
+    root,
+    ...Array.from({ length: 5 }, (_, i) => folder('card' + i, '参考資料 ' + i, [link(i + 6000)])),
+  ];
+  if (params.has('grid')) {
+    roots.length = 4;
+    roots[1].children = [
+      link(101),
+      link(102),
+      link(103),
+      link(104),
+      folder(
+        'nested',
+        '深い階層',
+        Array.from({ length: 30 }, (_, i) => link(200 + i)),
+      ),
+      link(105),
+      link(106),
+    ];
+    roots[2].children = [];
+  }
+  if (params.has('floating')) {
+    child.children = Array.from({ length: 16 }, (_, i) => link(700 + i));
+    if (params.has('english')) localStorage.setItem('clean-new-tab:language', 'en');
+  }
+  if (params.has('names')) {
+    root.title = '   ';
+    root.children = [
+      folder('white', '　 '),
+      folder('blank', ''),
+      child,
+      folder('osaka', name + '大阪'),
+    ];
+  }
+  const tree = [folder('root', '', [folder('1', 'バー', [link(7000), ...roots])])];
+  const store = { unrelated: 'private' };
+  const old = { id: 'old', name: '旧資料', created: 1, tabs: [link(999)] };
+  if (params.has('legacy') && !sessionStorage.seeded) {
+    sessionStorage.seeded = 'yes';
+    store['saved-category:old'] = old;
+    store['saved-folder-order'] = ['old'];
+    localStorage.setItem(
+      'clean-new-tab:saved-category:old',
+      JSON.stringify({
+        ...old,
+        tabs: [link(42), { url: 'javascript:alert(1)', title: 'テキスト' }],
+      }),
+    );
+    localStorage.setItem('clean-new-tab:saved-category:invalid', '{');
+  }
+  localStorage.removeItem('clean-new-tab:saved-page-limit');
+  if (params.has('limit'))
+    localStorage.setItem('clean-new-tab:saved-page-limit', params.get('limit'));
+  const batches = new MutationObserver(() => {
+    const list = document.querySelector('#members-a');
+    if (!list?.childElementCount) return;
+    window.firstBatch = list.childElementCount;
+    batches.disconnect();
+  });
+  batches.observe(document, { childList: true, subtree: true });
+  const state = (window.fixture = {
+    root,
+    store,
+    fail: params.has('failure'),
+    calls: [],
+    pending: 0,
+    peak: 0,
+    reads: 0,
+  });
+  api.bookmarks.getTree = async () => {
+    state.reads++;
+    if (state.fail) throw Error('unavailable');
+    return structuredClone(tree);
+  };
+  api.bookmarks.onChanged = {
+    addListener(fn) {
+      state.refresh = fn;
+    },
+  };
+  if (params.has('legacy')) {
+    if (sessionStorage.store) Object.assign(store, JSON.parse(sessionStorage.store));
+    sessionStorage.store = JSON.stringify(store);
+  }
+  api.storage.local.remove = async (key) => {
+    if (state.deleteFails) throw Error('denied');
+    delete store[key];
+    sessionStorage.store = JSON.stringify(store);
+  };
+  api.storage.local.get = () => structuredClone(store);
+  api.storage.local.set = (values) => Object.assign(store, values);
+  api.tabs.create = async ({ url }) => {
+    state.calls.push(url);
+    state.peak = Math.max(state.peak, ++state.pending);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    state.pending--;
+    if (url === state.failedURL) throw Error('bad link');
+  };
+}
+for (const engine of [chromium, firefox]) {
+  const chrome = engine === chromium;
+  const name = chrome ? 'chrome' : 'firefox';
+  test(name + ' bookmark review', async (t) => {
+    const browser = await engine.launch(
+      chrome
+        ? { channel: process.env.CHROME_CHANNEL, ignoreDefaultArgs: ['--hide-scrollbars'] }
+        : {},
+    );
+    try {
+      const open = async (touch = false) => {
+        const p = await browser.newPage({
+          hasTouch: touch,
+          locale: 'ja',
+          viewport: { width: 1440, height: 850 },
+          reducedMotion: 'reduce',
+          serviceWorkers: 'block',
+        });
+        p.setDefaultTimeout(5000);
+        await p.route('**/*', (route) => {
+          const url = new URL(route.request().url());
+          if (
+            url.origin !== 'http://localhost' ||
+            !/^\/(newtab\.html|theme\.js|(chunks|assets)\/[\w.-]+)$/.test(url.pathname)
+          )
+            return route.abort();
+          return route.fulfill({
+            path: path.join(
+              '.output',
+              chrome ? 'chrome-mv3' : 'firefox-mv2',
+              url.pathname.slice(1),
+            ),
+          });
+        });
+        await p.addInitScript({
+          content:
+            '(' +
+            prepareDemo.toString() +
+            ')(' +
+            JSON.stringify({ language: 'ja', sites }) +
+            ');(' +
+            seed.toString() +
+            ')();',
+        });
+        return p;
+      };
+      const page = await open();
+      const go = async (params, width = 1440, height = 850, p = page) => {
+        await p.setViewportSize({ width, height });
+        await p.goto('http://localhost/newtab.html?' + params);
+        await p.locator('.saved-folder,.saved-empty-title').first().waitFor();
+      };
+      const capture = async (p, id) => {
+        if (process.env.BOOKMARK_SHOTS)
+          await p.screenshot({
+            path: path.join(process.env.BOOKMARK_SHOTS, name + '-' + id + '.png'),
+            animations: 'disabled',
+          });
+      };
+      const refresh = async () => {
+        const count = await page.evaluate(() => {
+          window.fixture.refresh();
+          return window.fixture.reads;
+        });
+        await expect.poll(() => page.evaluate(() => window.fixture.reads)).toBeGreaterThan(count);
+      };
+      const child = page.locator('#child-child');
+
+      const bulk = page.locator('#open-all-a');
+      const dialog = page.locator('#bulk-dialog');
+      const calls = () => page.evaluate(() => window.fixture.calls);
+      const scroll = () => page.locator('#members-a').evaluate((el) => el.scrollTop);
+      const boxes = () =>
+        page.locator('.saved-folder').evaluateAll((nodes) =>
+          nodes.map((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.x, r.y + scrollY, r.width, r.height].map(
+              (value) => Math.round(value * 100) / 100,
+            );
+          }),
+        );
+      await t.test(
+        'floating return button respects row threshold, hidden hit testing and last row actions',
+        async () => {
+          const touch = await open(true);
+          await go('n=4&limit=5', 1366, 768, touch);
+          for (const selector of [
+            '.dashboard-grid .item-row',
+            '#members-a .saved-page-link',
+            '#members-a .child-folder',
+            '.dashboard-grid .close-btn',
+          ]) {
+            const box = await touch.locator(selector).first().boundingBox();
+            expect(box.height).toBeCloseTo(44, 2);
+            expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
+          }
+          expect(
+            await touch.locator('#members-a').evaluate((el) => el.scrollHeight - el.clientHeight),
+          ).toBe(0);
+          for (const { rows, width, p } of [
+            { rows: 3, width: 320, p: touch },
+            { rows: 5, width: 1440, p: page },
+            { rows: 10, width: 360, p: page },
+          ]) {
+            await go(
+              'floating&n=19&limit=' + rows + (rows === 10 ? '&english' : ''),
+              width,
+              930,
+              p,
+            );
+            const list = p.locator('#members-a');
+            const top = p.locator('#top-a');
+            const last = p.locator('#child-child');
+            await expect(p.locator('.saved-row .folder-top')).toHaveCount(0);
+            await expect(top).toBeHidden();
+            await list.focus();
+            await list.evaluate((el) =>
+              el.closest('.saved-folder').scrollIntoView({ block: 'center' }),
+            );
+            await list.press('Shift+Tab');
+            await expect(p.locator('#open-all-a')).toBeFocused();
+            await p.keyboard.press('Tab');
+            await expect(list).toBeFocused();
+            const placement = () =>
+              top.evaluate((el) => {
+                const viewport = el.nextElementSibling;
+                const b = el.getBoundingClientRect(),
+                  r = viewport.getBoundingClientRect();
+                const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+                return {
+                  x: b.x,
+                  y: b.y,
+                  w: b.width,
+                  h: b.height,
+                  inside: viewport.contains(hit),
+                  clear: b.right <= r.left + viewport.clientWidth + 0.5,
+                  bottom: Math.round(r.bottom - b.bottom),
+                  right: Math.round(r.right - b.right),
+                  circle: parseFloat(getComputedStyle(el, '::before').width),
+                  motion: getComputedStyle(el).transitionDuration,
+                };
+              });
+            const before = await placement();
+            expect(before.inside).toBe(true);
+            await list.evaluate((el) => {
+              el.scrollTop = 24;
+            });
+            await expect(list).toHaveClass(/scrolling/);
+            await expect(top).toBeHidden();
+            await list.evaluate((el) => {
+              el.scrollTop = 52;
+            });
+            await expect(top).toBeVisible();
+            await expect(top).toHaveAccessibleName(rows === 10 ? 'Back to top' : '先頭に戻る');
+            const shown = await placement();
+            expect(shown).toMatchObject({
+              x: before.x,
+              y: before.y,
+              w: 44,
+              h: 44,
+              inside: false,
+              clear: true,
+              bottom: 3,
+              right: 14,
+              circle: 34,
+              motion: '0s',
+            });
+            await list.press('Shift+Tab');
+            await expect(top).toBeFocused();
+            await list.evaluate((el) => {
+              el.scrollTop = 0;
+            });
+            await expect(list).toBeFocused();
+            await expect(top).toBeHidden();
+            await list.press('End');
+            await expect(top).toBeVisible();
+            await expect(last).toBeInViewport({ ratio: 0.99 });
+            const chevron = await last.locator('.folder-chevron').boundingBox();
+            expect(chevron.x + chevron.width).toBeLessThan((await top.boundingBox()).x);
+            const parentScroll = await list.evaluate((el) => el.scrollTop);
+            await p.mouse.click(chevron.x + chevron.width / 2, chevron.y + chevron.height / 2);
+            await expect(p.locator('#back-a')).toBeFocused();
+            await expect(top).toBeHidden();
+            await list.press('End');
+            await expect(top).toBeVisible();
+            const end = list.locator('a').last();
+            await expect(end).toBeInViewport({ ratio: 0.99 });
+            const text = await end.locator('.item-main').boundingBox();
+            expect(text.x + text.width).toBeLessThan((await top.boundingBox()).x);
+            await end.click({ modifiers: ['Control'] });
+            await expect
+              .poll(() => p.evaluate(() => window.fixture.calls))
+              .toEqual(['https://example.org/715']);
+            const y = await p.evaluate(() => scrollY);
+            if (p === touch) await top.tap();
+            else await top.press('Space');
+            await expect(top).toBeHidden();
+            await expect(list).toBeFocused();
+            expect(await p.evaluate(() => scrollY)).toBe(y);
+            await list.press('ArrowLeft');
+            await expect(last).toBeFocused();
+            await expect(top).toBeVisible();
+            expect(await list.evaluate((el) => el.scrollTop)).toBeCloseTo(parentScroll, 0);
+          }
+          await touch.close();
+        },
+      );
+      await t.test(
+        'normal motion fades the overlay while immediately releasing its hit area',
+        async () => {
+          const p = await open();
+          await p.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+          await go('floating&n=20', 1440, 1000, p);
+          const list = p.locator('#members-a');
+          const top = p.locator('#top-a');
+          await list.press('End');
+          await expect(top).toBeVisible();
+          await expect(top).toHaveCSS('opacity', '1');
+          expect(await top.evaluate((el) => getComputedStyle(el).transitionDuration)).toContain(
+            '0.15s',
+          );
+          expect(
+            await top.evaluate((el) => {
+              el.click();
+              return [el.inert, getComputedStyle(el).pointerEvents, document.activeElement.id];
+            }),
+          ).toEqual([true, 'none', 'members-a']);
+          await expect(top).toBeHidden();
+          await p.close();
+        },
+      );
+      await t.test('fixed rows, independent scrolling, nested top button and focus', async () => {
+        for (const width of [360, 1440]) {
+          await go('grid&n=20', width, 900);
+          const original = await boxes();
+          expect(original.length).toBe(4);
+          expect(new Set(original.map((r) => r[3])).size).toBe(1);
+          expect(new Set(original.map((r) => r[0])).size).toBe(width === 1440 ? 3 : 1);
+          expect(original[3][0]).toBe(original[0][0]);
+          expect(original[3][1]).toBeGreaterThan(original[0][1]);
+          const list = page.locator('#members-card0');
+          const top = page.locator('#top-card0');
+          const other = page.locator('#members-a');
+          const header = page.locator('#heading-card0');
+          const childRow = page.locator('#child-nested');
+          await expect(header.locator('.count')).toHaveText('7 件');
+          await expect(page.locator('#page-count-card1')).toHaveText('0 件');
+          await expect(page.locator('#page-count-card2')).toHaveText('1 件');
+          expect((await childRow.boundingBox()).height).toBeCloseTo(
+            (await list.locator('a').first().boundingBox()).height,
+            2,
+          );
+          await expect(top).toBeHidden();
+          await list.focus();
+          await list.evaluate((el) =>
+            el.closest('.saved-folder').scrollIntoView({ block: 'center' }),
+          );
+          await other.evaluate((el) => {
+            el.scrollTop = 162;
+          });
+          await expect(page.locator('#top-a')).toBeVisible();
+          await expect(top).toBeHidden();
+          const dimensions = () =>
+            header.evaluate((el) => [el.offsetWidth, el.offsetLeft, el.offsetTop]);
+          const before = await dimensions();
+          await list.evaluate((el) => {
+            el.scrollTop = 54;
+          });
+          await expect(top).toBeVisible();
+          expect(await dimensions()).toEqual(before);
+          await childRow.press('Enter');
+          await expect(top).toBeHidden();
+          await list.press('End');
+          await expect(top).toBeVisible();
+          await expect(list.locator('a').last()).toBeInViewport();
+          await expect(page.locator('#back-card0')).toBeVisible();
+          const windowY = await page.evaluate(() => window.scrollY);
+          await top.press('Enter');
+          await expect(list).toBeFocused();
+          await expect(top).toBeHidden();
+          expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+          expect(await page.evaluate(() => window.scrollY)).toBe(windowY);
+          expect(await other.evaluate((el) => el.scrollTop)).toBe(162);
+          await expect(header).toContainText('深い階層');
+          await list.press('ArrowLeft');
+          await expect(childRow).toBeFocused();
+          expect(await list.evaluate((el) => el.scrollTop)).toBe(54);
+          await expect(top).toBeVisible();
+          const beforeClick = await page.evaluate(() => window.scrollY);
+          await top.click();
+          expect(await page.evaluate(() => window.scrollY)).toBe(beforeClick);
+          await expect(list).toBeFocused();
+          await expect(top).toBeHidden();
+          expect(await dimensions()).toEqual(before);
+          expect(await boxes()).toEqual(original);
+          await expect(page.locator('#top-a')).toBeVisible();
+        }
+      });
+      await t.test(
+        '1. long and short cards keep their dimensions and return to the visible origin',
+        async () => {
+          for (const width of [360, 700, 701, 1440]) {
+            await go('n=40', width, 700);
+
+            await child.focus();
+            await expect(child).toBeInViewport({ ratio: 0.98 });
+            const top = await scroll();
+            expect(top).toBeGreaterThan(0);
+            await page.evaluate(
+              () =>
+                new Promise((resolve) =>
+                  requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+                ),
+            );
+            const before = await boxes();
+            if (width === 360) await capture(page, 'narrow-before');
+            await child.press('Enter');
+            await expect(page.locator('#back-a')).toBeInViewport({ ratio: 0.98 });
+            await expect(page.locator('#link-page-l5000')).toBeInViewport({ ratio: 0.98 });
+            if (width === 360) await capture(page, 'narrow-after');
+            expect(await boxes()).toEqual(before);
+            await page.keyboard.press('ArrowLeft');
+            await expect(child).toBeFocused();
+            await expect(child).toBeInViewport({ ratio: 0.98 });
+            expect(await scroll()).toBeCloseTo(top, 0);
+          }
+          await go('n=0');
+          const before = await boxes();
+          await child.click();
+          expect(await boxes()).toEqual(before);
+        },
+      );
+      await t.test(
+        '2. confirmation, bounded batches, cancellation, stale jobs and partial failures',
+        async () => {
+          for (const n of [9, 10, 50, 51, 1284]) {
+            await go('n=' + n);
+            await bulk.evaluate((el) => {
+              el.click();
+              el.click();
+            });
+            if (n >= 10) {
+              await expect(dialog).toBeVisible();
+              await expect(page.locator('#cancel-bulk')).toBeFocused();
+              expect(await calls()).toHaveLength(0);
+              await expect(dialog).toContainText('調査資料');
+              await expect(dialog).toContainText(String(n));
+              if (n > 50) await expect(dialog).toContainText('1〜50');
+              if (n === 1284) await capture(page, 'confirm');
+              await page.keyboard.press('Enter');
+              await expect(dialog).toBeHidden();
+              expect(await calls()).toHaveLength(0);
+              await bulk.click();
+              await page.locator('#confirm-bulk').click();
+            } else await expect(dialog).toBeHidden();
+            await expect.poll(calls).toHaveLength(Math.min(n, 50));
+            await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+            expect(await calls()).toEqual(
+              Array.from({ length: Math.min(n, 50) }, (_, i) => 'https://example.org/' + i),
+            );
+            expect(await page.evaluate(() => window.fixture.peak)).toBeLessThanOrEqual(5);
+          }
+          await go('n=51');
+          await bulk.click();
+          await refresh();
+          await expect(dialog).toBeHidden();
+          expect(await calls()).toHaveLength(0);
+          await bulk.click();
+          await page.locator('#confirm-bulk').click();
+          await page.locator('#stop-bulk').click();
+          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          expect((await calls()).length).toBeLessThan(50);
+          await go('n=50');
+          await bulk.click();
+          await page.locator('#confirm-bulk').click();
+          await page.evaluate(() => {
+            document.getElementById('members-a').scrollTop = 90;
+            document.getElementById('open-all-a').click();
+            window.fixture.refresh();
+          });
+          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          expect((await calls()).length).toBeLessThan(50);
+          await go('n=9');
+          await page.evaluate(() => {
+            window.fixture.failedURL = 'https://example.org/3';
+          });
+          await bulk.click();
+          await expect(page.locator('.toast-message').first()).toContainText('失敗 1件');
+        },
+      );
+      await t.test('3. reordered focus stays visible and external focus is respected', async () => {
+        await go('n=40');
+
+        await child.focus();
+        await page.evaluate(() => {
+          const a = window.fixture.root.children;
+          a.unshift(a.pop());
+        });
+        await refresh();
+        await expect(child).toBeFocused();
+        await expect(child).toBeInViewport({ ratio: 0.98 });
+        expect(await scroll()).toBeLessThan(10);
+        await page.locator('#open-settings').focus();
+        await refresh();
+        await expect(page.locator('#open-settings')).toBeFocused();
+      });
+      await t.test(
+        '4. blank and whitespace-only names have localized accessible names',
+        async () => {
+          await go('names');
+          await expect(page.locator('#heading-a')).toHaveAccessibleName('名前のないフォルダー');
+          await expect(page.locator('#child-white')).toHaveAccessibleName('名前のないフォルダー');
+          await page.click('#open-settings');
+          await page.click('#ui-language');
+          await page.click('#ui-language-menu [value=en]');
+          await page.click('#close-settings');
+          await expect(page.locator('#child-white')).toHaveAccessibleName('Unnamed folder');
+          await expect(page.locator('#path-a')).toContainText('Unnamed folder');
+        },
+      );
+      await t.test(
+        '5. touch users can distinguish suffixes and inspect the full path',
+        async () => {
+          const p = await open(true);
+          await go('names', 320, 760, p);
+          await expect(p.locator('#child-osaka .folder-suffix')).toContainText('大阪');
+          await p.tap('#child-child');
+          await capture(p, 'touch');
+          expect(
+            await p.locator('#heading-a .category-name').evaluate((el) => el.clientWidth),
+          ).toBeGreaterThan(70);
+          await p.tap('#info-a');
+          await expect(p.locator('#path-content')).toContainText(
+            'バー / 名前のないフォルダー / 関西',
+          );
+          await expect(p.locator('#path-content')).toContainText('京都');
+          await capture(p, 'path');
+          await p.tap('#path-dialog button');
+          await p.tap('#back-a');
+          await expect(p.locator('#child-child')).toBeFocused();
+          await p.close();
+        },
+      );
+      await t.test(
+        '6. large lists are incremental and unrelated cards keep their DOM',
+        async () => {
+          await go('n=1284');
+          expect(await page.evaluate(() => window.firstBatch)).toBe(48);
+          await expect(page.locator('#members-a a')).toHaveCount(1284);
+          await page.evaluate(() => {
+            window.other = document.getElementById('heading-card0');
+            window.fixture.root.title = '更新';
+          });
+          await refresh();
+          expect(
+            await page.evaluate(() => window.other === document.getElementById('heading-card0')),
+          ).toBe(true);
+          for (const limit of ['0', '%22all%22']) {
+            await go('n=1284&limit=' + limit);
+            await expect(page.locator('#saved-limit')).toHaveAttribute(
+              'value',
+              limit === '0' ? '5' : '10',
+            );
+            await expect(page.locator('#members-a a')).toHaveCount(1284);
+            await child.focus();
+            await child.press('Enter');
+            await expect(page.locator('#back-a')).toBeFocused();
+            await page.keyboard.press('ArrowLeft');
+            await expect(page.locator('#members-a a')).toHaveCount(1284);
+            await expect(child).toBeFocused();
+            await expect(child).toBeInViewport({ ratio: 0.98 });
+          }
+        },
+      );
+      await t.test(
+        '7. failed refresh warns, prevents stale bulk opening and can recover',
+        async () => {
+          await go('n=40');
+          await page.evaluate(() => {
+            window.fixture.fail = true;
+          });
+          await refresh();
+          await expect(page.locator('#bookmark-warning')).toBeVisible();
+          await expect(bulk).toBeDisabled();
+          await expect(page.locator('#page-count-a')).toHaveText('41 件');
+          await capture(page, 'warning');
+          await page.evaluate(() => {
+            window.fixture.fail = false;
+            window.fixture.root.title = '復帰';
+          });
+          await page.click('#retry-bookmarks');
+          await expect(page.locator('#bookmark-warning')).toBeHidden();
+          await expect(page.locator('#heading-a')).toContainText('復帰');
+          await expect(bulk).toBeEnabled();
+          await go('failure&n=1');
+          await expect(page.locator('.saved-empty-title')).toContainText('読み込めません');
+          await page.evaluate(() => {
+            window.fixture.fail = false;
+          });
+          await page.click('#retry-bookmarks');
+          await expect(bulk).toBeEnabled();
+        },
+      );
+
+      await t.test(
+        '8. view, cancel, retry and permanently remove only the selected source',
+        async () => {
+          await go('n=1');
+          const section = page.locator('#legacy-notice');
+          await expect(section).toBeHidden();
+          await go('legacy');
+          const rows = page.locator('#legacy-list details');
+          await expect(rows).toHaveCount(3);
+          await section.locator(':scope > summary').click();
+          const first = rows.first();
+          await first.locator('summary').click();
+          await expect(first.locator('a')).toHaveText('https://example.org/999');
+          await first.locator('button').click();
+          await expect(page.locator('#cancel-legacy')).toBeFocused();
+          await expect(page.locator('#legacy-description')).toContainText('旧資料');
+          await expect(page.locator('#legacy-description')).toContainText('拡張機能');
+          await page.keyboard.press('Enter');
+          await expect(rows).toHaveCount(3);
+          await page.evaluate(() => {
+            window.fixture.deleteFails = true;
+          });
+          await first.locator('button').click();
+          await page.click('#confirm-legacy');
+          await expect(page.locator('.toast-message').first()).toContainText('削除できません');
+          await expect(rows).toHaveCount(3);
+          await page.evaluate(() => {
+            window.fixture.deleteFails = false;
+          });
+          await first.locator('button').click();
+          await page.click('#confirm-legacy');
+          await expect(rows).toHaveCount(2);
+          await page.reload();
+          await expect(rows).toHaveCount(2);
+          await section.locator(':scope > summary').click();
+          const web = rows.filter({ hasText: '旧資料' });
+          await web.locator('summary').click();
+          await expect(web.locator('a')).toHaveCount(1);
+          await expect(web.locator('a')).toHaveText('https://example.org/42');
+          await page.setViewportSize({ width: 360, height: 740 });
+          await page.click('#open-settings');
+          await page.click('#ui-language');
+          await page.click('#ui-language-menu [value=en]');
+          await page.click('#close-settings');
+          await expect(web.locator('button')).toContainText('Delete this folder');
+          await web.locator('button').click();
+          await expect(page.locator('#legacy-description')).toContainText('Local storage');
+          await expect(page.locator('#cancel-legacy')).toBeFocused();
+          await page.keyboard.press('Escape');
+          await page.click('#open-settings');
+          await page.click('#ui-language');
+          await page.click('#ui-language-menu [value=ja]');
+          await page.click('#close-settings');
+          await expect(rows).toHaveCount(2);
+          await web.locator('button').click();
+          await page.click('#confirm-legacy');
+          await expect(rows).toHaveCount(1);
+          await first.locator('summary').click();
+          await expect(first).toContainText('読み取れない');
+          await first.locator('button').click();
+          await expect(page.locator('#legacy-description')).toContainText('読み取れない');
+          await page.click('#confirm-legacy');
+          await expect(section).toBeHidden();
+          await page.reload();
+          await expect(section).toBeHidden();
+          expect(await page.evaluate(() => window.fixture.store)).toEqual({
+            unrelated: 'private',
+            'saved-folder-order': ['old'],
+          });
+          await expect(page.locator('#heading-a')).toBeVisible();
+        },
+      );
+    } finally {
+      await browser.close();
+    }
+  });
+}

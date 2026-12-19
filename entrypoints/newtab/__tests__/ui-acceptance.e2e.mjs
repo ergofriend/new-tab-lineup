@@ -68,7 +68,7 @@ for (const engine of [chromium, firefox]) {
         content: `(${prepareDemo.toString()})(${JSON.stringify({ language, sites })});(${mockUpdates.toString()})();`,
       });
       await page.goto('http://localhost/newtab.html');
-      await expect(page.locator('#actions-2')).toBeVisible();
+      await expect(page.locator('#heading-2')).toBeVisible();
       return page;
     }
     for (const lang of ['ja', 'en'])
@@ -87,7 +87,7 @@ for (const engine of [chromium, firefox]) {
         }
         await choose();
         await page.mouse.move(30, 160);
-        await page.mouse.wheel(0, -600);
+        await page.mouse.wheel(0, -(await dialog.evaluate((el) => el.scrollHeight)));
         await expect.poll(() => dialog.evaluate((el) => el.scrollTop)).toBe(0);
         await expect(menu).toBeHidden();
         await expect(dialog.locator(':focus')).toBeInViewport();
@@ -111,10 +111,10 @@ for (const engine of [chromium, firefox]) {
         await page.setViewportSize({ width: 360, height: 300 });
         await expect(menu.locator('[value="3"]')).toBeInViewport({ ratio: 0.99 });
         await page.keyboard.press('End');
-        await expect(menu.locator('[value="all"]')).toBeFocused();
-        await expect(menu.locator('[value="all"]')).toBeInViewport({ ratio: 0.99 });
+        await expect(menu.locator('[value="10"]')).toBeFocused();
+        await expect(menu.locator('[value="10"]')).toBeInViewport({ ratio: 0.99 });
         await page.keyboard.press('Home');
-        await expect(menu.locator('[value="0"]')).toBeInViewport({ ratio: 0.99 });
+        await expect(menu.locator('[value="3"]')).toBeInViewport({ ratio: 0.99 });
         await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();
         expect(
@@ -158,46 +158,17 @@ for (const engine of [chromium, firefox]) {
     });
     await t.test('folder refresh', async () => {
       const page = await open();
-      await page.locator('#actions-2').press('ArrowDown');
-      const add = page.locator('#actions-2 + .folder-menu button').first();
-      await expect(add).toBeFocused();
+
+      await page.locator('#heading-2').focus();
       await page.evaluate(() => {
-        globalThis.browser.storage.local.get()['saved-category:2'].name = 'Revised';
+        const tree = globalThis.browser.bookmarks.getTree();
+        tree[0].children[0].children.find((node) => node.children && node.id === '2').title =
+          'Revised';
+        globalThis.browser.bookmarks.getTree = () => tree;
         document.dispatchEvent(new Event('visibilitychange'));
       });
-      await expect(page.locator('#toggle-2')).toContainText('Revised');
-      await expect(add).toBeFocused();
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('ArrowDown');
-      await expect(page.locator('#move-earlier-2')).toBeFocused();
-      await page.evaluate(() => {
-        globalThis.browser.storage.local.get()['saved-folder-order'] = ['2', '1', '3'];
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      await expect(page.locator('#actions-2')).toBeFocused();
-      await page.locator('#actions-2').press('ArrowDown');
-      await page.evaluate(() => {
-        delete globalThis.browser.storage.local.get()['saved-category:2'];
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      await expect(page.locator('#actions-2')).toHaveCount(0);
-      await expect(page.locator('#actions-1')).toBeFocused();
-      await page.keyboard.press('ArrowDown');
-      await page.evaluate(() => {
-        const local = globalThis.browser.storage.local;
-        const data = local.get();
-        data['saved-category:1'].name = 'Updated';
-        local.get = () =>
-          new Promise((resolve) => {
-            globalThis.finish = () => resolve(data);
-          });
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      await page.locator('#open-settings').click();
-      await page.locator('#ui-language').focus();
-      await page.evaluate(() => globalThis.finish());
-      await expect(page.locator('#toggle-1')).toContainText('Updated');
-      await expect(page.locator('#ui-language')).toBeFocused();
+      await expect(page.locator('#heading-2')).toContainText('Revised');
+      await expect(page.locator('#heading-2')).toBeFocused();
       await page.close();
     });
     for (const touch of [false, true])
@@ -237,6 +208,7 @@ for (const engine of [chromium, firefox]) {
       const measured = [];
       for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme });
+        await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
         await rows.evaluateAll((nodes) =>
           Promise.all(
             nodes.flatMap((node) => node.getAnimations().map((animation) => animation.finished)),

@@ -30,9 +30,9 @@ Screenshots are saved in `store-assets/<browser>/<language>/`, where the browser
 | ------------------ | ------------------------------------------------- |
 | `01-dashboard.png` | The new tab dashboard                             |
 | `02-search.png`    | Search results for Kyoto in the selected language |
-| `03-folders.png`   | Expanded folders in dark mode                     |
+| `03-folders.png`   | Scrolled bookmark folder in dark mode             |
 
-The capture also refreshes the English Chrome images in `docs/images/` for the README. The sample uses three pages per folder, then switches to zero to show collapsed folders and one opened folder. Settings and both pairs of previews are in `.output/page-limit/<browser>/<language>/`.
+The capture also refreshes the English Chrome images in `docs/images/` for the README. The sample shows three rows per folder, enables URLs, scrolls the first card, returns to its top, and then switches to five rows. Settings and previews are in `.output/page-limit/<browser>/<language>/`. Run `node scripts/store-assets/capture.mjs --light` after building both browsers for light previews in `.output/store-light/` and `.output/page-limit-light/`.
 
 The command also writes a 128 × 128 listing icon and a 440 × 280 promotional image to `store-assets/chrome/`, and 32 × 32 and 64 × 64 icons to `store-assets/firefox/`. The icons in `public/icon/` are bundled with the extension.
 

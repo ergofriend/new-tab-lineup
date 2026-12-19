@@ -61,6 +61,9 @@ for (const engine of [chromium, firefox]) {
           await expect(show).toHaveAccessibleName(
             expected === 'ja' ? '開いているタブを表示' : 'Show open tabs',
           );
+          await expect(page.locator('#show-urls')).toHaveAccessibleName(
+            expected === 'ja' ? 'URLを表示' : 'Show URLs',
+          );
         }
         await open('en-US', 'en');
         await open('fr-FR', 'en');
@@ -85,24 +88,52 @@ for (const engine of [chromium, firefox]) {
             expect(popup.x).toBeCloseTo(box.x, 0);
             expect(popup.width).toBeCloseTo(box.width, 0);
             expect(box.x + box.width - arrow.x - arrow.width).toBeCloseTo(15, 0);
-            expect(
-              await page
-                .locator('#settings-dialog')
-                .evaluate((el) => el.scrollWidth - el.clientWidth),
-            ).toBe(0);
+            const layout = await page.locator('#settings-dialog').evaluate((dialog) => {
+              const rect = (selector) => dialog.querySelector(selector).getBoundingClientRect();
+              const fields = [...dialog.querySelectorAll('.setting-choice, .switch-option')];
+              return {
+                width: dialog.getBoundingClientRect().width,
+                overflow: dialog.scrollWidth - dialog.clientWidth,
+                scroll: dialog.scrollHeight - dialog.clientHeight,
+                explanation: rect('#scroll-help').width,
+                gap: rect('#theme-label').top - rect('#ui-language').bottom,
+                fieldGap: rect('#theme').top - rect('#ui-language').bottom,
+                helpGap: rect('#rows-help').top - rect('#saved-limit').bottom,
+                usable: fields.every(
+                  (el) =>
+                    el.getBoundingClientRect().height >= 44 && el.scrollWidth <= el.clientWidth,
+                ),
+              };
+            });
+            expect(layout.overflow).toBe(0);
+            expect(layout.usable).toBe(true);
+            expect(layout.helpGap).toBeCloseTo(8, 0);
+            if (width >= 1280) {
+              expect(layout.width).toBeCloseTo(576, 0);
+              expect(layout.explanation).toBeCloseTo(528, 0);
+              expect(layout.fieldGap).toBeCloseTo(12, 0);
+              expect(box.width).toBeCloseTo(248, 0);
+              expect(layout.scroll).toBe(0);
+            } else if (width <= 470) {
+              expect(layout.gap).toBeCloseTo(12, 0);
+              expect(box.width).toBeCloseTo(layout.explanation, 0);
+            }
             await capture('language-' + locale + '-' + colorScheme + '-' + width);
             await page.keyboard.press('Escape');
             await expect(language).toBeFocused();
             await expect(menu).toBeHidden();
           }
-          await checkLayout('light', 1280, 800);
+          await checkLayout('light', 1280, 720);
+          await checkLayout('light', 471, 640);
           await checkLayout('light', 320, 480);
-          await checkLayout('dark', 1280, 800);
+          await checkLayout('dark', 1280, 720);
           await checkLayout('dark', 320, 480);
           await page.setViewportSize({ width: 1280, height: 800 });
           await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
           await language.press('Space');
           await expect(menu.getByRole('menuitemradio', { checked: true })).toBeFocused();
+          await page.keyboard.press('Tab');
+          await expect(page.locator('#theme')).toBeFocused();
           await page.keyboard.press('Tab');
           await expect(show).toBeFocused();
           await language.press('ArrowUp');

@@ -9,14 +9,16 @@ function seed() {
   const api = globalThis.browser;
   const tabs = api.history.search({ text: '' });
   window.openedPages = [];
+
+  const folders = [11, 10, 6, 5, 4, 3, 2, 0].map((n) => ({
+    id: String(n),
+    title: 'Folder ' + n,
+    children: tabs
+      .slice(0, n)
+      .map((tab, index) => ({ title: tab.title, url: tab.url, id: n + '-' + index })),
+  }));
+  api.bookmarks.getTree = () => [{ children: [{ id: '1', children: folders }] }];
   api.tabs.create = ({ url }) => window.openedPages.push(url);
-  const data = Object.fromEntries(
-    [0, 2, 3, 4, 5, 6, 10, 11].map((n) => [
-      'saved-category:' + n,
-      { name: 'Folder ' + n, id: String(n), created: n, tabs: tabs.slice(0, n) },
-    ]),
-  );
-  api.storage.local.get = () => data;
   api.storage.local.set = (values) => {
     for (const [key, value] of Object.entries(values))
       localStorage.setItem('clean-new-tab:' + key, JSON.stringify(value));
@@ -25,103 +27,85 @@ function seed() {
 
 for (const engine of [chromium, firefox]) {
   const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
-  test(engine.name() + ' limits pages independently without hiding folders', async () => {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: process.env.CHROME_CHANNEL } : {},
-    );
-    try {
-      const page = await browser.newPage({
-        viewport: { width: 320, height: 740 },
-        reducedMotion: 'reduce',
-      });
-      await page.route('**/*', (route) => {
-        const url = new URL(route.request().url());
-        if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
-          return route.abort();
-        return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
-      });
-      await page.addInitScript({
-        content:
-          '(' +
-          prepareDemo.toString() +
-          ')(' +
-          JSON.stringify({ sites, language: 'ja' }) +
-          ');(' +
-          seed.toString() +
-          ')();',
-      });
-      await page.goto('http://localhost/newtab.html');
-      const counts = () =>
-        page
-          .locator('.saved-folder')
-          .evaluateAll((cards) =>
-            cards.map((card) => card.querySelectorAll('.saved-page-link').length),
-          );
-      const more = page.locator('#more-pages-6');
-      await expect.poll(counts).toEqual([5, 5, 5, 5, 4, 3, 2, 0]);
-      await expect(page.locator('.more-pages')).toHaveCount(3);
-      await expect(page.locator('#toggle-6 .count')).toHaveText('6ページ');
-      await expect(more).toHaveText('残り1件を表示');
-      await page.locator('[data-folder-id="6"] .open-all-btn').click();
-      expect(await page.evaluate(() => window.openedPages)).toEqual(
-        sites.slice(0, 6).map((site) => site[2]),
+  test(
+    engine.name() + ' keeps all entries available in equal-height scrollable cards',
+    async () => {
+      const browser = await engine.launch(
+        engine === chromium ? { channel: process.env.CHROME_CHANNEL } : {},
       );
-      await more.press('Enter');
-      await expect(page.locator('#link-page-6-5')).toBeFocused();
-      await expect(more).toHaveAttribute('aria-expanded', 'true');
-      await expect.poll(counts).toEqual([5, 5, 6, 5, 4, 3, 2, 0]);
-      await page.locator('#toggle-6').press('Space');
-      await expect(more).toBeHidden();
-      await page.locator('#toggle-6').press('Space');
-      await more.press('Space');
-      await expect(more).toBeFocused();
-      await expect(more).toHaveAttribute('aria-expanded', 'false');
-      const choose = async (value) => {
-        await page.locator('#open-settings').click();
-        await page.locator('#saved-limit').click();
-        await page.locator('#saved-limit-menu button[value="' + value + '"]').click();
-        await page.locator('#close-settings').click();
-      };
-      await more.click();
-      await choose(0);
-      const closed = page.locator('.category-title[aria-expanded="false"]');
-      await expect(closed).toHaveCount(8);
-      await expect(page.locator('.more-pages, .saved-page-link')).toHaveCount(0);
-      await page.locator('#toggle-11').press('Enter');
-      await expect(page.locator('#toggle-11')).toBeFocused();
-      await expect.poll(counts).toEqual([11, 0, 0, 0, 0, 0, 0, 0]);
-      await page.locator('#toggle-6').click();
-      await expect.poll(counts).toEqual([11, 0, 6, 0, 0, 0, 0, 0]);
-      await page.locator('#toggle-11').press('Space');
-      await expect.poll(counts).toEqual([0, 0, 6, 0, 0, 0, 0, 0]);
-      await page.reload();
-      await expect(closed).toHaveCount(8);
-      await expect(page.locator('#saved-limit')).toHaveAttribute('value', '0');
-      await page.locator('#toggle-0').click();
-      await expect(page.locator('.saved-members-empty')).toBeVisible();
-      await choose(3);
-      await expect.poll(counts).toEqual([3, 3, 3, 3, 3, 3, 2, 0]);
-      await expect(page.locator('.more-pages')).toHaveCount(5);
-      await page.reload();
-      await expect.poll(counts).toEqual([3, 3, 3, 3, 3, 3, 2, 0]);
-      await choose(10);
-      await expect.poll(counts).toEqual([10, 10, 6, 5, 4, 3, 2, 0]);
-      await expect(page.locator('.more-pages')).toHaveCount(1);
-      await choose('all');
-      await page.reload();
-      await expect.poll(counts).toEqual([11, 10, 6, 5, 4, 3, 2, 0]);
-      await expect(page.locator('.more-pages')).toHaveCount(0);
-      await page.locator('#toggle-6').click();
-      await expect(closed).toHaveCount(1);
-      await choose(0);
-      await expect(closed).toHaveCount(8);
-      await choose(5);
-      await expect.poll(counts).toEqual([5, 5, 5, 5, 4, 3, 2, 0]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        320,
-      );
-    } finally {
-      await browser.close();
-    }
-  });
+      try {
+        const page = await browser.newPage({
+          viewport: { width: 320, height: 740 },
+          reducedMotion: 'reduce',
+        });
+        await page.route('**/*', (route) => {
+          const url = new URL(route.request().url());
+          if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
+            return route.abort();
+          return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
+        });
+        await page.addInitScript({
+          content:
+            '(' +
+            prepareDemo.toString() +
+            ')(' +
+            JSON.stringify({ sites, language: 'ja' }) +
+            ');(' +
+            seed.toString() +
+            ')();',
+        });
+        await page.goto('http://localhost/newtab.html');
+        const counts = () =>
+          page
+            .locator('.saved-folder')
+            .evaluateAll((cards) =>
+              cards.map((card) => card.querySelectorAll('.saved-page-link').length),
+            );
+        const all = [11, 10, 6, 5, 4, 3, 2, 0];
+        await expect.poll(counts).toEqual(all);
+        await expect(
+          page.locator(
+            '.more-pages,.category-title .folder-chevron,.category-title[aria-expanded]',
+          ),
+        ).toHaveCount(0);
+        await expect(page.locator('#heading-6 .count')).toHaveText('6 件');
+        await expect(page.locator('.saved-members-empty')).toBeVisible();
+        await page.locator('[data-folder-id="6"] .open-all-btn').click();
+        await expect
+          .poll(() => page.evaluate(() => window.openedPages))
+          .toEqual(sites.slice(0, 6).map((site) => site[2]));
+        const choose = async (value) => {
+          await page.locator('#open-settings').click();
+          await page.locator('#saved-limit').click();
+          await page.locator('#saved-limit-menu button[value="' + value + '"]').click();
+          await page.locator('#close-settings').click();
+        };
+        const checkRows = async (rows) => {
+          await expect.poll(counts).toEqual(all);
+          await expect
+            .poll(() =>
+              page
+                .locator('.saved-members')
+                .evaluateAll((lists) => lists.map((el) => el.clientHeight)),
+            )
+            .toEqual(all.map(() => rows * 40 + 3));
+          await expect(page.locator('#saved-limit')).toHaveAttribute('value', String(rows));
+        };
+        await checkRows(5);
+        await choose(3);
+        await checkRows(3);
+        await page.reload();
+        await checkRows(3);
+        await choose(10);
+        await checkRows(10);
+        await choose(5);
+        await checkRows(5);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          320,
+        );
+      } finally {
+        await browser.close();
+      }
+    },
+  );
 }

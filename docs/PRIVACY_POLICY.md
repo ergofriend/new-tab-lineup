@@ -8,13 +8,13 @@ The dashboard reads page titles and URLs from your open tabs, recently closed ta
 
 ## What stays in your browser
 
-When you create a folder, the extension saves its name, identifier, creation time, and the titles and URLs of the pages you select. It also saves your language and display preferences. These records use local extension storage or the extension's local web storage in the same browser profile. New Tab Lineup does not operate a cloud backup or sync service.
+The extension stores language and display preferences locally in your browser profile. It reads bookmark folders from your browser and does not edit them. Your browser controls bookmark synchronization.
 
-You can edit or remove a page, or delete an entire folder, from the new tab page. Deleting a saved page removes the folder entry. You can manage the original bookmark or browsing history separately in your browser.
+You can view folders saved by earlier versions on this device. Only the folder you select and confirm is permanently deleted from its storage location. These records are never uploaded or automatically migrated to browser bookmarks.
 
 ## When your browser contacts a website
 
-Opening a page or choosing **Open all pages** asks your browser to visit the selected destinations. For site icons, Chrome uses its built-in favicon endpoint. On Firefox, the new tab page allows images from the extension itself and embedded image data. If a tab's icon requires a request to an external server, the extension displays a generic icon instead.
+Opening a page or choosing **Open direct links** asks your browser to visit the selected destinations. For site icons, Chrome uses its built-in favicon endpoint. On Firefox, the new tab page allows images from the extension itself and embedded image data. If a tab's icon requires a request to an external server, the extension displays a generic icon instead.
 
 ## Contact
 
@@ -26,8 +26,8 @@ New Tab Lineup は、ページを探して開き直すためにブラウザの�
 
 新しいタブ画面には、開いているタブ、最近閉じたタブやウィンドウ、ブックマーク、よく見るサイトのタイトルと URL を表示します。検索語はブラウザ内で閲覧履歴などと照合し、検索履歴を別途保存しません。選んだタブへの切り替えや復元には、ブラウザのタブ・ウィンドウ・セッションの識別子を使います。
 
-フォルダー名、識別子、作成時刻、保存したページのタイトルと URL、表示言語や表示設定は、そのブラウザプロファイルの拡張機能用ローカルストレージに保存します。拡張独自のクラウドバックアップや同期サービスはありません。新しいタブ画面でページの編集・削除やフォルダーの削除ができます。元のブックマークや閲覧履歴はブラウザ側で管理できます。
+表示言語や表示設定をブラウザプロファイル内に保存します。ブックマークフォルダーは読み取り専用です。管理や同期はブラウザ側で行います。以前のバージョンで保存したフォルダーは端末上で閲覧できます。削除を選んで確認したフォルダーとその中身だけを、指定した保存元から完全に削除します。旧データの送信やブラウザのブックマークへの自動移行は行いません。
 
-ページを開く操作や「全ページを開く」を選ぶと、ブラウザが指定のサイトにアクセスします。サイトアイコンには、Chrome ではブラウザ内蔵の favicon 機能を使います。Firefox の新しいタブ画面では、拡張機能内の画像と埋め込み画像を表示します。外部サーバーへのアクセスが必要なアイコンには、共通のアイコンを表示します。
+ページを開く操作や「直下のリンクを開く」を選ぶと、ブラウザが指定のサイトにアクセスします。サイトアイコンには、Chrome ではブラウザ内蔵の favicon 機能を使います。Firefox の新しいタブ画面では、拡張機能内の画像と埋め込み画像を表示します。外部サーバーへのアクセスが必要なアイコンには、共通のアイコンを表示します。
 
 お問い合わせは [GitHub Issues](https://github.com/ergofriend/new-tab-lineup/issues) で受け付けています。投稿は公開されるため、非公開 URL や個人の閲覧履歴を含めないでください。

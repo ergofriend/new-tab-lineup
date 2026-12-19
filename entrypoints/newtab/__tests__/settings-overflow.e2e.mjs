@@ -5,11 +5,13 @@ import { chromium, firefox, expect } from '@playwright/test';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 function shortDashboard() {
-  const data = globalThis.browser.storage.local.get();
-  data['saved-category:1'].name = 'あ';
-  data['saved-category:2'].name = '旅の計画と現地で読みたい資料の一覧・旅行中の参考リンク集';
-  data['saved-category:3'].name = 'Research notes and references for the upcoming project review';
-  globalThis.browser.storage.local.get = () => data;
+  localStorage.setItem('clean-new-tab:saved-page-limit', '3');
+  const tree = globalThis.browser.bookmarks.getTree();
+  const data = tree[0].children[0].children.filter((node) => node.children);
+  data[0].title = 'あ';
+  data[1].title = '旅の計画と現地で読みたい資料の一覧・旅行中の参考リンク集';
+  data[2].title = 'Research notes and references for the upcoming project review';
+  globalThis.browser.bookmarks.getTree = () => tree;
 }
 
 function overflow() {
@@ -55,21 +57,16 @@ for (const engine of [chromium, firefox]) {
             await page.goto('http://localhost/newtab.html');
             const folder = page.locator('.saved-folder').first();
             await expect(folder.locator('.category-name')).toHaveText('あ');
-            await expect(folder.locator('.count')).toHaveText('3ページ');
+            await expect(folder.locator('.count')).toHaveText('3 件');
             await expect(page.locator('#members-1')).toBeVisible();
             async function checkHeaders() {
               const measurements = await page.locator('.saved-folder').evaluateAll((folders) =>
                 folders.map((el) => {
                   const rect = (selector) => el.querySelector(selector).getBoundingClientRect();
                   const center = (el.getBoundingClientRect().top + rect('.saved-members').top) / 2;
-                  const boxes = [
-                    '.folder-icon',
-                    '.category-name',
-                    '.count',
-                    '.folder-chevron',
-                    '.open-all-btn',
-                    '.icon-trigger',
-                  ].map(rect);
+                  const boxes = ['.folder-icon', '.category-name', '.count', '.open-all-btn'].map(
+                    rect,
+                  );
                   const title = el.querySelector('.category-name');
                   const count = el.querySelector('.count');
                   return {
@@ -138,21 +135,18 @@ for (const engine of [chromium, firefox]) {
                 .locator('.search-box, #open-tabs-panel, .saved-folder')
                 .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left));
             const initial = await positions();
-            await page.setViewportSize({ width: 1280, height: 720 });
+            // The touch fixture uses 44px rows, including on wide screens.
+            await page.setViewportSize({ width: 1280, height: scale === 1.25 ? 768 : 720 });
+            await fits();
+            await page.setViewportSize({ width: 1280, height: 620 });
             await expect.poll(() => page.evaluate(overflow).then((o) => o.y)).toBeGreaterThan(0);
             expect(await positions()).toEqual(initial);
             await page.locator('#open-settings').click();
             expect(await positions()).toEqual(initial);
             await page.keyboard.press('Escape');
-            async function toggleFolders() {
-              await page.locator('#toggle-1').click();
-              await page.locator('#toggle-2').click();
-              await page.locator('#toggle-3').click();
-            }
-            await toggleFolders();
-            await fits();
+            await page.locator('#heading-1').click();
+            await expect(page.locator('#members-1')).toBeVisible();
             expect(await positions()).toEqual(initial);
-            await toggleFolders();
             await page.locator('#members-3 a').last().focus();
             await expect(page.locator('#members-3 a').last()).toBeInViewport();
             await page.setViewportSize({ width: 320, height: 800 });
@@ -169,7 +163,7 @@ for (const engine of [chromium, firefox]) {
             await page.locator('#ui-language').click();
             await page.getByRole('menuitemradio', { name: 'English' }).click();
             await page.keyboard.press('Escape');
-            await expect(folder.locator('.count')).toHaveText('3 pages');
+            await expect(folder.locator('.count')).toHaveText('3 items');
             await checkHeaders();
             await captureFolders('narrow-en');
             await expect.poll(() => page.evaluate(overflow).then((o) => o.x)).toBe(0);

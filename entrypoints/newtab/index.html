@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>New Tab</title>
+    <script vite-ignore src="/theme.js"></script>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -105,9 +106,66 @@
               </button>
             </div>
           </div>
+          <div class="setting-row">
+            <label id="theme-label" for="theme" data-en="Theme">テーマ</label>
+            <button
+              type="button"
+              class="setting-choice"
+              id="theme"
+              aria-labelledby="theme-label theme-value"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="theme-menu"
+              popovertarget="theme-menu"
+            >
+              <span id="theme-value"></span>
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m3 6 5 5 5-5" />
+              </svg>
+            </button>
+            <div
+              class="setting-menu"
+              id="theme-menu"
+              role="menu"
+              aria-labelledby="theme-label"
+              popover
+            >
+              <button
+                type="button"
+                role="menuitemradio"
+                tabindex="-1"
+                value="system"
+                data-en="Use system setting"
+              >
+                システムに合わせる
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                tabindex="-1"
+                value="light"
+                data-en="Light"
+              >
+                ライト
+              </button>
+              <button type="button" role="menuitemradio" tabindex="-1" value="dark" data-en="Dark">
+                ダーク
+              </button>
+            </div>
+          </div>
         </section>
         <section>
-          <h3 data-en="Tabs and sites">タブ・サイト一覧</h3>
+          <h3 data-en="Lists">一覧表示</h3>
           <label class="switch-option">
             <span data-en="Show open tabs">開いているタブを表示</span>
             <input
@@ -127,21 +185,41 @@
               checked
               aria-describedby="scroll-help"
           /></label>
-          <p id="scroll-help" data-en="Turn off to expand cards and scroll the whole page.">
-            オフにすると、カードが広がり、ページ全体をスクロールできます。
+          <p
+            id="scroll-help"
+            data-en="Turn off to expand the tab and site lists. Bookmark folders always scroll independently."
+          >
+            オフにするとタブ・サイト一覧が広がります。ブックマークフォルダーは常に個別にスクロールできます。
+          </p>
+          <label class="switch-option">
+            <span data-en="Show URLs">URLを表示</span>
+            <input
+              type="checkbox"
+              role="switch"
+              id="show-urls"
+              aria-controls="dashboard-grid saved-section"
+              aria-describedby="urls-help"
+            />
+          </label>
+          <p
+            id="urls-help"
+            data-en="Show URLs below titles in open tabs, recently closed tabs, top sites and bookmark folders."
+          >
+            開いているタブ、最近閉じたタブ、よく見るサイト、ブックマークフォルダーでタイトルの下にURLを表示します。
           </p>
         </section>
         <section>
-          <h3 data-en="Saved folders">保存フォルダー</h3>
+          <h3 data-en="Bookmark folders">ブックマークフォルダー</h3>
           <div class="setting-row">
-            <label id="saved-limit-label" for="saved-limit" data-en="Initial page count"
-              >初期表示件数</label
+            <label id="saved-limit-label" for="saved-limit" data-en="Visible rows per folder"
+              >フォルダーの表示行数</label
             >
             <button
               type="button"
               class="setting-choice"
               id="saved-limit"
               aria-labelledby="saved-limit-label saved-limit-value"
+              aria-describedby="rows-help"
               aria-haspopup="menu"
               aria-expanded="false"
               aria-controls="saved-limit-menu"
@@ -169,35 +247,20 @@
               aria-labelledby="saved-limit-label"
               popover
             >
-              <button
-                type="button"
-                role="menuitemradio"
-                tabindex="-1"
-                value="0"
-                data-en="0 (collapsed)"
-              >
-                0件（折りたたむ）
+              <button type="button" role="menuitemradio" tabindex="-1" value="3" data-en="3 rows">
+                3行
               </button>
-              <button type="button" role="menuitemradio" tabindex="-1" value="3" data-en="3 pages">
-                3件
+              <button type="button" role="menuitemradio" tabindex="-1" value="5" data-en="5 rows">
+                5行
               </button>
-              <button type="button" role="menuitemradio" tabindex="-1" value="5" data-en="5 pages">
-                5件
-              </button>
-              <button
-                type="button"
-                role="menuitemradio"
-                tabindex="-1"
-                value="10"
-                data-en="10 pages"
-              >
-                10件
-              </button>
-              <button type="button" role="menuitemradio" tabindex="-1" value="all" data-en="All">
-                すべて
+              <button type="button" role="menuitemradio" tabindex="-1" value="10" data-en="10 rows">
+                10行
               </button>
             </div>
           </div>
+          <p id="rows-help" data-en="Scroll inside each folder to see all its items.">
+            各フォルダー内をスクロールして、すべての項目を確認できます。
+          </p>
         </section>
       </dialog>
       <header class="search-wrap">
@@ -302,7 +365,7 @@
       <section id="saved-section" aria-labelledby="saved-heading">
         <header class="saved-header">
           <h2 id="saved-heading">
-            <span data-en="Saved folders">保存フォルダー</span>
+            <span data-en="Bookmark folders">ブックマークフォルダー</span>
           </h2>
           <span id="saved-count" class="count"></span>
           <div
@@ -311,118 +374,104 @@
             data-en-label="Folder actions"
             aria-label="フォルダー一覧の操作"
           >
-            <button id="add-category" class="btn-secondary" type="button">
-              <svg
-                aria-hidden="true"
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M12 5v14M5 12h14" /></svg
-              ><span data-en="Create folder">フォルダーを作成</span>
+            <button
+              id="manage-bookmarks"
+              class="btn-secondary"
+              type="button"
+              data-en="Manage bookmarks"
+            >
+              ブックマークを管理
             </button>
+            <span id="bookmark-shortcut" hidden></span>
           </div>
         </header>
+        <div id="bookmark-warning" class="folder-notice" hidden>
+          <span
+            role="alert"
+            data-en="Bookmarks could not be refreshed. Previously loaded links may be out of date."
+            >ブックマークを更新できませんでした。表示中のリンクは古い可能性があります。</span
+          >
+          <button id="retry-bookmarks" class="btn-secondary" data-en="Retry">再試行</button>
+        </div>
+        <div id="bulk-progress" class="folder-notice" hidden>
+          <span role="status" id="bulk-count"></span>
+          <button id="stop-bulk" class="btn-secondary" data-en="Stop opening links">
+            残りを中止
+          </button>
+        </div>
         <div id="saved-list"></div>
-        <p id="saved-status" class="sr-only" role="status" aria-live="polite"></p>
-        <dialog id="page-dialog" aria-labelledby="page-heading">
-          <form id="page-form" novalidate>
-            <h2 id="page-heading"><span data-en="Add page">ページを追加</span></h2>
-            <div class="dialog-fields">
-              <label class="field-group"
-                ><span class="field-label">URL</span
-                ><input
-                  id="page-url"
-                  type="url"
-                  placeholder="https://example.com/"
-                  autocomplete="off"
-                  spellcheck="false"
-                  required
-              /></label>
-              <label class="field-group"
-                ><span class="field-label" data-en="Display name (optional)">表示名（任意）</span
-                ><input
-                  id="page-title"
-                  type="text"
-                  placeholder="省略時はサイト名を使用"
-                  data-en-placeholder="Defaults to site host"
-                  autocomplete="off"
-              /></label>
-            </div>
-            <p id="page-error" class="form-error" role="alert"></p>
-            <footer>
-              <button id="cancel-page" class="btn-ghost" type="button">
-                <span data-en="Cancel">キャンセル</span></button
-              ><button id="add-page" class="btn-primary" type="submit">
-                <span data-en="Add">追加</span>
-              </button>
-            </footer>
-          </form>
-        </dialog>
-        <dialog id="category-dialog" aria-labelledby="category-dialog-title">
-          <form id="category-form" novalidate>
-            <h2 id="category-dialog-title">
-              <span data-en="Create a folder from open tabs">タブを選んでフォルダーを作成</span>
-            </h2>
-            <div class="dialog-fields">
-              <label class="field-group"
-                ><span class="field-label" data-en="Folder name">フォルダー名</span
-                ><input
-                  id="category-name"
-                  type="text"
-                  placeholder="例: 調査メモ"
-                  data-en-placeholder="e.g. Reading list"
-                  required
-                  autocomplete="off"
-              /></label>
-              <fieldset id="category-tab-picker" class="tab-picker">
-                <legend class="sr-only">
-                  <span data-en="Select tabs to save">保存するタブを選択</span>
-                </legend>
-                <div class="tab-picker-header">
-                  <span class="field-label" aria-hidden="true" data-en="Select tabs to save"
-                    >保存するタブを選択</span
-                  >
-                  <div class="tab-picker-meta">
-                    <span id="category-selected-count" class="count"></span>
-                    <button id="category-toggle-all" class="btn-link" type="button">
-                      <span data-en="Select all">すべて選択</span>
-                    </button>
-                  </div>
-                </div>
-                <div id="category-choices"></div>
-              </fieldset>
-            </div>
-            <p id="category-error" class="form-error" role="alert"></p>
-            <footer>
-              <button type="button" id="cancel-category" class="btn-ghost">
-                <span data-en="Cancel">キャンセル</span></button
-              ><button id="save-category" class="btn-primary" type="submit">
-                <span data-en="Create folder">フォルダーを作成</span>
-              </button>
-            </footer>
-          </form>
-        </dialog>
+
+        <details id="legacy-notice" hidden>
+          <summary>
+            <span data-en="Previously saved folders">以前保存したフォルダー</span>
+            <span id="legacy-count" class="count"></span>
+          </summary>
+          <p data-en="These folders are stored on this device, separately from browser bookmarks.">
+            この端末に保存された旧フォルダーです。ブラウザのブックマークとは別に管理されています。
+          </p>
+          <div id="legacy-list"></div>
+        </details>
         <dialog
-          id="confirm-dialog"
-          aria-labelledby="confirm-title"
-          aria-describedby="confirm-message"
+          id="legacy-dialog"
+          aria-labelledby="legacy-title"
+          aria-describedby="legacy-description"
         >
-          <form id="confirm-form" method="dialog">
-            <h2 id="confirm-title"></h2>
-            <p id="confirm-message" class="confirm-message"></p>
-            <footer>
-              <button type="button" id="cancel-confirm" class="btn-ghost">
-                <span data-en="Cancel">キャンセル</span></button
-              ><button id="accept-confirm" class="btn-danger" type="submit"></button>
-            </footer>
+          <form method="dialog">
+            <h2 id="legacy-title" data-en="Delete this saved folder?">
+              旧フォルダーを削除しますか？
+            </h2>
+            <p id="legacy-description"></p>
+            <div class="folder-actions">
+              <button
+                class="btn-secondary"
+                id="cancel-legacy"
+                value="cancel"
+                autofocus
+                data-en="Cancel"
+              >
+                キャンセル
+              </button>
+              <button
+                class="btn-secondary"
+                id="confirm-legacy"
+                value="delete"
+                data-en="Permanently delete"
+              >
+                完全に削除
+              </button>
+            </div>
           </form>
         </dialog>
+        <dialog id="bulk-dialog" aria-labelledby="bulk-title" aria-describedby="bulk-description">
+          <form method="dialog">
+            <h2 id="bulk-title" data-en="Open links in new tabs?">
+              リンクを新しいタブで開きますか？
+            </h2>
+            <p id="bulk-description"></p>
+            <div class="folder-actions">
+              <button
+                class="btn-secondary"
+                id="cancel-bulk"
+                value="cancel"
+                autofocus
+                data-en="Cancel"
+              >
+                キャンセル
+              </button>
+              <button class="btn-secondary" id="confirm-bulk" value="open"></button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="path-dialog" aria-labelledby="path-title" aria-describedby="path-content">
+          <form method="dialog">
+            <h2 id="path-title" data-en="Folder path">フォルダーの場所</h2>
+            <p id="path-content" dir="auto"></p>
+            <div class="folder-actions">
+              <button class="btn-secondary" data-en="Close">閉じる</button>
+            </div>
+          </form>
+        </dialog>
+        <p id="saved-status" class="sr-only" role="status" aria-live="polite"></p>
       </section>
     </main>
 
@@ -430,6 +479,7 @@
       <ol id="file-url-toaster" class="toaster" data-expanded="false"></ol>
     </section>
 
+    <div id="url-tooltip" dir="ltr" aria-hidden="true" hidden></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

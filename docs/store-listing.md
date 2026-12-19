@@ -6,7 +6,7 @@ Use **New Tab Lineup** as the listing name in both languages. The descriptions b
 
 ### Short description
 
-Find open tabs, recently closed pages, bookmarks, and history from a new tab. Save related pages in folders to reopen together.
+Find tabs, bookmarks, and history from a new tab. Browse bookmark folders and open their links together.
 
 ### Full description
 
@@ -14,15 +14,15 @@ Remember a page about Kyoto, but can't remember whether you bookmarked it or lef
 
 The dashboard also shows your open tabs, recently closed tabs, frequently visited sites, and bookmarks bar. Choose how many recently closed tabs to show. On Firefox, you can also adjust the number of frequently visited sites.
 
-For a trip, project, or reading list, select open tabs and save them in a folder. Add a URL later, edit a page title or address, or remove a page from the folder. Open a single page or reopen the whole folder together. These folders are stored separately from your browser bookmarks.
+Scroll through bookmark folders independently. Choose 3, 5 or 10 visible rows per card. Use the floating up arrow to return to the top of that folder. Select a subfolder to see its contents in the same card. Open one link or up to the first 50 links directly in the current folder. You’ll be asked to confirm for 10 or more links. Use your browser to manage bookmarks.
 
-The interface is available in English and Japanese. Saved folders and preferences stay in your browser profile. No account is required.
+The interface is available in English and Japanese. Preferences stay in your browser profile. No account is required.
 
 ## 日本語
 
 ### 短い説明
 
-開いているタブ、最近閉じたページ、ブックマーク、閲覧履歴を新しいタブからまとめて検索。関連するページをフォルダーに保存して、一度に開き直せます。
+開いているタブ、最近閉じたページ、ブックマーク、閲覧履歴をまとめて検索。ブックマークフォルダーのリンクを一度に開けます。
 
 ### 詳しい説明
 
@@ -30,25 +30,25 @@ The interface is available in English and Japanese. Saved folders and preference
 
 新しいタブを開くだけでも、開いているタブ、最近閉じたタブ、よく見るサイト、ブックマークバーを一覧できます。最近閉じたタブの表示件数を選べるほか、Firefox ではよく見るサイトの表示件数も調整できます。
 
-旅行の下調べや作業の続きは、開いているタブを選んでフォルダーに保存。あとから URL を追加したり、ページ名や URL を編集したり、不要になったページを取り除いたりできます。再開するときは、必要なページだけでも、フォルダーごとでも開けます。
+各ブックマークフォルダー内を個別にスクロールできます。カードの表示行数は3行、5行、10行から選べます。右下の上矢印で、そのフォルダーの先頭に戻れます。子フォルダーを選ぶと同じカードに中身を表示します。リンクは個別に開くことも、表示中の階層の先頭50件までをまとめて開くこともできます。10件以上の場合は開く前に確認します。ブックマークの管理はブラウザで行います。
 
-表示言語は日本語と英語から選べます。フォルダーと設定はお使いのブラウザに保存され、アカウント登録は不要です。
+表示言語は日本語と英語から選べます。設定はお使いのブラウザに保存され、アカウント登録は不要です。
 
 ## Chrome reviewer fields
 
-**Single purpose (English)** — Help users find and reopen pages from the new tab page using their browser's existing records and folders they save locally.
+**Single purpose (English)** — Find and reopen pages from browser records and bookmark folders on the new tab page.
 
-**単一目的（日本語）** — ブラウザにあるタブ・履歴などの情報と、利用者がローカルに保存したフォルダーを使い、新しいタブ画面から目的のページを探して開き直せるようにします。
+**単一目的（日本語）** — ブラウザのタブや履歴、ブックマークフォルダーから目的のページを探して開き直せるようにします。
 
-| Permission         | English justification                                                                                                                   | 日本語の説明                                                                                                  |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `tabs`             | Read open tab titles and URLs for the dashboard, search, and folder picker. Switch to a selected tab or close it at the user's request. | 開いているタブのタイトルと URL を一覧・検索・保存候補に表示し、操作に応じてタブを切り替えたり閉じたりします。 |
-| `sessions`         | List recently closed tabs and windows and restore the session the user selects.                                                         | 最近閉じたタブやウィンドウを表示し、選ばれたセッションを復元します。                                          |
-| `bookmarks`        | Read the bookmark tree for the bookmarks bar and search results. Saved folders are managed separately.                                  | ブックマークバーの表示と検索のためにブックマークを読み取ります。拡張独自のフォルダーは別に管理します。        |
-| `history`          | Search browser history for pages matching text entered in the new tab search box.                                                       | 新しいタブの検索欄に入力された語句と一致するページを閲覧履歴から探します。                                    |
-| `topSites`         | Show the browser's frequently visited sites on the dashboard.                                                                           | ブラウザが返す、よく見るサイトを一覧表示します。                                                              |
-| `storage`          | Save user-created folders, their page titles and URLs, and folder display preferences locally.                                          | 作成したフォルダー、ページ名と URL、フォルダーの表示設定をローカルに保存します。                              |
-| `favicon` (Chrome) | Request site icons from Chrome's built-in favicon endpoint to identify pages in lists.                                                  | Chrome 内蔵の favicon 機能からアイコンを取得し、一覧内のページを見分けやすくします。                          |
+| Permission         | English justification                                                                  | 日本語の説明                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `tabs`             | Read, switch to and close tabs at the user’s request.                                  | タブの一覧表示、切り替え、終了に使用します。                                         |
+| `sessions`         | List recently closed tabs and windows and restore the session the user selects.        | 最近閉じたタブやウィンドウを表示し、選ばれたセッションを復元します。                 |
+| `bookmarks`        | Read bookmarks for the bar, folder cards, and search.                                  | バー、フォルダー一覧、検索のためにブックマークを読み取ります。                       |
+| `history`          | Search browser history for pages matching text entered in the new tab search box.      | 新しいタブの検索欄に入力された語句と一致するページを閲覧履歴から探します。           |
+| `topSites`         | Show the browser's frequently visited sites on the dashboard.                          | ブラウザが返す、よく見るサイトを一覧表示します。                                     |
+| `storage`          | Store display preferences and access or delete previously saved folders locally.       | 表示設定の保存と、端末に残る旧フォルダーの閲覧・削除に使います。                     |
+| `favicon` (Chrome) | Request site icons from Chrome's built-in favicon endpoint to identify pages in lists. | Chrome 内蔵の favicon 機能からアイコンを取得し、一覧内のページを見分けやすくします。 |
 
 **Remote code:** The extension runs JavaScript bundled in the submitted package. Site icons are images. The manifest requests no host permissions.
 
