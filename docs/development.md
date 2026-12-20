@@ -10,7 +10,9 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 ## Dependency updates
 
-Dependabot checks npm (pnpm) and GitHub Actions monthly. The merge workflow runs after successful PR CI and waits up to ten minutes for GitHub's default CodeQL scan on the same PR head. It reads only trusted code from the default branch and never installs PR dependencies.
+Dependabot checks npm (pnpm) and GitHub Actions monthly. Dependabot PRs and manual CI runs on `main` run two extra read-only CodeQL jobs for Actions and JavaScript/TypeScript. They check local SARIF reports without uploading them, so GitHub's default setup stays enabled even when it skips a lockfile-only PR.
+
+After successful PR CI, the merge workflow verifies both CodeQL jobs and waits up to ten minutes for any matching default scan already in progress. It reads only trusted code from the default branch and never installs PR dependencies.
 
 Automatic squash merges require one verified Dependabot commit on current `main`, with every update marked patch or minor. Action pins must also have matching version comments. Major, ambiguous, stale or unscanned updates need manual review. Rebase stale PRs through Dependabot before retrying. If the CI or CodeQL workflows are recreated, verify their IDs before updating the merge gate. Releases and store submissions remain manual.
 

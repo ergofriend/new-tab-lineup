@@ -54,7 +54,8 @@ function safeFiles(files: FileDiff[], updates: Map<string, string>, actions: boo
         file.status === 'modified' && ['package.json', 'pnpm-lock.yaml'].includes(file.filename),
     );
   // The signed metadata must agree with every changed SHA pin's version comment.
-  const pin = /^(\s*(?:- )?uses: ([\w.-]+\/[\w.-]+)@)([a-f0-9]{40}) # v(\d+\.\d+\.\d+)$/;
+  const pin =
+    /^(\s*(?:- )?uses: ([\w.-]+\/[\w.-]+)(?:\/[\w.-]+)*@)([a-f0-9]{40}) # v(\d+\.\d+\.\d+)$/;
   const found = new Set<string>();
   for (const file of files) {
     if (file.status !== 'modified' || !/^\.github\/workflows\/[\w-]+\.ya?ml$/.test(file.filename))
@@ -180,6 +181,22 @@ export async function mergeDependabot(
   )
     return 'Manual review of changes required';
 
+  // A successful workflow may still contain skipped jobs. Require both in-run scans.
+  const jobs = await api(`actions/runs/${trigger.id}/jobs?filter=latest&per_page=100`);
+  for (const language of ['actions', 'javascript-typescript']) {
+    const found = jobs.jobs.filter(
+      (job: { name: string }) => job.name === `Dependency CodeQL (${language})`,
+    );
+    if (
+      jobs.total_count !== jobs.jobs.length ||
+      found.length !== 1 ||
+      found[0].head_sha !== sha ||
+      found[0].run_id !== trigger.id ||
+      !successful(found[0])
+    )
+      return 'Required CodeQL job did not pass';
+  }
+
   // Default setup emits a dynamic run with an empty pull_requests array.
   // Its refs/pull/N/head branch identifies the PR even if CodeQL finishes after CI.
   async function poll(attempt: number): Promise<string> {
@@ -204,8 +221,8 @@ export async function mergeDependabot(
         run.head_sha === sha &&
         run.head_branch === `refs/pull/${number}/head`,
     );
-    if (scan?.status === 'completed') {
-      if (!successful(scan)) return 'CodeQL did not pass';
+    if (!scan || scan.status === 'completed') {
+      if (scan && !successful(scan)) return 'CodeQL did not pass';
       const fresh = await current();
       if (!fresh || fresh.base.sha !== pr.base.sha || fresh.mergeable_state !== 'clean')
         return 'PR changed or blocked';

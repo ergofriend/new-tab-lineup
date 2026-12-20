@@ -78,9 +78,18 @@ function setup(actions = false) {
       }
     : { filename: 'pnpm-lock.yaml', status: 'modified', changes: 1, patch: '' };
   const runs = [ci, scan];
+  const jobs = ['actions', 'javascript-typescript'].map((language) => ({
+    name: `Dependency CodeQL (${language})`,
+    run_id: ci.id,
+    head_sha: sha,
+    status: 'completed',
+    conclusion: 'success',
+  }));
   const merge = vi.fn<(body?: object) => { merged: boolean }>(() => ({ merged: true }));
   const api = async (path: string, body?: object) => {
     switch (path) {
+      case 'actions/runs/21/jobs?filter=latest&per_page=100':
+        return { total_count: jobs.length, jobs };
       case 'pulls/3':
         return structuredClone(pr);
       case 'pulls/3/commits':
@@ -97,7 +106,7 @@ function setup(actions = false) {
   };
   const sleep = vi.fn<() => Promise<void>>(async () => {});
   const run = () => mergeDependabot(ci, api, sleep);
-  return { run, sleep, pr, ci, scan, commit, file, runs, merge };
+  return { run, sleep, pr, ci, scan, commit, file, runs, merge, jobs };
 }
 
 it.each([false, true])(
@@ -110,6 +119,14 @@ it.each([false, true])(
     expect(sleep).not.toHaveBeenCalled();
   },
 );
+
+it('requires both CI scans when default setup omitted a lockfile PR', async () => {
+  const { run, runs, merge, sleep } = setup();
+  runs.pop();
+  await run();
+  expect(merge).toHaveBeenCalledOnce();
+  expect(sleep).not.toHaveBeenCalled();
+});
 
 it('waits for the matching CodeQL run after CI', async () => {
   const { run, merge, sleep, scan } = setup();
@@ -179,19 +196,22 @@ it.each([
     f.runs.push({ ...f.ci, id: 31, status: 'in_progress' });
   },
   (f) => {
-    f.scan.head_sha = old;
+    f.jobs[0].head_sha = old;
   },
   (f) => {
-    f.scan.head_branch = 'refs/pull/4/head';
+    f.jobs[0].run_id = 55;
   },
   (f) => {
-    f.scan.event = 'pull_request';
+    f.jobs[1].conclusion = 'skipped';
   },
   (f) => {
-    f.scan.workflow_id = 99;
+    f.jobs[0].conclusion = 'failure';
   },
   (f) => {
-    f.scan.path = 'untrusted';
+    f.jobs.pop();
+  },
+  (f) => {
+    f.jobs[1].name = f.jobs[0].name;
   },
   (f) => {
     f.scan.conclusion = 'failure';
