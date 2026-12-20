@@ -48,11 +48,15 @@ The build uses `ubuntu-24.04`. Only attestation and publication run on [`ubuntu-
 
 For the optional [manual store workflow](STORE_SUBMISSION.md), choose a published, attested release from the history of `main`. Releases through v0.2.0 predate these attestations and cannot pass verification. Use a new release tag for automated submissions. The dashboard instructions below remain available for manual submissions.
 
+## Refresh listing images
+
+Run [`pnpm screenshots`](development.md#generate-screenshots) locally before preparing the release commit. Review the generated images and upload them manually to each store. The submission workflow only sends packages.
+
 ## Submit to Chrome
 
 1. Open the [Chrome developer dashboard](https://chrome.google.com/webstore/devconsole). Create a new item for the first release or open the existing item for an update. Upload the Chrome ZIP.
 2. The Chrome ZIP provides the listing name and short description in English (default) and Japanese through `_locales/`. Enter the corresponding [full description](store-listing.md) for each language in the dashboard.
-3. Select the corresponding screenshots from `store-assets/chrome/en/` and `store-assets/chrome/ja/`. The listing icon and small promotional image are in `store-assets/chrome/`. See the [development guide](development.md) to regenerate them.
+3. Select the corresponding screenshots from `store-assets/chrome/en/` and `store-assets/chrome/ja/`. The listing icon and small promotional image are in `store-assets/chrome/`.
 4. Complete the single-purpose, permissions, remote-code, and data-use fields for the build being submitted. Verify that the [privacy policy](https://github.com/ergofriend/new-tab-lineup/blob/main/docs/PRIVACY_POLICY.md) is publicly accessible while signed out. Preview the listing, choose distribution, and submit it for review. [Chrome privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy)
 
 ## Submit to Firefox

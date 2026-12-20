@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:e2e": "node --test --test-concurrency=2 \"entrypoints/newtab/__tests__/*.e2e.mjs\"",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
-    "store:images": "playwright install chromium firefox && node scripts/store-assets/capture.mjs --artwork && wxt build -b chrome && wxt build -b firefox && node scripts/store-assets/capture.mjs"
+    "screenshots": "playwright install --only-shell chromium firefox && node scripts/store-assets/capture.mjs --artwork && wxt build -b chrome && wxt build -b firefox && node scripts/store-assets/capture.mjs",
+    "store:images": "pnpm screenshots"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

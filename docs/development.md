@@ -44,34 +44,35 @@ To reproduce a Firefox job, also set `NODE_OPTIONS="--test-reporter=tap --test-s
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and select `.output/chrome-mv3`.
 
-## Generate store screenshots
+## Generate screenshots
 
-After installing dependencies, run the following command from the repository root:
+Use the Node.js version in `.node-version` and the pnpm version in `package.json`. Run both commands from the repository root.
 
 ```sh
-pnpm store:images
+pnpm install
+pnpm screenshots
 ```
 
-The command installs the Playwright browsers, generates the artwork, builds both versions of the extension, and captures the screenshots. Running it again overwrites files with the same names. The first browser download requires an internet connection.
+The command installs Playwright browsers, regenerates the icons, builds both extensions and captures the UI with local sample data. The first browser download needs internet access. Each run overwrites the local images. Nothing is uploaded to GitHub or the stores. `pnpm store:images` runs the same command.
 
-Screenshots are saved in `store-assets/<browser>/<language>/`, where the browser is `chrome` or `firefox` and the language is `ja` or `en`. Each directory contains three 1280 × 800 PNGs captured in dark mode, for a total of 12 screenshots.
+The 12 dark-mode screenshots are in `store-assets/{chrome,firefox}/{en,ja}/`. Each directory has three 1280 × 800 PNGs.
 
-| File               | Scene                                             |
-| ------------------ | ------------------------------------------------- |
-| `01-dashboard.png` | The new tab dashboard                             |
-| `02-search.png`    | Search results for Kyoto in the selected language |
-| `03-folders.png`   | Scrolled bookmark folder in dark mode             |
+| File               | Scene                                                 |
+| ------------------ | ----------------------------------------------------- |
+| `01-dashboard.png` | Dashboard with ten open tabs                          |
+| `02-search.png`    | Results for `Search` in English or `検索` in Japanese |
+| `03-folders.png`   | Three bookmark folders with the first scrolled        |
 
-The capture also refreshes the English Chrome images in `docs/images/` for the README. The sample shows three rows per folder, enables URLs, scrolls the first card, returns to its top, and then switches to five rows. Settings and previews are in `.output/page-limit/<browser>/<language>/`. Run `node scripts/store-assets/capture.mjs --light` after building both browsers for light previews in `.output/store-light/` and `.output/page-limit-light/`.
+- `docs/images/` contains the English Chrome dashboard and search images for the README and user guide, plus `social-preview.png` (1280 × 640) for manual upload in the GitHub repository settings.
+- `store-assets/chrome/` contains the 128 × 128 listing icon and 440 × 280 promotional image. `store-assets/firefox/` contains the 32 × 32 and 64 × 64 icons. Both extensions bundle the icons in `public/icon/`.
+- `.output/page-limit/` contains settings and folder previews. For optional light-mode previews, run `node scripts/store-assets/capture.mjs --light` after `pnpm screenshots`. Look in `.output/store-light/` and `.output/page-limit-light/`.
 
-The command also writes a 128 × 128 listing icon and a 440 × 280 promotional image to `store-assets/chrome/`, and 32 × 32 and 64 × 64 icons to `store-assets/firefox/`. The icons in `public/icon/` are bundled with the extension.
-
-Playwright runs the Chrome build in Chromium and the Firefox build in Firefox. Each capture uses an isolated browser context with fixed sample data for the extension APIs. Requests for sites and icons are handled locally.
+Playwright runs the Chrome build in Chromium and the Firefox build in Firefox. Each capture uses an isolated browser context and serves sites and icons locally.
 
 ### Change the sample sites and favicons
 
-Edit [demo.mjs](../scripts/store-assets/demo.mjs) to change the sites, folders, and their English and Japanese titles. When adding or replacing a site, save its favicon in [favicons](../scripts/store-assets/favicons/) as `<hostname>.png`. Use the full hostname, including any subdomain such as `www.`.
+Edit [showcase.mjs](../scripts/store-assets/showcase.mjs) to change the screenshot data. Keep the test fixtures in [demo.mjs](../scripts/store-assets/demo.mjs) separate. For each new site, save its favicon in [favicons](../scripts/store-assets/favicons/) as `<hostname>.png`, including any subdomain such as `www.`.
 
-The capture script waits for visible favicons to load before taking each screenshot. If you change the search query or the number of sample entries, update the matching interactions and assertions in [capture.mjs](../scripts/store-assets/capture.mjs). Run `pnpm store:images` again to regenerate the images.
+If you change the search query or the number of sample entries, update the matching interactions and assertions in [capture.mjs](../scripts/store-assets/capture.mjs). Run `pnpm screenshots` again to regenerate the images.
 
 For listing image specifications, see the [Chrome Web Store documentation](https://developer.chrome.com/docs/webstore/images) and the [Firefox Extension Workshop](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/).

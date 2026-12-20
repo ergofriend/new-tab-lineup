@@ -4,7 +4,7 @@
 
 Type part of a title or URL. Use the arrow keys to select a match, then press Enter to open it.
 
-![Search results for Kyoto](images/search-dark.png)
+![Matching pages for the query “Search”](images/search-dark.png)
 
 ## Browse bookmark folders
 
@@ -14,7 +14,7 @@ Manage bookmarks in your browser. The top bar shows individual bookmarks. Each f
 - Hover over or focus the heading to see the full path. On touch screens, tap the information button.
 - Scroll inside a card. After one row, an up arrow appears in the lower right. It returns just that card to the top. With the list focused, press Home or End to jump to the first or last item.
 
-![Two bookmark folders in dark mode](../store-assets/chrome/en/03-folders.png)
+![Three bookmark folders with a back-to-top button on the first card](../store-assets/chrome/en/03-folders.png)
 
 **Open direct links** opens up to 50 links in bookmark order, five at a time. It includes links outside the visible rows and skips subfolders. With 10 or more links, you can confirm or cancel first. Stopping leaves any tabs already opened in place.
 

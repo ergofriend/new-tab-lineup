@@ -1,4 +1,4 @@
-export function prepareDemo({ language, sites, folderPreview = false }) {
+export function prepareDemo({ language, sites, showcase }) {
   const event = { addListener() {} };
   const entries = sites.map(([ja, en, url], i) => ({
     id: i + 1,
@@ -12,16 +12,16 @@ export function prepareDemo({ language, sites, folderPreview = false }) {
     created: 100 - Number(id),
     tabs: indices.map((index) => entries[index]),
   });
-  const folders = [
-    group('1', '京都の週末旅行', 'Weekend in Kyoto', [0, 3, 6]),
-    group('2', '読みもの', 'Reading list', [1, 4, 7]),
-    group('3', '音楽と映像', 'Music and film', [2, 5, 8]),
-  ];
+  const folders = showcase
+    ? showcase.folders.map((args) => group(...args))
+    : [
+        group('1', '京都の週末旅行', 'Weekend in Kyoto', [0, 3, 6]),
+        group('2', '読みもの', 'Reading list', [1, 4, 7]),
+        group('3', '音楽と映像', 'Music and film', [2, 5, 8]),
+      ];
   const pick = (...indices) => indices.map((index) => entries[index]);
-  if (folderPreview) {
-    folders[0].tabs.push(...pick(10));
-    folders[1].tabs.push(...pick(11, 6));
-    localStorage.setItem('clean-new-tab:card-scroll', 'false');
+  if (showcase) {
+    localStorage.setItem('clean-new-tab:card-scroll', 'true');
     localStorage.setItem('clean-new-tab:saved-page-limit', '3');
   }
   const api = {
@@ -31,19 +31,27 @@ export function prepareDemo({ language, sites, folderPreview = false }) {
       getURL: (path) => new URL(path, location.origin).href,
     },
     tabs: {
-      query: () => (folderPreview ? pick(0, 1, 2) : pick(0, 1, 2, 9)),
+      query: () => (showcase ? pick(...showcase.open) : pick(0, 1, 2, 9)),
       onCreated: event,
       onRemoved: event,
       onUpdated: event,
     },
     sessions: {
       getRecentlyClosed: () =>
-        (folderPreview ? pick(3, 4, 5) : pick(3, 4, 5, 7)).map((tab) => ({
+        (showcase ? pick(...showcase.closed) : pick(3, 4, 5, 7)).map((tab) => ({
           tab: { ...tab, sessionId: String(tab.id) },
         })),
       onChanged: event,
     },
-    topSites: { get: () => (folderPreview ? pick(6, 7, 8) : pick(6, 7, 8, 11)) },
+    topSites: {
+      get: () =>
+        showcase
+          ? showcase.frequent.map(([index, title]) => ({
+              title,
+              url: new URL(entries[index].url).origin + '/',
+            }))
+          : pick(6, 7, 8, 11),
+    },
     bookmarks: {
       getTree: () => [
         {
@@ -52,7 +60,9 @@ export function prepareDemo({ language, sites, folderPreview = false }) {
               id: '1',
               title: language === 'ja' ? 'ブックマーク バー' : 'Bookmarks bar',
               children: [
-                ...pick(6, 9, 8, 11),
+                ...(showcase
+                  ? showcase.bar.map(([index, title]) => ({ ...entries[index], title }))
+                  : pick(6, 9, 8, 11)),
                 ...folders.map(({ id, name, tabs }) => ({
                   id,
                   title: name,
