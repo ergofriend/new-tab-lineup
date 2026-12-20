@@ -20,7 +20,7 @@ Automatic squash merges require one verified Dependabot commit on current `main`
 
 Enable squash merging and auto-merge in the repository settings. After `CI gate` runs on `main`, add a separate branch ruleset targeting `main`. Require `CI gate` from **GitHub Actions** and require branches to be up to date before merging. Limit the direct-push bypass to the owner. Keep the existing history and release-tag protections separate.
 
-PRs and manual CI runs, including [patch release candidates](RELEASE.md#automated-github-release-workflow), must pass Verify, three E2E jobs and two dedicated CodeQL scans (Actions and JavaScript/TypeScript). The scans reject incomplete reports and findings locally without uploading SARIF. Pushes to `main` skip these scans. GitHub's default CodeQL setup runs independently, and the gate does not poll it.
+PRs and manual CI runs, including [patch release candidates](RELEASE.md#automated-github-release-workflow), must pass Verify and all three E2E jobs. GitHub's default CodeQL setup runs independently of `CI gate`.
 
 ## Run dashboard E2E tests
 
