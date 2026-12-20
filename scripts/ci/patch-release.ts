@@ -1,0 +1,173 @@
+import { readFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const repo = 'ergofriend/new-tab-lineup';
+const shaPattern = /^[0-9a-f]{40}$/;
+const versionPattern = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
+
+async function github(path: string, body?: object) {
+  const endpoint = path === 'graphql' ? path : `repos/${repo}/${path}`;
+  const response = await fetch(`https://api.github.com/${endpoint}`, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      Authorization: `Bearer ${process.env.GH_TOKEN}`,
+      'Content-Type': 'application/json',
+      'X-GitHub-Api-Version': '2026-03-10',
+    },
+    body: body && JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+  });
+  if (response.status === 404 && !body && path.startsWith('git/ref/tags/')) return null;
+  if (!response.ok) throw new Error(`GitHub ${path} returned HTTP ${response.status}`);
+  const data = await response.json();
+  if (data.errors)
+    throw new Error('GitHub rejected the release commit. Check main and branch rules.');
+  return data;
+}
+
+function runMatches(
+  run: Record<string, unknown>,
+  id: number,
+  file: string,
+  sha: string,
+  ref: string,
+) {
+  return (
+    run.id === id &&
+    run.path === `.github/workflows/${file}.yml` &&
+    run.head_sha === sha &&
+    run.head_branch === ref &&
+    run.event === 'workflow_dispatch'
+  );
+}
+
+export async function verifyCI(env = process.env, api = github) {
+  const { GITHUB_SHA: sha, PUBLISH_CI_RUN: id, GITHUB_REF: ref } = env;
+  if (
+    env.GITHUB_REPOSITORY !== repo ||
+    env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+    !sha ||
+    !shaPattern.test(sha) ||
+    !ref?.startsWith('refs/tags/v') ||
+    !id ||
+    !/^[1-9]\d*$/.test(id) ||
+    !Number.isSafeInteger(Number(id))
+  ) {
+    throw new Error('Manual publication requires a version tag and a CI run ID.');
+  }
+  const run = await api(`actions/runs/${id}`);
+  if (
+    !runMatches(run, Number(id), 'ci', sha, 'main') ||
+    run.status !== 'completed' ||
+    run.conclusion !== 'success' ||
+    (await api('git/ref/heads/main')).object.sha !== sha
+  ) {
+    throw new Error('Expected successful CI on the current main commit.');
+  }
+}
+
+export async function patchRelease(
+  env = process.env,
+  api = github,
+  pause: (milliseconds: number) => Promise<void> = delay,
+  manifest = readFileSync('package.json', 'utf8'),
+) {
+  const { NEXT_VERSION: version, GITHUB_SHA: head } = env;
+  if (
+    env.GITHUB_REPOSITORY !== repo ||
+    env.GITHUB_REF !== 'refs/heads/main' ||
+    env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+    !head ||
+    !shaPattern.test(head) ||
+    !version ||
+    !versionPattern.test(version) ||
+    version.split('.').some((x) => Number(x) > 65535)
+  ) {
+    throw new Error('Run Patch release on upstream main with a valid X.Y.Z version.');
+  }
+  const tag = `v${version}`;
+  const checkHead = async (sha: string) => {
+    if ((await api('git/ref/heads/main')).object.sha !== sha)
+      throw new Error('main moved. Start a fresh run.');
+  };
+  await checkHead(head);
+  const latest = (await api('releases/latest')).tag_name;
+  const [major, minor, patch] = version.split('.');
+  const prior = `${major}.${minor}.${Number(patch) - 1}`;
+  if (latest !== `v${prior}`)
+    throw new Error('Choose the patch immediately after the latest stable release.');
+  const pkg = JSON.parse(manifest);
+  const existing = await api(`git/ref/tags/${tag}`);
+  let sha = head;
+  if (pkg.version === prior && !existing) {
+    pkg.version = version;
+    const contents = Buffer.from(JSON.stringify(pkg, null, 2) + '\n').toString('base64');
+    const result = await api('graphql', {
+      query:
+        'mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}',
+      variables: {
+        input: {
+          branch: { repositoryNameWithOwner: repo, branchName: 'main' },
+          expectedHeadOid: head,
+          message: { headline: `chore: release ${tag}` },
+          fileChanges: { additions: [{ path: 'package.json', contents }] },
+        },
+      },
+    });
+    sha = result.data.createCommitOnBranch.commit.oid;
+    if (!shaPattern.test(sha) || sha === head) throw new Error('Invalid release commit.');
+  } else if (pkg.version !== version || (existing && existing.object.sha !== head)) {
+    throw new Error('package.json or an existing tag conflicts with the requested release.');
+  }
+
+  // GITHUB_TOKEN pushes do not trigger downstream runs. Follow only the IDs returned by dispatch.
+  async function dispatch(file: string, ref: string, inputs: Record<string, string>) {
+    const { workflow_run_id: id } = await api(`actions/workflows/${file}.yml/dispatches`, {
+      ref,
+      inputs,
+    });
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Missing workflow run ID.');
+    console.log(`${file}: https://github.com/${repo}/actions/runs/${id}`);
+    for (let attempt = 0; attempt < 120; attempt++) {
+      // oxlint-disable-next-line no-await-in-loop -- Space out requests until the child run finishes.
+      await pause(10000);
+      // oxlint-disable-next-line no-await-in-loop -- Each poll decides whether another is needed.
+      const run = await api(`actions/runs/${id}`);
+      if (!runMatches(run, id, file, sha, ref)) throw new Error(`Unexpected ${file} run.`);
+      if (run.status !== 'completed') continue;
+      if (run.conclusion !== 'success') throw new Error(`${file} did not succeed.`);
+      return String(id);
+    }
+    throw new Error(`Timed out waiting for ${file}. Check the linked run before retrying.`);
+  }
+
+  await checkHead(sha);
+  const ci = await dispatch('ci', 'main', {});
+  await checkHead(sha);
+  if (!existing) await api('git/refs', { ref: `refs/tags/${tag}`, sha });
+  const checkTag = async () => {
+    if ((await api(`git/ref/tags/${tag}`))?.object.sha !== sha)
+      throw new Error('Unexpected tag target.');
+  };
+  await checkTag();
+  await dispatch('release', tag, { publish_ci_run: ci });
+  await checkTag();
+  const release = await api(`releases/tags/${tag}`);
+  if (
+    release.tag_name !== tag ||
+    release.draft !== false ||
+    release.prerelease !== false ||
+    !release.published_at
+  ) {
+    throw new Error('Stable release missing.');
+  }
+  console.log(`Published https://github.com/${repo}/releases/tag/${tag}`);
+}
+
+if (import.meta.main) {
+  if (!process.env.GH_TOKEN) throw new Error('Missing GitHub token.');
+  if (process.argv[2] === '--verify-ci') await verifyCI();
+  else if (process.argv.length === 2) await patchRelease();
+  else throw new Error('Unknown option.');
+}

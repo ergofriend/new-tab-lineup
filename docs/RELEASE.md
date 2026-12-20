@@ -24,6 +24,16 @@ Open both extension ZIPs. Each must contain `manifest.json` at the root, `newtab
 
 ### Automated GitHub Release workflow
 
+On GitHub, open **Actions → Patch release → Run workflow**, select `main`, and enter the next patch version without a `v` (for example, `0.2.1` after `v0.2.0`). This publishes a **GitHub Release only**. No store credentials or personal access token are needed.
+
+1. The workflow checks the current `main` revision and latest stable release, then updates only `package.json` using GitHub's commit API with an expected branch head.
+2. It dispatches CI on `main`, waits for the returned run ID and checks the exact commit before creating a new tag. It never moves a tag.
+3. It dispatches Release on that tag with the successful CI run ID and waits for publication. These explicit dispatches are necessary because [pushes made with the workflow token do not trigger workflows](https://docs.github.com/en/actions/concepts/security/github_token).
+
+If interrupted, check the child runs linked in the log and the Releases page first. If the tag has no published release or partial draft and no child run is still active, start a **new** Patch release run on `main` with the **same** target version. It reuses an existing bump and reruns CI. An existing tag must point to that exact revision. If it points elsewhere or a partial draft exists, inspect the original run before proceeding. Never retarget a published tag.
+
+### Local alternative
+
 From a clean, up-to-date `main` checkout, run `pnpm check` first, then bump `package.json`, create the release commit, and tag `vX.Y.Z` in one step with `pnpm version` (`patch`, `minor`, or `major`; add `-m "chore: bump version to %s"` if you want a custom commit message). Push the branch and tag to trigger `.github/workflows/release.yml`:
 
 ```sh
@@ -32,7 +42,7 @@ pnpm version patch
 git push origin main --follow-tags
 ```
 
-The workflow checks that the tag matches `package.json`, runs `pnpm check`, builds the three ZIP archives, verifies both manifests, and generates `SHA256SUMS.txt`. A separate job attests all four files on tag pushes. Only then can the publish job download the same artifact by ID and create the GitHub Release. Manual runs (`workflow_dispatch`) build workflow artifacts without attesting or publishing them. After downloading release assets, verify them with `sha256sum -c SHA256SUMS.txt`.
+The workflow checks that the tag matches `package.json`, runs `pnpm check`, builds the three ZIP archives, verifies both manifests, and generates `SHA256SUMS.txt`. A separate job attests all four files. Only then can the publish job download the same artifact by ID and create the GitHub Release. Manual Release runs build artifacts only by default. Manual publication requires a version tag and `publish_ci_run` identifying a successful manually dispatched CI run on the same current `main` commit. After downloading release assets, verify them with `sha256sum -c SHA256SUMS.txt`.
 
 The build uses `ubuntu-24.04`. Only attestation and publication run on [`ubuntu-slim`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners), with 5- and 10-minute limits respectively. Both jobs consume the same build artifact. Publication regenerates the checksum list in the expected order and checks the entire file before creating the release.
 
