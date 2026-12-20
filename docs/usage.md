@@ -1,0 +1,29 @@
+# Using New Tab Lineup
+
+## Find a page
+
+Type part of a title or URL. Use the arrow keys to select a match, then press Enter to open it.
+
+![Search results for Kyoto](images/search-dark.png)
+
+## Browse bookmark folders
+
+Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
+
+- Select a subfolder to browse it in place. Use the back arrow to return.
+- Hover over or focus the heading to see the full path. On touch screens, tap the information button.
+- Scroll inside a card. After one row, an up arrow appears in the lower right. It returns just that card to the top. With the list focused, press Home or End to jump to the first or last item.
+
+![Two bookmark folders in dark mode](../store-assets/chrome/en/03-folders.png)
+
+**Open direct links** opens up to 50 links in bookmark order, five at a time. It includes links outside the visible rows and skips subfolders. With 10 or more links, you can confirm or cancel first. Stopping leaves any tabs already opened in place.
+
+## Display settings
+
+- **Theme** applies to all New Tab Lineup tabs in this browser profile. Choose Light, Dark, or Use system setting (the default).
+- **Show URLs** displays addresses under page titles. Hover to preview a hidden or truncated URL. Bookmarks on the top bar and keyboard focus always show the full URL. Press Escape to dismiss the preview.
+- Folder cards show 3, 5 (default), or 10 rows. Previous settings of 0 and All display 5 and 10 rows respectively.
+
+## Previously saved folders
+
+Folders saved by earlier versions stay on this device. They are not automatically migrated to browser bookmarks. Open **Previously saved folders** below the cards to inspect them. Check the storage source and contents when names match. Deleting a folder after confirmation permanently removes only that saved folder. Browser bookmarks are unaffected.
