@@ -10,7 +10,7 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 ## Run dashboard E2E tests
 
-CI runs code verification, Chromium E2E and Firefox E2E in parallel. Each browser job builds and installs only its own target and requires at least 35 passing tests with no skips. Changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. Manual runs, force pushes and changes without a known base always exercise both browsers.
+CI runs four jobs in parallel. One verifies code, one tests Chromium and two split the Firefox test files using Node's test runner. Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 35 tests and the Firefox jobs must pass at least 20 and 15 respectively, with no skips. Changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. Manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 
@@ -24,7 +24,9 @@ pnpm test:e2e
 
 On PowerShell, use `$env:CHROME_CHANNEL = 'chromium'` in place of `export`. The Chromium channel runs the full browser in headless mode so keyboard focus matches the desktop browser. On Ubuntu, add `--with-deps` to the install command to install system libraries and Japanese fonts as CI does.
 
-Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Node runs up to two files at a time to limit concurrent browser launches. To reproduce one CI job, set `E2E_BROWSER=chromium` or `E2E_BROWSER=firefox` before `pnpm test:e2e`. Only that target's build and browser are required. Leave the variable unset to cover both.
+Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Node runs up to two files at a time to limit concurrent browser launches. To run one browser, set `E2E_BROWSER=chromium` or `E2E_BROWSER=firefox` before `pnpm test:e2e`. Only that target's build and browser are required. Leave the variable unset to cover both.
+
+To reproduce a Firefox job, also set `NODE_OPTIONS="--test-reporter=tap --test-shard=1/2"` or use `2/2` for the second job. Unset `NODE_OPTIONS` afterwards to run the full suite. When adding or renaming a test file, check both shards because Node assigns files by position. Update the minimum pass counts in `.github/workflows/ci.yml` if the distribution changes.
 
 ## Load the extension in your Chrome profile
 

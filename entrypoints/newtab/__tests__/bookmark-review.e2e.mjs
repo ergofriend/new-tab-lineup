@@ -177,7 +177,7 @@ for (const engine of engines) {
           window.fixture.refresh();
           return window.fixture.reads;
         });
-        await expect.poll(() => page.evaluate(() => window.fixture.reads)).toBeGreaterThan(count);
+        await page.waitForFunction((previous) => window.fixture.reads > previous, count);
       };
       const child = page.locator('#child-child');
 
@@ -448,33 +448,41 @@ for (const engine of engines) {
       await t.test(
         '2. confirmation, bounded batches, cancellation, stale jobs and partial failures',
         async () => {
+          // Keep virtual time local to completed batches. Cancellation still uses real timers.
+          const batchPage = await open();
+          const batchButton = batchPage.locator('#open-all-a');
+          const confirmation = batchPage.locator('#bulk-dialog');
+          const opened = () => batchPage.evaluate(() => window.fixture.calls);
+          await batchPage.clock.install();
           for (const n of [9, 10, 50, 51, 1284]) {
-            await go('n=' + n);
-            await bulk.evaluate((el) => {
+            await go('n=' + n, 1440, 850, batchPage);
+            await batchButton.evaluate((el) => {
               el.click();
               el.click();
             });
             if (n >= 10) {
-              await expect(dialog).toBeVisible();
-              await expect(page.locator('#cancel-bulk')).toBeFocused();
-              expect(await calls()).toHaveLength(0);
-              await expect(dialog).toContainText('調査資料');
-              await expect(dialog).toContainText(String(n));
-              if (n > 50) await expect(dialog).toContainText('1〜50');
-              if (n === 1284) await capture(page, 'confirm');
-              await page.keyboard.press('Enter');
-              await expect(dialog).toBeHidden();
-              expect(await calls()).toHaveLength(0);
-              await bulk.click();
-              await page.locator('#confirm-bulk').click();
-            } else await expect(dialog).toBeHidden();
-            await expect.poll(calls).toHaveLength(Math.min(n, 50));
-            await expect(bulk).toHaveAttribute('aria-disabled', 'false');
-            expect(await calls()).toEqual(
+              await expect(confirmation).toBeVisible();
+              await expect(batchPage.locator('#cancel-bulk')).toBeFocused();
+              expect(await opened()).toHaveLength(0);
+              await expect(confirmation).toContainText('調査資料');
+              await expect(confirmation).toContainText(String(n));
+              if (n > 50) await expect(confirmation).toContainText('1〜50');
+              if (n === 1284) await capture(batchPage, 'confirm');
+              await batchPage.keyboard.press('Enter');
+              await expect(confirmation).toBeHidden();
+              expect(await opened()).toHaveLength(0);
+              await batchButton.click();
+              await batchPage.locator('#confirm-bulk').click();
+            } else await expect(confirmation).toBeHidden();
+            // Ten groups at most, with a 15 ms API delay and 80 ms between groups.
+            await batchPage.clock.runFor(1000);
+            await expect(batchButton).toHaveAttribute('aria-disabled', 'false');
+            expect(await opened()).toEqual(
               Array.from({ length: Math.min(n, 50) }, (_, i) => 'https://example.org/' + i),
             );
-            expect(await page.evaluate(() => window.fixture.peak)).toBeLessThanOrEqual(5);
+            expect(await batchPage.evaluate(() => window.fixture.peak)).toBeLessThanOrEqual(5);
           }
+          await batchPage.close();
           await go('n=51');
           await bulk.click();
           await refresh();
@@ -642,6 +650,9 @@ for (const engine of engines) {
           await first.locator('button').click();
           await page.click('#confirm-legacy');
           await expect(page.locator('.toast-message').first()).toContainText('削除できません');
+          // The error toast can cover the retry target until its six-second timeout.
+          await page.locator('.toast-close-btn').first().press('Enter');
+          await expect(page.locator('.toast-message')).toHaveCount(0);
           await expect(rows).toHaveCount(3);
           await page.evaluate(() => {
             window.fixture.deleteFails = false;
