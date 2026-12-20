@@ -177,9 +177,13 @@ it('rechecks pending requests with read access only and does not enable twice', 
   const { gate, pr, request, run, calls } = setup();
   pr.auto_merge = { merge_method: 'squash' };
   await run();
-  await gate();
-  expect(request).not.toHaveBeenCalled();
+  await expect(gate()).resolves.toBe('Pending auto-merge verified');
   expect(calls).toContain(`commits/${sha}?per_page=100`);
+  pr.auto_merge = null;
+  calls.length = 0;
+  await expect(gate()).resolves.toBe('No pending auto-merge');
+  expect(calls).toEqual(['pulls/3']);
+  expect(request).not.toHaveBeenCalled();
 });
 
 it('allows CI on a manual major update but blocks a pending request for it', async () => {
@@ -247,6 +251,7 @@ it.each([
   { event: 'push' },
   { workflow_id: 1 },
   { actor: { ...bot, id: 1 } },
+  { actor: { ...bot, login: 'other' } },
   { head_repository: { full_name: 'other/repo' } },
   { head_branch: 'malicious' },
   { head_sha: old },

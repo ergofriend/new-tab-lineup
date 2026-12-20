@@ -10,6 +10,7 @@ permissions: {}
 jobs:
   enable:
     if: >-
+      github.run_attempt == '1' &&
       github.repository == 'ergofriend/new-tab-lineup' &&
       github.event.workflow_run.workflow_id == 452547681 &&
       github.event.workflow_run.event == 'pull_request' &&

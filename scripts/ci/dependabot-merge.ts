@@ -108,7 +108,7 @@ type Pull = Ref & {
   changed_files: number;
 };
 
-function eligible(pr: Pull, ref: Ref) {
+function isEligiblePull(pr: Pull, ref: Ref) {
   return (
     pr.number === ref.number &&
     bot(pr.user) &&
@@ -126,8 +126,8 @@ function eligible(pr: Pull, ref: Ref) {
 }
 
 // Bind the signature and the complete file list to the exact revision under review.
-async function allowed(pr: Pull, ref: Ref, api: API) {
-  if (!eligible(pr, ref)) return false;
+async function isEligibleUpdate(pr: Pull, ref: Ref, api: API) {
+  if (!isEligiblePull(pr, ref)) return false;
   const head = await api(`commits/${ref.head.sha}?per_page=100`);
   if (
     head.sha !== ref.head.sha ||
@@ -169,7 +169,7 @@ async function current(ref: Ref, api: API) {
 export async function checkAutoMerge(ref: Ref, api = github) {
   const pr = await current(ref, api);
   if (pr.auto_merge === null) return 'No pending auto-merge';
-  if (pr.auto_merge?.merge_method !== 'squash' || !(await allowed(pr, ref, api)))
+  if (pr.auto_merge?.merge_method !== 'squash' || !(await isEligibleUpdate(pr, ref, api)))
     throw new Error('Pending auto-merge requires manual review');
   return 'Pending auto-merge verified';
 }
@@ -197,18 +197,12 @@ export async function requestAutoMerge(run: Run, api = github) {
   const ref = refs[0];
   const pr = await current(ref, api);
   if (pr.auto_merge !== null) return 'Already enabled';
-  if (!(await allowed(pr, ref, api))) return 'Manual review required';
+  if (!(await isEligibleUpdate(pr, ref, api))) return 'Manual review required';
 
   const fresh = await current(ref, api);
   // GitHub only offers auto-merge while a requirement is pending. Never fall back to a direct merge.
   if (fresh.mergeable_state === 'clean') return 'Already mergeable; review manually';
-  if (
-    !eligible(fresh, ref) ||
-    fresh.auto_merge !== null ||
-    fresh.base.sha !== pr.base.sha ||
-    fresh.node_id !== pr.node_id ||
-    fresh.changed_files !== pr.changed_files
-  )
+  if (!isEligiblePull(fresh, ref) || fresh.auto_merge !== null || fresh.base.sha !== pr.base.sha)
     return 'Pull request changed';
   const response = await api('graphql', {
     query: `mutation($input:EnablePullRequestAutoMergeInput!) {

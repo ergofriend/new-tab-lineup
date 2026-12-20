@@ -12,7 +12,7 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 ## Dependency updates
 
-Dependabot checks npm (pnpm) and GitHub Actions monthly. The merge workflow requests auto-merge on a new PR CI run (`workflow_run: requested`). Rerunning the same CI run leaves manually disabled auto-merge off.
+Dependabot checks npm (pnpm) and GitHub Actions monthly. A new PR CI run triggers the auto-merge workflow (`workflow_run: requested`). The auto-merge workflow can request auto-merge on its first attempt. Rerunning either workflow preserves manual cancellations.
 
 Automatic squash merges require one verified Dependabot commit on current `main`, only patch or minor updates, and matching version comments for action pins. The read-only `CI gate` rechecks queued updates using the PR's base revision. Review major or ambiguous updates manually. Ask Dependabot to rebase stale PRs. Releases and store submissions remain manual.
 
