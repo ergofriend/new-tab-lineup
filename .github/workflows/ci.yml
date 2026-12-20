@@ -67,20 +67,26 @@ jobs:
     env:
       CI: 'true'
       NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+      COMPARE_PUSH: ${{ matrix.task != 'verify' && github.event_name == 'push' && !github.event.forced }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.task == 'verify' && 1 || '0' }}
+          fetch-depth: ${{ env.COMPARE_PUSH == 'true' && 2 || 1 }}
 
       - name: Detect documentation-only changes
         id: changes
-        if: matrix.task != 'verify' && github.event_name == 'push' && !github.event.forced
+        if: env.COMPARE_PUSH == 'true'
+        shell: bash
         env:
           BASE_SHA: ${{ github.event.before }}
         run: |
-          # A missing base or an error in git diff must still run both browsers.
-          if git diff --quiet "$BASE_SHA" HEAD -- . ':(exclude)docs/**' ':(exclude)README.md' ':(exclude)AGENTS.md'; then
+          # A push can span multiple commits. Compare against its exact base.
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" != 0000000000000000000000000000000000000000 ]] || exit 0
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || exit 0
+          fi
+          if git diff --quiet "${BASE_SHA}^{commit}" HEAD -- . ':(exclude)docs/**' ':(exclude)README.md' ':(exclude)AGENTS.md'; then
             echo 'docs_only=true' >> "$GITHUB_OUTPUT"
           fi
 
@@ -157,17 +163,17 @@ jobs:
           test "$CODEQL" = "$EXPECTED_CODEQL"
       # Recheck queued updates with trusted code, without installing PR dependencies.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.id == 49699333
+        if: &dependabot github.event_name == 'pull_request' && github.event.pull_request.user.id == 49699333
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.id == 49699333
+        if: *dependabot
         with:
           node-version-file: '.node-version'
           package-manager-cache: false
       - name: Recheck Dependabot auto-merge eligibility
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.id == 49699333
+        if: *dependabot
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/dependabot-merge.ts
