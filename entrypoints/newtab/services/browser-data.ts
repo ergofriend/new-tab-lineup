@@ -296,7 +296,7 @@ async function findMatchingOpenTab(url: string): Promise<OpenTabEntry | undefine
   }
 }
 
-async function activateOpenTab(tabId: number, windowId?: number): Promise<void> {
+export async function activateOpenTab(tabId: number, windowId?: number): Promise<void> {
   await browser.tabs.update(tabId, { active: true });
   if (windowId !== undefined) {
     try {
@@ -313,10 +313,7 @@ export async function openEntry(
 ): Promise<OpenEntryResult> {
   try {
     if (entry.kind === 'tab') {
-      await browser.tabs.update(entry.tabId, { active: true });
-      if (entry.windowId !== undefined) {
-        await browser.windows.update(entry.windowId, { focused: true });
-      }
+      await activateOpenTab(entry.tabId, entry.windowId);
       return { ok: true };
     }
 

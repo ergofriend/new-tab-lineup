@@ -288,6 +288,28 @@ describe('browser-data', () => {
       alwaysOnTop: false,
     };
 
+    it('reports tab activation independently of window focus', async () => {
+      const entry = {
+        kind: 'tab',
+        tabId: 42,
+        windowId: 7,
+        title: 'Docs',
+        url: 'https://example.com/',
+      } as const;
+      const update = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
+      const focus = vi
+        .spyOn(fakeBrowser.windows, 'update')
+        .mockRejectedValue(new Error('Window unavailable'));
+
+      expect(await openEntry(entry)).toEqual({ ok: true });
+      expect(update.mock.calls).toEqual([[42, { active: true }]]);
+      expect(focus).toHaveBeenCalledWith(7, { focused: true });
+
+      update.mockRejectedValueOnce(new Error('Tab closed'));
+      expect(await openEntry(entry)).toEqual({ ok: false, reason: 'failed' });
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+
     it('opens file:// URLs directly when the browser allows navigation', async () => {
       vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([]);
       const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);

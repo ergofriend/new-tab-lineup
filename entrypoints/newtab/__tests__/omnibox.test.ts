@@ -89,6 +89,26 @@ describe('omnibox', () => {
     ).not.toContain('<match>');
   });
 
+  it.each([
+    ['ja-JP', 'タブ', 'タブ・ブックマーク'],
+    ['en-US', 'Tab', 'Search tabs'],
+    ['fr-FR', 'Tab', 'Search tabs'],
+    ['de-DE', 'Tab', 'Search tabs'],
+    ['', 'Tab', 'Search tabs'],
+    [null, 'Tab', 'Search tabs'],
+  ] as const)(
+    'localizes the default and result labels for UI locale %s',
+    (locale, label, prompt) => {
+      vi.spyOn(fakeBrowser.i18n, 'getUILanguage').mockImplementation(() => {
+        if (locale === null) throw new Error('Unavailable');
+        return locale;
+      });
+      const entry = { kind: 'tab', tabId: 42, title: 'Docs', url: 'https://example.com/' } as const;
+      expect(getOmniboxDefaultSuggestion().description).toContain(prompt);
+      expect(formatOmniboxSuggestion(entry).description).toContain(`[${label}]`);
+    },
+  );
+
   it('searches across tabs, closed tabs, bookmarks, and history with priority, deduplication, and limit', async () => {
     vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([
       {
@@ -183,6 +203,53 @@ describe('omnibox', () => {
     expect(ok).toBe(true);
     expect(updateTab).toHaveBeenCalledWith(42, { active: true });
     expect(updateWindow).toHaveBeenCalledWith(7, { focused: true });
+  });
+
+  describe.each(['cached', 'direct'])('%s URL matching an open tab', (source) => {
+    const url = 'https://example.com/docs';
+    const entry = { kind: 'tab', tabId: 42, windowId: 7, title: 'Docs', url } as const;
+    const cached = source === 'cached' ? [entry] : [];
+
+    beforeEach(() => {
+      vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue(
+        source === 'direct' ? [{ ...mockTab, id: 42, windowId: 7, url }] : [],
+      );
+    });
+
+    const dispositions = ['currentTab', 'newForegroundTab', 'newBackgroundTab'] as const;
+    it.each(dispositions)('does not navigate again if focus fails (%s)', async (disposition) => {
+      const update = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
+      const create = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
+      const focus = vi
+        .spyOn(fakeBrowser.windows, 'update')
+        .mockRejectedValue(new Error('Window unavailable'));
+
+      expect(await openOmniboxTarget(url, disposition, cached)).toBe(true);
+      expect(update.mock.calls).toEqual([[42, { active: true }]]);
+      expect(focus).toHaveBeenCalledWith(7, { focused: true });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['currentTab', [[{ url }]], []],
+      ['newForegroundTab', [], [[{ url, active: true }]]],
+      ['newBackgroundTab', [], [[{ url, active: false }]]],
+    ] as const)(
+      'falls back to the URL if the tab disappears (%s)',
+      async (disposition, navigation, creation) => {
+        const update = vi
+          .spyOn(fakeBrowser.tabs, 'update')
+          .mockRejectedValueOnce(new Error('Tab closed'))
+          .mockResolvedValue(mockTab);
+        const create = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
+        const focus = vi.spyOn(fakeBrowser.windows, 'update').mockResolvedValue(mockWindow);
+
+        expect(await openOmniboxTarget(url, disposition, cached)).toBe(true);
+        expect(focus).not.toHaveBeenCalled();
+        expect(update.mock.calls).toEqual([[42, { active: true }], ...navigation]);
+        expect(create.mock.calls).toEqual(creation);
+      },
+    );
   });
 
   it('opens URLs according to omnibox disposition (currentTab, newForegroundTab, newBackgroundTab)', async () => {

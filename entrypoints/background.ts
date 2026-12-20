@@ -1,4 +1,6 @@
 import { browser } from 'wxt/browser';
+import { setLanguage } from './newtab/language';
+import { getDisplayLanguage } from './newtab/services/browser-data';
 import {
   formatOmniboxSuggestion,
   getOmniboxDefaultSuggestion,
@@ -14,7 +16,9 @@ export default defineBackground(() => {
   let latestSeq = 0;
   let lastSuggestions: UnifiedEntry[] = [];
 
-  void browser.omnibox.setDefaultSuggestion(getOmniboxDefaultSuggestion());
+  const language = getDisplayLanguage(null);
+  setLanguage(language);
+  void browser.omnibox.setDefaultSuggestion(getOmniboxDefaultSuggestion({ language }));
 
   browser.omnibox.onInputChanged.addListener((text, suggest) => {
     const seq = ++latestSeq;
@@ -23,7 +27,7 @@ export default defineBackground(() => {
         const entries = await searchOmniboxEntries(text, OMNIBOX_MAX_RESULTS);
         if (seq !== latestSeq) return;
         lastSuggestions = entries;
-        suggest(entries.map((entry) => formatOmniboxSuggestion(entry)));
+        suggest(entries.map((entry) => formatOmniboxSuggestion(entry, { language })));
       } catch {
         if (seq !== latestSeq) return;
         lastSuggestions = [];

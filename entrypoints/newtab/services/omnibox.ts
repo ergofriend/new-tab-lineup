@@ -3,10 +3,12 @@ import type { Language } from '../language';
 import { buildUnifiedSearchResults, normalizeDedupUrl } from '../search';
 import type { EntryKind, UnifiedEntry } from '../types';
 import {
+  activateOpenTab,
   fetchBookmarks,
   fetchClosedTabs,
   fetchOpenTabs,
   formatHost,
+  getDisplayLanguage,
   searchHistory,
 } from './browser-data';
 
@@ -31,15 +33,6 @@ export function escapeOmniboxXml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-export function detectOmniboxLanguage(): Language {
-  try {
-    const uiLang = browser.i18n?.getUILanguage?.() ?? '';
-    return uiLang.toLowerCase().startsWith('en') ? 'en' : 'ja';
-  } catch {
-    return 'ja';
-  }
-}
-
 export function supportsOmniboxXmlMarkup(): boolean {
   return !import.meta.env.FIREFOX;
 }
@@ -51,7 +44,7 @@ export function getOmniboxDefaultSuggestion(
   } = {},
 ): Browser.omnibox.DefaultSuggestResult {
   const supportsXml = options.supportsXmlMarkup ?? supportsOmniboxXmlMarkup();
-  const language = options.language ?? detectOmniboxLanguage();
+  const language = options.language ?? getDisplayLanguage(null);
 
   if (supportsXml) {
     return {
@@ -72,7 +65,7 @@ export function formatOmniboxSuggestion(
   options: { supportsXmlMarkup?: boolean; language?: Language } = {},
 ): Browser.omnibox.SuggestResult {
   const supportsXml = options.supportsXmlMarkup ?? supportsOmniboxXmlMarkup();
-  const language = options.language ?? detectOmniboxLanguage();
+  const language = options.language ?? getDisplayLanguage(null);
   const label = KIND_LABELS[entry.kind][language];
   const host = formatHost(entry.url);
 
@@ -148,10 +141,7 @@ async function activateEntryWithDisposition(
   disposition: OmniboxDisposition,
 ): Promise<boolean> {
   if (entry.kind === 'tab') {
-    await browser.tabs.update(entry.tabId, { active: true });
-    if (entry.windowId !== undefined) {
-      await browser.windows.update(entry.windowId, { focused: true });
-    }
+    await activateOpenTab(entry.tabId, entry.windowId);
     return true;
   }
 
