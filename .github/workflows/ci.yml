@@ -58,18 +58,18 @@ jobs:
           fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.changes.outputs.docs_only != 'true'
+        if: &setup steps.changes.outputs.docs_only != 'true'
         with:
           node-version-file: '.node-version'
           package-manager-cache: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.changes.outputs.docs_only != 'true'
+        if: *setup
         with:
           cache: true
 
       - name: Install dependencies
-        if: steps.changes.outputs.docs_only != 'true'
+        if: *setup
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Verify code and release metadata
@@ -81,10 +81,10 @@ jobs:
         run: |
           pnpm exec wxt prepare
           pnpm check
-          node scripts/ci/stage-release.mjs --validate
+          node scripts/ci/stage-release.ts --validate
 
       - name: Build extension and install Playwright in parallel
-        if: matrix.task != 'verify' && steps.changes.outputs.docs_only != 'true'
+        if: &e2e matrix.task != 'verify' && steps.changes.outputs.docs_only != 'true'
         shell: bash
         env:
           BROWSER: ${{ matrix.task }}
@@ -96,7 +96,7 @@ jobs:
           wait "$build_pid"
 
       - name: Run dashboard E2E
-        if: matrix.task != 'verify' && steps.changes.outputs.docs_only != 'true'
+        if: *e2e
         shell: bash
         env:
           E2E_BROWSER: ${{ matrix.task }}

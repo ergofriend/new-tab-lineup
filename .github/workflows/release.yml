@@ -49,7 +49,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-        run: node scripts/ci/stage-release.mjs --validate
+        run: node scripts/ci/stage-release.ts --validate
 
       - name: Require successful CI for the current main commit before manual publication
         if: github.event_name == 'workflow_dispatch' && inputs.publish_ci_run != ''
@@ -73,7 +73,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-        run: node scripts/ci/stage-release.mjs --stage
+        run: node scripts/ci/stage-release.ts --stage
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: assets
@@ -99,7 +99,8 @@ jobs:
         env:
           ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
         run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - &download-release-assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           merge-multiple: true
@@ -120,12 +121,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.build.outputs.artifact_id }}
-          merge-multiple: true
-          path: release-assets
-          digest-mismatch: error
+      - *download-release-assets
 
       - name: Verify checksums and publish release
         shell: bash

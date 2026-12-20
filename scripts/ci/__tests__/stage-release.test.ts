@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runCli, stageRelease, validateMetadata } from '../stage-release.mjs';
+import { stageRelease, validateMetadata } from '../stage-release.ts';
 
 const tempDirs: string[] = [];
 
@@ -143,10 +144,13 @@ describe('validateMetadata', () => {
     const outputFile = path.join(dir, 'github-output.txt');
     await writeFile(outputFile, '', 'utf8');
 
-    await runCli(
-      ['--validate'],
-      { EVENT_NAME: 'push', REF_TYPE: 'tag', REF_NAME: 'v0.1.1', GITHUB_OUTPUT: outputFile },
-      dir,
+    execFileSync(
+      process.execPath,
+      [path.join(import.meta.dirname, '../stage-release.ts'), '--validate'],
+      {
+        cwd: dir,
+        env: { EVENT_NAME: 'push', REF_TYPE: 'tag', REF_NAME: 'v0.1.1', GITHUB_OUTPUT: outputFile },
+      },
     );
 
     const written = await readFile(outputFile, 'utf8');
@@ -222,14 +226,21 @@ describe('stageRelease', () => {
     ).rejects.toThrow('Manifest mismatch');
   });
 
-  it('rejects empty (0-byte) zip files', async () => {
+  it('rejects an empty zip before replacing any staged assets', async () => {
     const dir = await createTempProject();
     await createBuiltOutput(dir);
-    await writeFile(path.join(dir, '.output', 'new-tab-lineup-0.1.1-chrome.zip'), '');
+    const meta = { name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' };
+    const { stagingDir, checksumPath } = await stageRelease(meta, { rootDir: dir });
+    const checksums = await readFile(checksumPath, 'utf8');
+    const chrome = 'new-tab-lineup-0.1.1-chrome.zip';
+    await writeFile(path.join(dir, '.output', chrome), 'updated-chrome');
+    await writeFile(path.join(dir, '.output', 'new-tab-lineup-0.1.1-sources.zip'), '');
 
-    await expect(
-      stageRelease({ name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' }, { rootDir: dir }),
-    ).rejects.toThrow('Missing or invalid release zip');
+    await expect(stageRelease(meta, { rootDir: dir })).rejects.toThrow(
+      'Missing or invalid release zip',
+    );
+    expect(await readFile(checksumPath, 'utf8')).toBe(checksums);
+    expect(await readFile(path.join(stagingDir, chrome), 'utf8')).toBe('chrome-zip-bytes');
   });
 
   it('rejects symlinked zip entries', async () => {

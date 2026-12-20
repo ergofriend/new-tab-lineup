@@ -1,20 +1,34 @@
 import { createHash } from 'node:crypto';
-import { appendFile, copyFile, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFileSync, lstatSync, readFileSync } from 'node:fs';
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
 
 const PACKAGE_NAME_RE = /^[a-z0-9-]+$/;
 const SEMVER_RE = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 const TAG_RE = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
 
-async function readJson(filePath) {
+export interface ReleaseMetadata {
+  name: string;
+  version: string;
+  tag: string;
+}
+
+export interface StagedRelease {
+  stagingDir: string;
+  checksumPath: string;
+  zipFiles: string[];
+}
+
+async function readJson(filePath: string): Promise<Record<string, unknown>> {
   return JSON.parse(await readFile(filePath, 'utf8'));
 }
 
-export async function validateMetadata({ rootDir = process.cwd(), env = process.env } = {}) {
-  const pkg = await readJson(path.join(rootDir, 'package.json'));
-  const { name, version } = pkg;
+export async function validateMetadata({
+  rootDir = process.cwd(),
+  env = process.env,
+}: { rootDir?: string; env?: NodeJS.ProcessEnv } = {}): Promise<ReleaseMetadata> {
+  const { name, version } = await readJson(path.join(rootDir, 'package.json'));
 
   if (typeof name !== 'string' || !PACKAGE_NAME_RE.test(name)) {
     throw new Error(`Invalid package.json name: ${String(name)}`);
@@ -43,7 +57,11 @@ export async function validateMetadata({ rootDir = process.cwd(), env = process.
   return { name, version, tag: expectedTag };
 }
 
-export async function verifyManifest(manifestPath, expectedManifestVersion, expectedVersion) {
+export async function verifyManifest(
+  manifestPath: string,
+  expectedManifestVersion: number,
+  expectedVersion: string,
+) {
   const manifest = await readJson(manifestPath);
   if (
     manifest.manifest_version !== expectedManifestVersion ||
@@ -55,12 +73,10 @@ export async function verifyManifest(manifestPath, expectedManifestVersion, expe
   }
 }
 
-async function sha256File(filePath) {
-  const content = await readFile(filePath);
-  return createHash('sha256').update(content).digest('hex');
-}
-
-export async function stageRelease(meta, { rootDir = process.cwd() } = {}) {
+export async function stageRelease(
+  meta: ReleaseMetadata,
+  { rootDir = process.cwd() } = {},
+): Promise<StagedRelease> {
   const outputDir = path.join(rootDir, '.output');
   await verifyManifest(path.join(outputDir, 'chrome-mv3', 'manifest.json'), 3, meta.version);
   await verifyManifest(path.join(outputDir, 'firefox-mv2', 'manifest.json'), 2, meta.version);
@@ -71,23 +87,24 @@ export async function stageRelease(meta, { rootDir = process.cwd() } = {}) {
     `${meta.name}-${meta.version}-sources.zip`,
   ];
 
+  for (const fileName of zipFiles) {
+    const src = path.join(outputDir, fileName);
+    const stat = lstatSync(src);
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0) {
+      throw new Error(`Missing or invalid release zip: ${src}`);
+    }
+  }
+
   const stagingDir = path.join(outputDir, 'release-assets');
   await rm(stagingDir, { recursive: true, force: true });
   await mkdir(stagingDir, { recursive: true });
 
-  const checksumLines = await Promise.all(
-    zipFiles.map(async (fileName) => {
-      const src = path.join(outputDir, fileName);
-      const stat = await lstat(src);
-      if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0) {
-        throw new Error(`Missing or invalid release zip: ${src}`);
-      }
-      const dest = path.join(stagingDir, fileName);
-      await copyFile(src, dest);
-      const digest = await sha256File(dest);
-      return `${digest}  ${fileName}`;
-    }),
-  );
+  const checksumLines = zipFiles.map((fileName) => {
+    const dest = path.join(stagingDir, fileName);
+    copyFileSync(path.join(outputDir, fileName), dest);
+    const digest = createHash('sha256').update(readFileSync(dest)).digest('hex');
+    return `${digest}  ${fileName}`;
+  });
 
   const checksumPath = path.join(stagingDir, 'SHA256SUMS.txt');
   await writeFile(checksumPath, `${checksumLines.join('\n')}\n`, 'utf8');
@@ -121,12 +138,11 @@ export async function runCli(
   return stageRelease(meta, { rootDir });
 }
 
-const isEntrypoint =
-  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-
-if (isEntrypoint) {
-  runCli().catch((error) => {
+if (import.meta.main) {
+  try {
+    await runCli();
+  } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  });
+    process.exitCode = 1;
+  }
 }
