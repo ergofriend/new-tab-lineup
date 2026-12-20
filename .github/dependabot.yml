@@ -1,5 +1,16 @@
 version: 2
 updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      npm:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -9,6 +20,5 @@ updates:
     open-pull-requests-limit: 3
     groups:
       github-actions:
-        patterns:
-          - 'actions/*'
-          - 'pnpm/action-setup'
+        update-types: ['minor', 'patch']
+        patterns: ['*']

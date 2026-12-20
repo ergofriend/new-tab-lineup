@@ -8,6 +8,12 @@ Run `pnpm check` to check linting, formatting, and TypeScript types and run the 
 
 For store submissions, see the [release guide](RELEASE.md) and [English and Japanese listing copy](store-listing.md).
 
+## Dependency updates
+
+Dependabot checks npm (pnpm) and GitHub Actions monthly. The merge workflow runs after successful PR CI and waits up to ten minutes for GitHub's default CodeQL scan on the same PR head. It reads only trusted code from the default branch and never installs PR dependencies.
+
+Automatic squash merges require one verified Dependabot commit on current `main`, with every update marked patch or minor. Action pins must also have matching version comments. Major, ambiguous, stale or unscanned updates need manual review. Rebase stale PRs through Dependabot before retrying. If the CI or CodeQL workflows are recreated, verify their IDs before updating the merge gate. Releases and store submissions remain manual.
+
 ## Run dashboard E2E tests
 
 CI runs four jobs in parallel. One verifies code, one tests Chromium and two split the Firefox test files using Node's test runner. Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 35 tests and the Firefox jobs must pass at least 20 and 15 respectively, with no skips. Changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. Manual runs, force pushes and changes without a known base always exercise both browsers.
