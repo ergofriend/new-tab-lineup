@@ -1,26 +1,21 @@
 import { readFileSync } from 'node:fs';
-import { setTimeout as delay } from 'node:timers/promises';
 
 const repo = 'ergofriend/new-tab-lineup';
-const ci = 452547681;
-const codeql = 461004236;
+const dependabotBranch = /^dependabot\/(npm_and_yarn|github_actions)\//;
 const shaPattern = /^[a-f0-9]{40}$/;
 const version = /^\d{1,8}\.\d{1,8}\.\d{1,8}$/;
 
 type User = { id: number; login: string };
+type Ref = { number: number; head: { sha: string; ref: string }; base: { ref: string } };
 type Run = {
-  id: number;
-  run_attempt: number;
   event: string;
   path: string;
   workflow_id: number;
-  conclusion: string | null;
-  status: string;
   actor: User;
   head_repository: { full_name: string };
   head_branch: string;
   head_sha: string;
-  pull_requests: { number: number; head: { sha: string }; base: { ref: string } }[];
+  pull_requests: Ref[];
 };
 type FileDiff = { filename: string; status: string; patch?: string; changes: number };
 
@@ -86,8 +81,9 @@ function safeFiles(files: FileDiff[], updates: Map<string, string>, actions: boo
 }
 
 async function github(path: string, body?: object) {
-  const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
-    method: body ? 'PUT' : 'GET',
+  const endpoint = body ? 'graphql' : `repos/${repo}/${path}`;
+  const response = await fetch(`https://api.github.com/${endpoint}`, {
+    method: body ? 'POST' : 'GET',
     headers: {
       Authorization: `Bearer ${process.env.GH_TOKEN}`,
       'Content-Type': 'application/json',
@@ -101,68 +97,40 @@ async function github(path: string, body?: object) {
   return response.json();
 }
 
-function successful(run: Run) {
-  return run.status === 'completed' && run.conclusion === 'success';
+type API = typeof github;
+type Pull = Ref & {
+  user: User;
+  state: string;
+  draft?: boolean;
+  head: { repo: { full_name: string } };
+  base: { repo: { full_name: string }; sha: string };
+  commits: number;
+  changed_files: number;
+};
+
+function eligible(pr: Pull, ref: Ref) {
+  return (
+    pr.number === ref.number &&
+    bot(pr.user) &&
+    pr.state === 'open' &&
+    pr.draft === false &&
+    pr.head.repo?.full_name === repo &&
+    pr.base.repo?.full_name === repo &&
+    pr.head.sha === ref.head.sha &&
+    pr.head.ref === ref.head.ref &&
+    pr.base.ref === 'main' &&
+    dependabotBranch.test(pr.head.ref) &&
+    pr.commits === 1 &&
+    shaPattern.test(pr.base.sha)
+  );
 }
 
-export async function mergeDependabot(
-  trigger: Run,
-  api = github,
-  sleep: (ms: number) => Promise<void> = delay,
-) {
-  const sha = trigger.head_sha;
-  const branch = trigger.head_branch;
-  const number = trigger.pull_requests?.[0]?.number;
-  function isCI(run: Run) {
-    return (
-      run.workflow_id === ci &&
-      run.event === 'pull_request' &&
-      run.path === '.github/workflows/ci.yml' &&
-      run.head_repository?.full_name === repo &&
-      run.head_branch === branch &&
-      run.head_sha === sha &&
-      bot(run.actor) &&
-      run.pull_requests?.length === 1 &&
-      run.pull_requests[0].number === number &&
-      run.pull_requests[0].head.sha === sha &&
-      run.pull_requests[0].base.ref === 'main'
-    );
-  }
+// Bind the signature and the complete file list to the exact revision under review.
+async function allowed(pr: Pull, ref: Ref, api: API) {
+  if (!eligible(pr, ref)) return false;
+  const head = await api(`commits/${ref.head.sha}?per_page=100`);
   if (
-    !Number.isSafeInteger(number) ||
-    number < 1 ||
-    !shaPattern.test(sha) ||
-    !/^dependabot\/(npm_and_yarn|github_actions)\//.test(branch) ||
-    !isCI(trigger) ||
-    !successful(trigger)
-  )
-    return 'Untrusted or unrelated CI run';
-
-  const path = `pulls/${number}`;
-  const current = async () => {
-    const pr = await api(path);
-    if (
-      pr.number === number &&
-      bot(pr.user) &&
-      pr.state === 'open' &&
-      pr.draft === false &&
-      pr.head.repo?.full_name === repo &&
-      pr.base.repo?.full_name === repo &&
-      pr.head.sha === sha &&
-      pr.head.ref === branch &&
-      pr.base.ref === 'main' &&
-      pr.commits === 1
-    )
-      return pr;
-    return null;
-  };
-  const pr = await current();
-  if (!pr) return 'PR is not eligible';
-  const commits = await api(path + '/commits');
-  const head = commits[0];
-  if (
-    commits.length !== 1 ||
-    head.sha !== sha ||
+    head.sha !== ref.head.sha ||
     head.parents?.length !== 1 ||
     head.parents[0].sha !== pr.base.sha ||
     !bot(head.author) ||
@@ -170,83 +138,105 @@ export async function mergeDependabot(
     head.committer.login !== 'web-flow' ||
     head.commit.verification?.verified !== true
   )
-    return 'Unverified commit';
+    return false;
   const updates = dependencies(head.commit.message);
-  if (!updates) return 'Manual review of update types required';
-  const files = await api(path + '/files?per_page=100');
+  const files = head.files;
+  return (
+    updates !== null &&
+    Array.isArray(files) &&
+    files.length > 0 &&
+    files.length <= 100 &&
+    files.length === pr.changed_files &&
+    safeFiles(files, updates, pr.head.ref.startsWith('dependabot/github_actions/')) &&
+    (await api('git/ref/heads/main')).object?.sha === pr.base.sha
+  );
+}
+
+async function current(ref: Ref, api: API) {
   if (
-    !files.length ||
-    files.length !== pr.changed_files ||
-    !safeFiles(files, updates, branch.startsWith('dependabot/github_actions/'))
+    !Number.isSafeInteger(ref.number) ||
+    ref.number < 1 ||
+    ref.base.ref !== 'main' ||
+    !shaPattern.test(ref.head.sha)
   )
-    return 'Manual review of changes required';
+    throw new Error('Invalid pull request reference');
+  const pr = await api(`pulls/${ref.number}`);
+  if (pr.auto_merge === undefined) throw new Error('Unable to determine auto-merge status');
+  return pr;
+}
 
-  // A successful workflow may still contain skipped jobs. Require both in-run scans.
-  const jobs = await api(`actions/runs/${trigger.id}/jobs?filter=latest&per_page=100`);
-  for (const language of ['actions', 'javascript-typescript']) {
-    const found = jobs.jobs.filter(
-      (job: { name: string }) => job.name === `Dependency CodeQL (${language})`,
-    );
-    if (
-      jobs.total_count !== jobs.jobs.length ||
-      found.length !== 1 ||
-      found[0].head_sha !== sha ||
-      found[0].run_id !== trigger.id ||
-      !successful(found[0])
-    )
-      return 'Required CodeQL job did not pass';
-  }
+// Read-only CI gate: a writer can change the head after auto-merge was enabled.
+export async function checkAutoMerge(ref: Ref, api = github) {
+  const pr = await current(ref, api);
+  if (pr.auto_merge === null) return 'No pending auto-merge';
+  if (pr.auto_merge?.merge_method !== 'squash' || !(await allowed(pr, ref, api)))
+    throw new Error('Pending auto-merge requires manual review');
+  return 'Pending auto-merge verified';
+}
 
-  // Default setup emits a dynamic run with an empty pull_requests array.
-  // Its refs/pull/N/head branch identifies the PR even if CodeQL finishes after CI.
-  async function poll(attempt: number): Promise<string> {
-    const result = await api(`actions/runs?head_sha=${sha}&per_page=100`);
-    const runs: Run[] = result.workflow_runs;
-    if (runs.length !== result.total_count) return 'Incomplete check history';
-    runs.sort((a, b) => b.id - a.id);
-    const latest = runs.find(isCI);
-    if (
-      !latest ||
-      latest.id !== trigger.id ||
-      latest.run_attempt !== trigger.run_attempt ||
-      !successful(latest)
-    )
-      return 'CI changed';
-    const scan = runs.find(
-      (run) =>
-        run.workflow_id === codeql &&
-        run.event === 'dynamic' &&
-        run.path === 'dynamic/github-code-scanning/codeql' &&
-        run.head_repository?.full_name === repo &&
-        run.head_sha === sha &&
-        run.head_branch === `refs/pull/${number}/head`,
-    );
-    if (!scan || scan.status === 'completed') {
-      if (scan && !successful(scan)) return 'CodeQL did not pass';
-      const fresh = await current();
-      if (!fresh || fresh.base.sha !== pr.base.sha || fresh.mergeable_state !== 'clean')
-        return 'PR changed or blocked';
-      // The pull request's base SHA can lag behind the live default branch.
-      const main = await api('git/ref/heads/main');
-      if (main.object?.sha !== head.parents[0].sha) return 'Rebase onto the latest main';
-      const response = await api(path + '/merge', { sha, merge_method: 'squash' });
-      if (response.merged !== true) throw new Error('GitHub declined the merge');
-      return `Merged #${number}`;
-    }
-    if (attempt >= 40) return 'No completed CodeQL run for this PR. Review manually.';
-    await sleep(15000);
-    return poll(attempt + 1);
-  }
-  return poll(0);
+export async function requestAutoMerge(run: Run, api = github) {
+  const { head_branch: branch, head_sha: sha } = run;
+  if (
+    run.workflow_id !== 452547681 ||
+    run.path !== '.github/workflows/ci.yml' ||
+    run.event !== 'pull_request' ||
+    run.head_repository?.full_name !== repo ||
+    !bot(run.actor) ||
+    !shaPattern.test(sha) ||
+    !dependabotBranch.test(branch)
+  )
+    return 'Unrelated workflow';
+  // The requested event can arrive before GitHub populates pull_requests.
+  const refs: Ref[] = run.pull_requests?.length
+    ? run.pull_requests
+    : await api(
+        `pulls?state=open&base=main&head=ergofriend:${encodeURIComponent(branch)}&per_page=2`,
+      );
+  if (refs.length !== 1 || refs[0].head.sha !== sha || refs[0].head.ref !== branch)
+    return 'No unique matching pull request';
+  const ref = refs[0];
+  const pr = await current(ref, api);
+  if (pr.auto_merge !== null) return 'Already enabled';
+  if (!(await allowed(pr, ref, api))) return 'Manual review required';
+
+  const fresh = await current(ref, api);
+  // GitHub only offers auto-merge while a requirement is pending. Never fall back to a direct merge.
+  if (fresh.mergeable_state === 'clean') return 'Already mergeable; review manually';
+  if (
+    !eligible(fresh, ref) ||
+    fresh.auto_merge !== null ||
+    fresh.base.sha !== pr.base.sha ||
+    fresh.node_id !== pr.node_id ||
+    fresh.changed_files !== pr.changed_files
+  )
+    return 'Pull request changed';
+  const response = await api('graphql', {
+    query: `mutation($input:EnablePullRequestAutoMergeInput!) {
+      enablePullRequestAutoMerge(input:$input) { pullRequest { autoMergeRequest { mergeMethod } } }
+    }`,
+    variables: {
+      input: { pullRequestId: pr.node_id, expectedHeadOid: sha, mergeMethod: 'SQUASH' },
+    },
+  });
+  if (
+    response.errors ||
+    response.data?.enablePullRequestAutoMerge?.pullRequest?.autoMergeRequest?.mergeMethod !==
+      'SQUASH'
+  )
+    throw new Error('GitHub did not confirm auto-merge');
+  return `Requested auto-merge for #${ref.number}`;
 }
 
 if (import.meta.main) {
-  if (
-    process.env.GITHUB_EVENT_NAME !== 'workflow_run' ||
-    process.env.GITHUB_REPOSITORY !== repo ||
-    process.env.GITHUB_REF !== 'refs/heads/main'
+  const { GITHUB_REPOSITORY, GITHUB_REF, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH } = process.env;
+  if (GITHUB_REPOSITORY !== repo || !GITHUB_EVENT_PATH) throw new Error('Unexpected repository');
+  const event = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
+  if (GITHUB_EVENT_NAME === 'pull_request') console.log(await checkAutoMerge(event.pull_request));
+  else if (
+    GITHUB_EVENT_NAME === 'workflow_run' &&
+    GITHUB_REF === 'refs/heads/main' &&
+    event.action === 'requested'
   )
-    throw new Error('Unexpected workflow context');
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
-  console.log(await mergeDependabot(event.workflow_run));
+    console.log(await requestAutoMerge(event.workflow_run));
+  else throw new Error('Unexpected workflow context');
 }

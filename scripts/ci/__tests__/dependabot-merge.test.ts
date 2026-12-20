@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { mergeDependabot } from '../dependabot-merge.ts';
+import { requestAutoMerge, checkAutoMerge } from '../dependabot-merge.ts';
 
 const repo = { full_name: 'ergofriend/new-tab-lineup' };
 const bot = { id: 49699333, login: 'dependabot[bot]' };
@@ -32,7 +32,9 @@ function setup(actions = false) {
     base: { repo, sha: old, ref: 'main' },
     commits: 1,
     changed_files: 1,
-    mergeable_state: 'clean',
+    node_id: 'PR_3',
+    auto_merge: null as { merge_method: string } | null | undefined,
+    mergeable_state: 'unknown',
   };
   const ci = {
     id: 21,
@@ -44,18 +46,8 @@ function setup(actions = false) {
     head_branch: branch,
     head_sha: sha,
     actor: { ...bot },
-    conclusion: 'success',
-    status: 'completed',
-    pull_requests: [{ number: 3, head: { sha }, base: { ref: 'main' } }],
-  };
-  const scan = {
-    ...ci,
-    id: 22,
-    workflow_id: 461004236,
-    event: 'dynamic',
-    path: 'dynamic/github-code-scanning/codeql',
-    head_branch: 'refs/pull/3/head',
-    pull_requests: [],
+
+    pull_requests: [{ number: 3, head: { sha, ref: branch }, base: { ref: 'main' } }],
   };
   const commit = {
     sha,
@@ -76,183 +68,205 @@ function setup(actions = false) {
         changes: 2,
         patch: `@@ -1,1 +1,1 @@\n-      - uses: actions/checkout@${old} # v7.1.0\n+      - uses: actions/checkout@${sha} # v7.2.1`,
       }
-    : { filename: 'pnpm-lock.yaml', status: 'modified', changes: 1, patch: '' };
-  const runs = [ci, scan];
-  const jobs = ['actions', 'javascript-typescript'].map((language) => ({
-    name: `Dependency CodeQL (${language})`,
-    run_id: ci.id,
-    head_sha: sha,
-    status: 'completed',
-    conclusion: 'success',
-  }));
-  const merge = vi.fn<(body?: object) => { merged: boolean }>(() => ({ merged: true }));
+    : { filename: 'pnpm-lock.yaml', status: 'modified', changes: 1, patch: undefined };
+
   const main = { object: { sha: old } };
+  const request = vi.fn<(body?: object) => object>(() => ({
+    data: {
+      enablePullRequestAutoMerge: { pullRequest: { autoMergeRequest: { mergeMethod: 'SQUASH' } } },
+    },
+  }));
+  const refs = [pr];
+  const calls: string[] = [];
   const api = async (path: string, body?: object) => {
+    calls.push(path);
     switch (path) {
-      case 'git/ref/heads/main':
-        return main;
-      case 'actions/runs/21/jobs?filter=latest&per_page=100':
-        return { total_count: jobs.length, jobs };
       case 'pulls/3':
         return structuredClone(pr);
-      case 'pulls/3/commits':
-        return [commit];
-      case 'pulls/3/files?per_page=100':
-        return [file];
-      case `actions/runs?head_sha=${sha}&per_page=100`:
-        return { total_count: runs.length, workflow_runs: structuredClone(runs) };
-      case 'pulls/3/merge':
-        return merge(body);
+      case `pulls?state=open&base=main&head=ergofriend:${encodeURIComponent(branch)}&per_page=2`:
+        return refs;
+      case `commits/${sha}?per_page=100`:
+        return { ...commit, files: [file] };
+      case 'git/ref/heads/main':
+        return main;
+      case 'graphql':
+        return request(body);
       default:
         throw new Error(path);
     }
   };
-  const sleep = vi.fn<() => Promise<void>>(async () => {});
-  const run = () => mergeDependabot(ci, api, sleep);
-  return { run, sleep, pr, ci, scan, commit, file, runs, merge, jobs, main };
+  const ref = structuredClone(ci.pull_requests[0]);
+  return {
+    pr,
+    ci,
+    main,
+    commit,
+    file,
+    request,
+    calls,
+    api,
+    refs,
+    ref,
+    run: () => requestAutoMerge(ci, api),
+    gate: () => checkAutoMerge(ref, api),
+  };
 }
 
 it.each([false, true])(
-  'merges only the checked SHA when CodeQL finished first (actions=%s)',
+  'requests squash on the exact head without waiting for CI (actions=%s)',
   async (actions) => {
-    const { run, merge, sleep } = setup(actions);
+    const { run, request, calls } = setup(actions);
     await run();
-    expect(merge).toHaveBeenCalledOnce();
-    expect(merge).toHaveBeenCalledWith({ sha, merge_method: 'squash' });
-    expect(sleep).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledWith({
+      query: expect.stringContaining('enablePullRequestAutoMerge('),
+      variables: { input: { pullRequestId: 'PR_3', expectedHeadOid: sha, mergeMethod: 'SQUASH' } },
+    });
+    expect(calls).toEqual([
+      'pulls/3',
+      `commits/${sha}?per_page=100`,
+      'git/ref/heads/main',
+      'pulls/3',
+      'graphql',
+    ]);
   },
 );
 
-it('requires both CI scans when default setup omitted a lockfile PR', async () => {
-  const { run, runs, merge, sleep } = setup();
-  runs.pop();
+it('resolves a single matching PR if requested arrives before the association', async () => {
+  const { run, ci, request } = setup();
+  ci.pull_requests = [];
   await run();
-  expect(merge).toHaveBeenCalledOnce();
-  expect(sleep).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledOnce();
 });
 
-it('waits for the matching CodeQL run after CI', async () => {
-  const { run, merge, sleep, scan } = setup();
-  scan.status = 'in_progress';
-  sleep.mockImplementationOnce(async () => {
-    scan.status = 'completed';
-  });
+it('rejects ambiguous branch matches', async () => {
+  const { run, ci, request, refs, pr } = setup();
+  ci.pull_requests = [];
+  refs.push(pr);
   await run();
-  expect(sleep).toHaveBeenCalledOnce();
-  expect(merge).toHaveBeenCalledOnce();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('does not attempt an immediate merge when the gate already passed', async () => {
+  const { pr, run, request } = setup();
+  pr.mergeable_state = 'clean';
+  await expect(run()).resolves.toContain('Already mergeable');
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('does not write if the PR changes before the mutation', async () => {
+  const { api, ci, pr, request } = setup();
+  await requestAutoMerge(ci, async (path, body) => {
+    const result = await api(path, body);
+    if (path === 'git/ref/heads/main') pr.head.sha = old;
+    return result;
+  });
+  expect(request).not.toHaveBeenCalled();
 });
 
 it.each([
-  trailer(dependency('x', 'minor'), dependency('y', 'major')),
+  { errors: [{ message: 'auto-merge disabled' }] },
+  { data: { enablePullRequestAutoMerge: null } },
+])('requires GitHub confirmation %#', async (response) => {
+  const { request, run } = setup();
+  request.mockReturnValueOnce(response);
+  await expect(run()).rejects.toThrow(/did not confirm/);
+});
+
+it('rechecks pending requests with read access only and does not enable twice', async () => {
+  const { gate, pr, request, run, calls } = setup();
+  pr.auto_merge = { merge_method: 'squash' };
+  await run();
+  await gate();
+  expect(request).not.toHaveBeenCalled();
+  expect(calls).toContain(`commits/${sha}?per_page=100`);
+});
+
+it('allows CI on a manual major update but blocks a pending request for it', async () => {
+  const { gate, pr, commit, request, run } = setup();
+  commit.commit.message = trailer(dependency('foo', 'minor'), dependency('bar', 'major'));
+  await run();
+  await gate();
+  pr.auto_merge = { merge_method: 'squash' };
+  await expect(gate()).rejects.toThrow(/manual review/);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('stops if GitHub omits the reservation state', async () => {
+  const { gate, run, pr, request } = setup();
+  pr.auto_merge = undefined;
+  await expect(gate()).rejects.toThrow(/status/);
+  await expect(run()).rejects.toThrow(/status/);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
   trailer(dependency('x', 'patch'), '- dependency-name: y'),
   trailer(dependency('x', 'patch').replace('7.2.1', sha)),
   trailer(dependency('x', 'unknown')),
   'Bump patch',
-])('leaves ambiguous or major updates for manual review %#', async (message) => {
-  const { run, merge, commit } = setup();
+])('rejects ambiguous metadata %#', async (message) => {
+  const { commit, request, run } = setup();
   commit.commit.message = message;
   await run();
-  expect(merge).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
 });
 
-it.each([
-  (f: ReturnType<typeof setup>) => {
-    f.pr.user.id = 1;
-  },
-  (f) => {
-    f.pr.head.repo = { full_name: 'other/repo' };
-  },
-  (f) => {
-    f.pr.base.ref = 'other';
-  },
-  (f) => {
-    f.pr.commits = 2;
-  },
-  (f) => {
-    f.commit.author.id = 2;
-  },
-  (f) => {
-    f.commit.commit.verification.verified = false;
-  },
-  (f) => {
-    f.commit.committer.login = 'other';
-  },
-  (f) => {
-    f.ci.actor.id = 2;
-  },
-  (f) => {
-    f.ci.event = 'push';
-  },
-  (f) => {
-    f.ci.workflow_id = 10;
-  },
-  (f) => {
-    f.ci.conclusion = 'failure';
-  },
-  (f) => {
-    f.ci.pull_requests[0].head.sha = old;
-  },
-  (f) => {
-    f.commit.parents[0].sha = 'c'.repeat(40);
-  },
-  (f) => {
-    f.runs.push({ ...f.ci, id: 31, status: 'in_progress' });
-  },
-  (f) => {
-    f.jobs[0].head_sha = old;
-  },
-  (f) => {
-    f.jobs[0].run_id = 55;
-  },
-  (f) => {
-    f.jobs[1].conclusion = 'skipped';
-  },
-  (f) => {
-    f.jobs[0].conclusion = 'failure';
-  },
-  (f) => {
-    f.jobs.pop();
-  },
-  (f) => {
-    f.jobs[1].name = f.jobs[0].name;
-  },
-  (f) => {
-    f.scan.conclusion = 'failure';
-  },
-  (f) => {
-    f.file.filename = 'other.ts';
-  },
-  (f) => {
-    f.pr.mergeable_state = 'blocked';
-  },
-  (f) => {
-    f.main.object.sha = 'd'.repeat(40);
-  },
-  (f) => {
-    f.scan.status = 'queued';
-    f.sleep.mockImplementationOnce(async () => {
-      f.pr.head.sha = old;
-      f.scan.status = 'completed';
-    });
-  },
-] satisfies ((f: ReturnType<typeof setup>) => void)[])(
-  'rejects untrusted, stale or failed updates %#',
-  async (change) => {
+type Fixture = ReturnType<typeof setup>;
+const rejected: Record<string, (f: Fixture) => void> = {
+  impostor: (f) => Object.assign(f.pr.user, { id: 1 }),
+  fork: (f) => Object.assign(f.pr.head, { repo: { full_name: 'other/repo' } }),
+  'non-main base': (f) => Object.assign(f.pr.base, { ref: 'other' }),
+  draft: (f) => Object.assign(f.pr, { draft: true }),
+  closed: (f) => Object.assign(f.pr, { state: 'closed' }),
+  'multiple commits': (f) => Object.assign(f.pr, { commits: 2 }),
+  'missing file': (f) => Object.assign(f.pr, { changed_files: 2 }),
+  'wrong head': (f) => Object.assign(f.pr.head, { sha: old }),
+  'wrong commit': (f) => Object.assign(f.commit, { sha: old }),
+  'multiple parents': (f) => f.commit.parents.push({ sha }),
+  'different parent': (f) => Object.assign(f.commit.parents[0], { sha }),
+  'untrusted author': (f) => Object.assign(f.commit.author, { id: 1 }),
+  unsigned: (f) => Object.assign(f.commit.commit.verification, { verified: false }),
+  'unexpected committer': (f) => Object.assign(f.commit.committer, { login: 'other' }),
+  'unrelated file': (f) => Object.assign(f.file, { filename: 'other.ts' }),
+  'new main': (f) => Object.assign(f.main.object, { sha }),
+};
+it.each(Object.entries(rejected))(
+  'refuses %s both at request and at the CI gate',
+  async (_reason, change) => {
     const f = setup();
     change(f);
     await f.run();
-    expect(f.merge).not.toHaveBeenCalled();
+    f.pr.auto_merge = { merge_method: 'squash' };
+    await expect(f.gate()).rejects.toThrow(/manual review/);
+    expect(f.request).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  { event: 'push' },
+  { workflow_id: 1 },
+  { actor: { ...bot, id: 1 } },
+  { head_repository: { full_name: 'other/repo' } },
+  { head_branch: 'malicious' },
+  { head_sha: old },
+  { path: 'other.yml' },
+])('ignores untrusted triggers %#', async (fields) => {
+  const { ci, run, calls } = setup();
+  Object.assign(ci, fields);
+  await run();
+  expect(calls).toEqual([]);
+});
 
 it.each([
   ['v7.1.0', 'v6.1.0'],
   ['v7.2.1', 'v7.3.0'],
   ['v7.2.1', ''],
   ['+      - uses:', '+      - run:'],
+  ['@@', ''],
 ])('checks every pinned action diff %#', async (from, to) => {
-  const { run, file, merge } = setup(true);
-  file.patch = file.patch.replace(from, to);
+  const { run, file, request } = setup(true);
+  file.patch = from === '@@' ? undefined : file.patch?.replace(from, to);
   await run();
-  expect(merge).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
 });

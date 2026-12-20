@@ -1,27 +1,25 @@
-name: Merge Dependabot updates
+name: Enable Dependabot auto-merge
 
 on:
   workflow_run:
     workflows: [CI]
-    types: [completed]
+    types: [requested]
 
 permissions: {}
 
 jobs:
-  merge:
+  enable:
     if: >-
       github.repository == 'ergofriend/new-tab-lineup' &&
       github.event.workflow_run.workflow_id == 452547681 &&
       github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.actor.id == 49699333
     runs-on: ubuntu-24.04
-    timeout-minutes: 13
+    timeout-minutes: 5
     permissions:
-      actions: read
       contents: write
-      pull-requests: read
+      pull-requests: write
     steps:
       # workflow_run uses the default branch SHA. Never check out the PR or load its artifacts.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,7 +30,7 @@ jobs:
         with:
           node-version-file: '.node-version'
           package-manager-cache: false
-      - name: Verify Dependabot metadata and both checks before merging
+      - name: Request auto-merge for eligible updates while the required CI gate runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/dependabot-merge.ts

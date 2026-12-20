@@ -16,12 +16,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Default setup can omit PRs that change only package manifests and lockfiles.
+  # Default setup can omit manifest-only PRs. Keep these checks local to this run.
   dependency-codeql:
     name: Dependency CodeQL (${{ matrix.language }})
-    if: >-
-      (github.event_name == 'pull_request' && github.event.pull_request.user.id == 49699333) ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -77,9 +75,9 @@ jobs:
 
       - name: Detect documentation-only changes
         id: changes
-        if: matrix.task != 'verify' && github.event_name != 'workflow_dispatch' && !github.event.forced
+        if: matrix.task != 'verify' && github.event_name == 'push' && !github.event.forced
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.before }}
         run: |
           # A missing base or an error in git diff must still run both browsers.
           if git diff --quiet "$BASE_SHA" HEAD -- . ':(exclude)docs/**' ':(exclude)README.md' ':(exclude)AGENTS.md'; then
@@ -136,3 +134,40 @@ jobs:
           pnpm test:e2e | tee "$RUNNER_TEMP/e2e.tap"
           test "$(awk '/^# pass / {print $3}' "$RUNNER_TEMP/e2e.tap")" -ge "$MIN_PASSES"
           grep -qx '# skipped 0' "$RUNNER_TEMP/e2e.tap"
+
+  # Rulesets accept a skipped job. Always report the outcome of both matrices.
+  gate:
+    name: CI gate
+    if: always()
+    needs: [check, dependency-codeql]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Require all checks for this event
+        env:
+          CHECKS: ${{ needs.check.result }}
+          CODEQL: ${{ needs.dependency-codeql.result }}
+          EXPECTED_CODEQL: ${{ github.event_name == 'push' && 'skipped' || 'success' }}
+        run: |
+          echo "Verify and E2E: $CHECKS. CodeQL: $CODEQL (expected $EXPECTED_CODEQL)."
+          test "$CHECKS" = success
+          test "$CODEQL" = "$EXPECTED_CODEQL"
+      # Recheck queued updates with trusted code, without installing PR dependencies.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.id == 49699333
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.id == 49699333
+        with:
+          node-version-file: '.node-version'
+          package-manager-cache: false
+      - name: Recheck Dependabot auto-merge eligibility
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.id == 49699333
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/dependabot-merge.ts

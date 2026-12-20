@@ -12,15 +12,19 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 ## Dependency updates
 
-Dependabot checks npm (pnpm) and GitHub Actions monthly. Dependabot PRs and manual CI runs on `main` run two extra read-only CodeQL jobs for Actions and JavaScript/TypeScript. They check local SARIF reports without uploading them, so GitHub's default setup stays enabled even when it skips a lockfile-only PR.
+Dependabot checks npm (pnpm) and GitHub Actions monthly. The merge workflow requests auto-merge on a new PR CI run (`workflow_run: requested`). Rerunning the same CI run leaves manually disabled auto-merge off.
 
-After successful PR CI, the merge workflow verifies both CodeQL jobs and waits up to ten minutes for any matching default scan already in progress. It reads only trusted code from the default branch and never installs PR dependencies.
+Automatic squash merges require one verified Dependabot commit on current `main`, only patch or minor updates, and matching version comments for action pins. The read-only `CI gate` rechecks queued updates using the PR's base revision. Review major or ambiguous updates manually. Ask Dependabot to rebase stale PRs. Releases and store submissions remain manual.
 
-Automatic squash merges require one verified Dependabot commit on current `main`, with every update marked patch or minor. Action pins must also have matching version comments. Major, ambiguous, stale or unscanned updates need manual review. Rebase stale PRs through Dependabot before retrying. If the CI or CodeQL workflows are recreated, verify their IDs before updating the merge gate. Releases and store submissions remain manual.
+## Required checks
+
+Enable squash merging and auto-merge in the repository settings. After `CI gate` runs on `main`, add a separate branch ruleset targeting `main`. Require `CI gate` from **GitHub Actions** and require branches to be up to date before merging. Limit the direct-push bypass to the owner. Keep the existing history and release-tag protections separate.
+
+PRs and manual CI runs, including [patch release candidates](RELEASE.md#automated-github-release-workflow), must pass Verify, three E2E jobs and two dedicated CodeQL scans (Actions and JavaScript/TypeScript). The scans reject incomplete reports and findings locally without uploading SARIF. Pushes to `main` skip these scans. GitHub's default CodeQL setup runs independently, and the gate does not poll it.
 
 ## Run dashboard E2E tests
 
-CI runs four jobs in parallel. One verifies code, one tests Chromium and two split the Firefox test files using Node's test runner. Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 35 tests and the Firefox jobs must pass at least 20 and 15 respectively, with no skips. Changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. Manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 35 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 20 and 15 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 

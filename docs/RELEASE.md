@@ -26,13 +26,15 @@ Open both extension ZIPs. Each must contain `manifest.json` at the root, `newtab
 
 On GitHub, open **Actions → Patch release → Run workflow**, select `main`, and enter the next patch version without a `v` (for example, `0.2.1` after `v0.2.0`). This publishes a **GitHub Release only**. No store credentials or personal access token are needed.
 
-1. The workflow checks the current `main` revision and latest stable release, then updates only `package.json` using GitHub's commit API with an expected branch head.
-2. It dispatches CI on `main`, waits for the returned run ID and checks the exact commit before creating a new tag. It never moves a tag.
+1. The workflow checks the current `main` revision and latest stable release, then updates only `package.json` on a temporary `release-check-<run-id>-<attempt>` branch.
+2. It runs CI on that branch and verifies the run ID and commit. Once `CI gate` passes, it advances `main` to the tested commit, creates the tag and deletes the temporary branch in one operation. If `main` moved, the candidate changed or the tag already exists, the operation fails.
 3. It dispatches Release on that tag with the successful CI run ID and waits for publication. These explicit dispatches are necessary because [pushes made with the workflow token do not trigger workflows](https://docs.github.com/en/actions/concepts/security/github_token).
 
-If interrupted, check the child runs linked in the log and the Releases page first. If the tag has no published release or partial draft and no child run is still active, start a **new** Patch release run on `main` with the **same** target version. It reuses an existing bump and reruns CI. An existing tag must point to that exact revision. If it points elsewhere or a partial draft exists, inspect the original run before proceeding. Never retarget a published tag.
+If interrupted, check the child runs linked in the log and the Releases page first. If the tag has no published release or partial draft and no child run is still active, start a **new** Patch release run on `main` with the **same** target version. If the version bump already reached `main`, it reruns CI there. Otherwise it prepares a fresh candidate. An existing tag must point to that exact revision. If it points elsewhere or a partial draft exists, inspect the original run before proceeding. Never retarget a published tag.
 
 ### Local alternative
+
+Only the repository owner can use the direct-push exception for an untested commit. Prefer **Patch release** to run the required checks before updating `main`.
 
 From a clean, up-to-date `main` checkout, run `pnpm check` first, then bump `package.json`, create the release commit, and tag `vX.Y.Z` in one step with `pnpm version` (`patch`, `minor`, or `major`; add `-m "chore: bump version to %s"` if you want a custom commit message). Push the branch and tag to trigger `.github/workflows/release.yml`:
 

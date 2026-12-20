@@ -23,6 +23,8 @@ jobs:
     permissions:
       contents: write
       actions: write
+    env:
+      REPOSITORY_NODE_ID: ${{ github.event.repository.node_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,8 +33,15 @@ jobs:
         with:
           node-version-file: '.node-version'
           package-manager-cache: false
-      - name: Bump package.json, run CI, tag and publish
+      - name: Check the version commit, fast-forward main, tag and publish
+        id: patch
         env:
           GH_TOKEN: ${{ github.token }}
           NEXT_VERSION: ${{ inputs.version }}
         run: node scripts/ci/patch-release.ts
+      - name: Remove the unchanged candidate after failure or cancellation
+        if: always() && steps.patch.outputs.candidate_sha != '' && steps.patch.outputs.promoted != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ steps.patch.outputs.candidate_sha }}
+        run: node scripts/ci/patch-release.ts --cleanup
