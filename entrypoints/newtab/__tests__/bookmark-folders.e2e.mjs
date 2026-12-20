@@ -1,8 +1,13 @@
 /* oxlint-disable no-await-in-loop -- Focus and viewport changes share one page. */
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, firefox, expect } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
+import { engines } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+
+function clipped(el) {
+  return el.scrollWidth > el.clientWidth;
+}
 
 function seed() {
   const api = globalThis.browser;
@@ -46,21 +51,27 @@ function seed() {
   api.tabs.create = api.tabs.update = ({ url }) => globalThis.opened.push(url);
   localStorage.setItem('clean-new-tab:saved-category:private', 'untouched');
 }
-for (const engine of [chromium, firefox]) {
+for (const engine of engines) {
   const chrome = engine === chromium;
   const name = chrome ? 'chrome' : 'firefox';
   const build = chrome ? 'chrome-mv3' : 'firefox-mv2';
+  // Share the process, but keep storage, permissions and clocks isolated per test.
+  let browser;
+  test.after(async () => browser?.close());
+
   async function withDemo(run, hasTouch = false, demoSites = sites) {
-    const browser = await engine.launch(chrome ? { channel: process.env.CHROME_CHANNEL } : {});
-    try {
+    if (!browser?.isConnected()) {
+      browser = await engine.launch(chrome ? { channel: process.env.CHROME_CHANNEL } : {});
       console.log(name, browser.version());
-      const context = await browser.newContext({
-        viewport: { width: 1440, height: 1000 },
-        locale: 'ja',
-        colorScheme: 'light',
-        hasTouch,
-        reducedMotion: 'reduce',
-      });
+    }
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 1000 },
+      locale: 'ja',
+      colorScheme: 'light',
+      hasTouch,
+      reducedMotion: 'reduce',
+    });
+    try {
       const page = await context.newPage();
       context.setDefaultTimeout(5000);
       const errors = [];
@@ -91,7 +102,7 @@ for (const engine of [chromium, firefox]) {
       await run(page);
       expect(errors).toEqual([]);
     } finally {
-      await browser.close();
+      await context.close();
     }
   }
 
@@ -277,8 +288,9 @@ for (const engine of [chromium, firefox]) {
           capture: true,
         }),
       );
+      await page.clock.install();
       await row.tap();
-      await page.waitForTimeout(550);
+      await page.clock.fastForward(550);
       await expect(page.locator('#url-tooltip')).toBeHidden();
     }, true),
   );
@@ -297,9 +309,11 @@ for (const engine of [chromium, firefox]) {
         await page.locator('#open-settings').click();
         await page.locator('#show-urls').check();
         await page.locator('#close-settings').click();
-        const clipped = (el) => el.scrollWidth > el.clientWidth;
+        await page.clock.install();
         const checkRow = async (row, overflow) => {
           await row.hover();
+          // Cross the 500 ms preview delay even when no tooltip should appear.
+          await page.clock.fastForward(550);
           const address = await row.getAttribute('aria-description');
           await expect(row).toHaveAccessibleDescription(address);
           expect(await row.locator('.item-url').evaluate(clipped)).toBe(overflow);
@@ -308,7 +322,6 @@ for (const engine of [chromium, firefox]) {
           } else {
             expect(await row.locator('.item-title').evaluate(clipped)).toBe(true);
             await expect(row.locator('.item-url')).not.toContainText('https://');
-            await page.waitForTimeout(550);
             await expect(tip).toBeHidden();
           }
         };
@@ -344,14 +357,15 @@ for (const engine of [chromium, firefox]) {
         const short = rows.nth(1);
         const long = rows.first();
         const toggle = () => page.locator('#show-urls').evaluate((el) => el.click());
+        await page.clock.install();
         await short.hover();
         await toggle();
-        await page.waitForTimeout(550);
+        await page.clock.fastForward(550);
         await expect(tip).toBeHidden();
         await long.hover();
         await page.setViewportSize({ width: 690, height: 1000 });
         await long.hover();
-        await page.waitForTimeout(550);
+        await page.clock.fastForward(550);
         await expect(tip).toBeHidden();
         await page.setViewportSize({ width: 1440, height: 1000 });
         await long.hover();
@@ -372,11 +386,11 @@ for (const engine of [chromium, firefox]) {
         await toggle();
         await expect(tip).toBeHidden();
         await page.mouse.move(1, 1);
-        await page.waitForTimeout(350);
+        await page.clock.fastForward(350);
         await page.setViewportSize({ width: 1440, height: 1000 });
         await long.hover();
         await long.evaluate((el) => el.replaceWith(el.cloneNode(true)));
-        await page.waitForTimeout(550);
+        await page.clock.fastForward(550);
         await expect(tip).toBeHidden();
       },
       false,

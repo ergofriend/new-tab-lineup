@@ -1,7 +1,8 @@
 // Run after building both targets with node --test.
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, firefox, expect } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
+import { engines } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 function seed() {
@@ -25,7 +26,7 @@ function seed() {
   };
 }
 
-for (const engine of [chromium, firefox]) {
+for (const engine of engines) {
   const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
   test(
     engine.name() + ' keeps all entries available in equal-height scrollable cards',

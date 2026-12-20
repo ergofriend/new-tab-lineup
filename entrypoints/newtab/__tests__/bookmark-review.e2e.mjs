@@ -1,7 +1,8 @@
 /* oxlint-disable no-await-in-loop -- Sequential browser interactions share a page. */
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, firefox, expect } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
+import { engines } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 /* oxlint-disable unicorn/consistent-function-scoping -- Serialized by addInitScript. */
@@ -112,7 +113,7 @@ function seed() {
     if (url === state.failedURL) throw Error('bad link');
   };
 }
-for (const engine of [chromium, firefox]) {
+for (const engine of engines) {
   const chrome = engine === chromium;
   const name = chrome ? 'chrome' : 'firefox';
   test(name + ' bookmark review', async (t) => {

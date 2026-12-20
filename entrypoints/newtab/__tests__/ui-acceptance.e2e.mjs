@@ -1,7 +1,8 @@
 /* oxlint-disable no-await-in-loop -- Browser interactions and subtests share a session and run in order. */
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, firefox, expect } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
+import { engines } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 function mockUpdates() {
@@ -39,7 +40,7 @@ function contrast(row) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-for (const engine of [chromium, firefox]) {
+for (const engine of engines) {
   test(engine.name() + ' UI acceptance', async (t) => {
     const browser = await engine.launch(
       engine === chromium ? { channel: process.env.CHROME_CHANNEL } : {},

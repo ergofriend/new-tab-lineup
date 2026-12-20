@@ -1,7 +1,8 @@
 // Run with node --test after building both targets.
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, firefox, expect } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
+import { engines } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 function configureSessions() {
@@ -44,7 +45,7 @@ async function swipeUp(page, box) {
   await session.detach();
 }
 
-for (const engine of [chromium, firefox]) {
+for (const engine of engines) {
   const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
   test(engine.name() + ' respects card scrolling across tablet breakpoints', async () => {
     const browser = await engine.launch(

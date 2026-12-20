@@ -10,7 +10,9 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 ## Run dashboard E2E tests
 
-CI builds both targets once and runs every `*.e2e.mjs` suite against those builds. Run the same checks locally from the repository root:
+CI runs code verification, Chromium E2E and Firefox E2E in parallel. Each browser job builds and installs only its own target and requires at least 35 passing tests with no skips. Changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. Manual runs, force pushes and changes without a known base always exercise both browsers.
+
+Run both browsers locally from the repository root:
 
 ```sh
 pnpm build
@@ -22,7 +24,7 @@ pnpm test:e2e
 
 On PowerShell, use `$env:CHROME_CHANNEL = 'chromium'` in place of `export`. The Chromium channel runs the full browser in headless mode so keyboard focus matches the desktop browser. On Ubuntu, add `--with-deps` to the install command to install system libraries and Japanese fonts as CI does.
 
-Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Each file exercises both browsers. Node runs up to two files at a time to limit concurrent browser launches.
+Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Node runs up to two files at a time to limit concurrent browser launches. To reproduce one CI job, set `E2E_BROWSER=chromium` or `E2E_BROWSER=firefox` before `pnpm test:e2e`. Only that target's build and browser are required. Leave the variable unset to cover both.
 
 ## Load the extension in your Chrome profile
 

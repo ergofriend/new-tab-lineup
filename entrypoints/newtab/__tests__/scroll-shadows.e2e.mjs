@@ -1,7 +1,8 @@
 /* oxlint-disable no-await-in-loop -- Each snapshot depends on the previous scroll position. */
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, firefox, expect } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
+import { engines } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 function seed() {
@@ -55,7 +56,7 @@ async function edges(list, top, bottom) {
   }
 }
 
-for (const engine of [chromium, firefox]) {
+for (const engine of engines) {
   test(
     engine.name() + ' paints scroll shadows behind rows only on sides with more content',
     async () => {
