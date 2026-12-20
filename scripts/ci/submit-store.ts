@@ -1,24 +1,17 @@
-import { createHmac, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-
-const extensionId = 'plejaonffgfmdllgpiheakgplnbipcbn';
-const amoId = '3155734';
-const amoBase = 'https://addons.mozilla.org/api/v5/addons/';
-const cwsBase = 'https://chromewebstore.googleapis.com';
-
-class SubmissionError extends Error {}
-
-function check(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new SubmissionError(message);
-}
-
-function required(key: string): string {
-  const value = process.env[key];
-  check(value && value.trim() === value, `Check the ${key} configuration.`);
-  return value;
-}
+import {
+  amoAuthorization,
+  amoBase,
+  amoId,
+  check,
+  chromeTarget,
+  cwsBase,
+  extensionId,
+  required,
+  StoreError,
+} from './check-store-auth.ts';
 
 // Do not follow redirects, print response bodies, or retry writes after ambiguous failures.
 async function request<T>(url: string, authorization: string, body?: BodyInit): Promise<T> {
@@ -84,10 +77,7 @@ function checkChromeListing(before: ChromeStatus, version: string) {
 }
 
 async function chrome(version: string, zip: File) {
-  const publisher = required('CWS_PUBLISHER_ID');
-  check(/^[A-Za-z0-9_-]+$/.test(publisher), 'Invalid Chrome publisher ID.');
-  const auth = `Bearer ${required('CWS_TOKEN')}`;
-  const path = `/v2/publishers/${publisher}/items/${extensionId}`;
+  const { auth, path } = chromeTarget();
   const status = () => request<ChromeStatus>(`${cwsBase}${path}:fetchStatus`, auth);
   checkChromeListing(await status(), version);
   const upload = await request<{ itemId: string; uploadState: string; crxVersion?: string }>(
@@ -103,7 +93,7 @@ async function chrome(version: string, zip: File) {
       'Chrome asynchronous upload failed.',
     );
     // fetchStatus does not identify the draft version for an asynchronous upload.
-    throw new SubmissionError('Check and submit the asynchronous draft manually in Chrome.');
+    throw new StoreError('Check and submit the asynchronous draft manually in Chrome.');
   }
   check(
     upload.uploadState === 'SUCCEEDED' && upload.crxVersion === version,
@@ -119,21 +109,6 @@ async function chrome(version: string, zip: File) {
     review.itemId === extensionId && ['PENDING_REVIEW', 'STAGED'].includes(review.state),
     'Check the Chrome submission status before retrying.',
   );
-}
-
-function encode(value: object) {
-  return Buffer.from(JSON.stringify(value)).toString('base64url');
-}
-
-function amoAuthorization() {
-  const iat = Math.floor(Date.now() / 1000);
-  const header = encode({ alg: 'HS256', typ: 'JWT' });
-  const claims = encode({ iss: required('AMO_ISSUER'), jti: randomUUID(), iat, exp: iat + 120 });
-  const payload = `${header}.${claims}`;
-  const signature = createHmac('sha256', required('AMO_SECRET'))
-    .update(payload)
-    .digest('base64url');
-  return `JWT ${payload}.${signature}`;
 }
 
 type Validation = {
@@ -197,7 +172,7 @@ export async function submitStore(store: string) {
   if (store === 'chrome') await chrome(version, await archive('chrome'));
   else if (store === 'firefox')
     await firefox(version, await archive('firefox'), await archive('sources'));
-  else throw new SubmissionError('Specify chrome or firefox.');
+  else throw new StoreError('Specify chrome or firefox.');
   console.log(`Submitted ${store} ${tag}. Check the store dashboard for review status.`);
 }
 
@@ -206,7 +181,7 @@ if (import.meta.main) {
     await submitStore(process.argv[2]);
   } catch (error) {
     console.error(
-      error instanceof SubmissionError
+      error instanceof StoreError
         ? error.message
         : 'Store submission interrupted. Check the store dashboard before retrying.',
     );

@@ -1,6 +1,26 @@
 # Submit a verified release to the stores
 
-Use **Actions → Submit to stores → Run workflow** on `main`. Choose a published tag such as `vX.Y.Z` and `chrome`, `firefox`, or `both`. Keep **Verify only** checked for the first run. Verification contacts GitHub only. It does not access store credentials or test their configuration.
+Use **Actions → Submit to stores → Run workflow** on `main`. Select `chrome`, `firefox`, or `both` and choose one mode.
+
+| Mode               | Tag         | Effect                                                                                                            |
+| ------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| `verify` (default) | Required    | Check release assets on GitHub without accessing store credentials.                                               |
+| `auth`             | Leave blank | Check access to the selected stores without downloading or uploading packages.                                    |
+| `submit`           | Required    | Verify the release and send it for review. Chrome waits for manual publication. Firefox can go live after review. |
+
+The `mode` choice replaces the old `dry_run` input. Update CLI invocations from `dry_run=true` to `mode=verify` and from `dry_run=false` to `mode=submit`.
+
+## Check store access
+
+After setup, run this check even if no signed release is available yet.
+
+```sh
+gh workflow run submit-stores.yml --ref main -f mode=auth -f store=both
+```
+
+The two checks run independently in their own environments. Chrome uses a short-lived `chromewebstore.readonly` token to [fetch the extension status](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/fetchStatus). Firefox uses the authenticated [AMO author listing](https://mozilla.github.io/addons-server/topics/api/addons#list) to confirm the account has access to add-on `3155734`. These checks use GET requests to the stores and never run submission code. Success confirms read access only. It does not prove that a future upload will be accepted.
+
+## Verify a release
 
 A [tagged release](RELEASE.md) must have GitHub build provenance for both browser ZIPs, the review source ZIP, and `SHA256SUMS.txt`. Releases through v0.2.0 lack this evidence. Use a new tag or the manual dashboard process for those versions. Do not move a tag or replace its assets to bypass a failed check.
 
@@ -45,7 +65,7 @@ Use an AMO account authorized for [New Tab Lineup](https://addons.mozilla.org/fi
 
 Check the existing listing, screenshots, declarations and privacy policy manually. The workflow updates packages only. Coordinate with other publishers to avoid concurrent dashboard changes, especially unsent Chrome drafts. Chrome's publish request targets the current draft and cannot specify a version.
 
-Run the workflow again on `main` with the same tag, select the intended store and **uncheck Verify only**. Each selected job independently re-verifies the assets before requesting or using credentials.
+Run the workflow again on `main` with the same tag, select the intended store and choose **submit**. Each selected job independently re-verifies the assets before requesting or using credentials.
 
 - **Chrome** uploads the ZIP, checks the returned ID and version, and requests `STAGED_PUBLISH` with validation warnings blocked. Approval leaves the release on hold. Publish it separately in the dashboard. If upload processing is asynchronous, the status API cannot confirm the draft version. The job stops before submission. Check the draft in the dashboard and submit it manually if correct.
 - **Firefox** uploads the listed package, waits for [AMO validation](https://mozilla.github.io/addons-server/topics/api/addons/#upload-detail) including duplicate version checks, and attaches the matching source ZIP when creating the version. **The extension can become public automatically after approval.** There is no second confirmation in this workflow.
