@@ -399,6 +399,9 @@ describe('Sonner toast stack, swipe physics, and bookmarks bar', () => {
     expect(cancelActiveToastSwipe(document.body)).toBe(true);
     expect(li2.dataset.swiping).toBe('false');
     expect(li2.style.getPropertyValue('--swipe-y')).toBe('0px');
+    expect(cancelActiveToastSwipe(document.body)).toBe(false);
+    li2.dispatch('pointerup', { pointerId: 2, pointerType: 'mouse', clientY: 280 });
+    expect(onDismiss).not.toHaveBeenCalledWith('t2', { swipeOut: true });
 
     const removed = markToastRemoving(document.body, 't1', { swipeOut: true });
     expect(removed).toBe(li1);

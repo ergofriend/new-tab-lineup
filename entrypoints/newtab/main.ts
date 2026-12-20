@@ -287,19 +287,43 @@ for (const list of [openTabsList, closedTabsList, topSitesList]) watchList(list)
 const openTabsCount = getRequiredElement('open-tabs-count', HTMLElement);
 const closedTabsCount = getRequiredElement('closed-tabs-count', HTMLElement);
 const topSitesCount = getRequiredElement('top-sites-count', HTMLElement);
+
+function readDashboardSetting(key: string, current: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return current;
+  }
+}
+function saveDashboardSetting(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    settingsFailed();
+    return false;
+  }
+}
+
 const topLimit = getRequiredElement('top-sites-limit', HTMLSelectElement);
 const topLimitKey = 'clean-new-tab:top-sites-limit';
+let appliedTopLimit = topLimit.value;
 function restoreTopLimit() {
-  const stored = localStorage.getItem(topLimitKey);
-  topLimit.value = Array.from(topLimit.options).some((option) => option.value === stored)
+  const stored = readDashboardSetting(topLimitKey, appliedTopLimit);
+  appliedTopLimit = Array.from(topLimit.options).some((option) => option.value === stored)
     ? String(stored)
     : '12';
+  topLimit.value = appliedTopLimit;
 }
 if (supportsTopSitesLimit()) {
   restoreTopLimit();
   topLimit.hidden = false;
   topLimit.addEventListener('change', () => {
-    localStorage.setItem(topLimitKey, topLimit.value);
+    if (!saveDashboardSetting(topLimitKey, topLimit.value)) {
+      topLimit.value = appliedTopLimit;
+      return;
+    }
+    appliedTopLimit = topLimit.value;
     void refreshTopSites();
   });
   window.addEventListener('storage', (event) => {
@@ -372,12 +396,6 @@ function drawFileUrlToasts(): void {
     },
     onDismiss: (id, options) => {
       dismissFileUrlToast(id, options);
-    },
-    onSwipeStart: () => {
-      pauseAllToasts('press');
-    },
-    onSwipeEnd: () => {
-      resumeAllToasts('press');
     },
   });
   syncToasterExpanded();
@@ -477,6 +495,7 @@ toasterEl.addEventListener('pointerleave', (event) => {
     resumeAllToasts('hover');
   }
 });
+// Escape can cancel a swipe while the pointer is still down.
 toasterEl.addEventListener('pointerdown', () => {
   if (toastStack.length > 0) {
     pauseAllToasts('press');
@@ -835,37 +854,40 @@ document.addEventListener('keydown', (event) => {
     return;
   }
 
-  if (
-    event.isComposing ||
-    (event.target instanceof Element && event.target.closest('#saved-section'))
-  )
-    return;
+  if (event.isComposing || event.keyCode === 229) return;
 
-  if (event.key === 'Escape' && cancelActiveToastSwipe(toasterEl)) {
-    event.preventDefault();
-    return;
+  const inSaved = event.target instanceof Element && savedSection.contains(event.target);
+  if (event.key === 'Escape') {
+    if (cancelActiveToastSwipe(toasterEl)) {
+      event.preventDefault();
+      return;
+    }
+
+    const toastFocused = toastStack.length > 0 && toasterEl.contains(document.activeElement);
+    if (searchInput.value && !inSaved && !toastFocused) {
+      event.preventDefault();
+      searchInput.value = '';
+      clearSearchState();
+      return;
+    }
+
+    if (toastStack.length > 0) {
+      event.preventDefault();
+      dismissFileUrlToast(toastStack[0].id);
+      return;
+    }
   }
 
-  if (
-    event.key === 'Escape' &&
-    toastStack.length > 0 &&
-    toasterEl.contains(document.activeElement)
-  ) {
-    event.preventDefault();
-    dismissFileUrlToast(toastStack[0].id);
-    return;
-  }
-
-  if (event.key === 'Escape' && searchInput.value) {
-    event.preventDefault();
-    searchInput.value = '';
-    clearSearchState();
-    return;
-  }
-
-  if (event.key === 'Escape' && toastStack.length > 0) {
-    event.preventDefault();
-    dismissFileUrlToast(toastStack[0].id);
+  if (inSaved) {
+    if (event.key === 'ArrowLeft' || event.key === 'Escape') {
+      const back = event.target
+        .closest('.saved-folder')
+        ?.querySelector<HTMLButtonElement>('.folder-back');
+      if (back) {
+        event.preventDefault();
+        back.click();
+      }
+    }
     return;
   }
 
@@ -917,15 +939,21 @@ settingsDialog.addEventListener('close', () => {
 function bindDashboardSwitch(id: string, apply: (enabled: boolean) => void) {
   const control = getRequiredElement(id, HTMLInputElement);
   const key = 'clean-new-tab:' + id;
+  let enabled = control.defaultChecked;
   function restore() {
-    const stored = localStorage.getItem(key);
-    control.checked = stored === null ? control.defaultChecked : stored === 'true';
-    apply(control.checked);
+    const stored = readDashboardSetting(key, String(enabled));
+    enabled = stored === null ? control.defaultChecked : stored === 'true';
+    control.checked = enabled;
+    apply(enabled);
   }
   restore();
   control.addEventListener('change', () => {
-    apply(control.checked);
-    localStorage.setItem(key, String(control.checked));
+    if (!saveDashboardSetting(key, String(control.checked))) {
+      control.checked = enabled;
+      return;
+    }
+    enabled = control.checked;
+    apply(enabled);
   });
   window.addEventListener('storage', (event) => {
     if (event.key === key || event.key === null) restore();
@@ -1020,7 +1048,7 @@ const savedList = getRequiredElement('saved-list', HTMLElement);
 
 const savedStatus = getRequiredElement('saved-status', HTMLElement);
 
-function bindSettingMenu(id: string, save: (value: string, previous: string) => Promise<void>) {
+function bindSettingMenu(id: string, save: (value: string) => Promise<void>) {
   const trigger = getRequiredElement(id, HTMLButtonElement);
   const menu = getRequiredElement(id + '-menu', HTMLElement);
   const label = getRequiredElement(id + '-value', HTMLElement);
@@ -1120,22 +1148,29 @@ function bindSettingMenu(id: string, save: (value: string, previous: string) => 
       if (!menu.matches(':popover-open')) return;
       menu.hidePopover();
       trigger.focus();
-      const previous = trigger.value;
-      select(item.value);
-      void save(item.value, previous).catch(settingsFailed);
+      // Each setting selects its committed value when it is applied.
+      void save(item.value).catch(settingsFailed);
     });
   return select;
 }
-const showPageLimit = bindSettingMenu('saved-limit', async (value, previous) => {
-  if (value === previous) return;
+// A second choice can restore the displayed limit while the first write is pending.
+let pendingLimit: Promise<void> | undefined;
+const showPageLimit = bindSettingMenu('saved-limit', async (value) => {
   const limit = Number(value);
-  if (limit === 3 || limit === 5 || limit === 10) {
-    const request = ++limitRequest;
-    await savePageLimit(limit);
-    // Extension storage may already have notified us. Local storage skips this tab.
-    if (request === limitRequest) applyLimit(limit);
-  }
+  if (limit !== 3 && limit !== 5 && limit !== 10) return;
+  if (!pendingLimit && limit === pageLimit) return;
+  const settled = persistLimit(limit).catch(settingsFailed);
+  pendingLimit = settled;
+  await settled;
+  if (pendingLimit === settled) pendingLimit = undefined;
 });
+async function persistLimit(limit: PageLimit) {
+  if (pendingLimit) await pendingLimit;
+  const request = ++limitRequest;
+  await savePageLimit(limit);
+  // Extension storage may already have notified us. Local storage skips this tab.
+  if (request === limitRequest) applyLimit(limit);
+}
 function attachBackdropDismiss(dialogEl: HTMLDialogElement): void {
   let pointerDownOnBackdrop = false;
   function onBackdrop(event: MouseEvent) {
@@ -1350,7 +1385,6 @@ function settingsFailed() {
   announceSavedStatus('表示設定を保存できませんでした', 'Could not save view settings', {
     tone: 'error',
   });
-  drawSaved();
 }
 
 const manage = getRequiredElement('manage-bookmarks', HTMLButtonElement);
@@ -1572,24 +1606,6 @@ function drawSaved() {
   }
 }
 
-savedSection.addEventListener('keydown', (event) => {
-  if (event.isComposing || !(event.target instanceof Element) || event.target.closest('dialog'))
-    return;
-  if (event.key === 'Escape' && toastStack.length) {
-    event.preventDefault();
-    dismissFileUrlToast(toastStack[0].id);
-    return;
-  }
-  if (event.key === 'ArrowLeft' || event.key === 'Escape') {
-    const back = event.target
-      .closest('.saved-folder')
-      ?.querySelector<HTMLButtonElement>('.folder-back');
-    if (back) {
-      event.preventDefault();
-      back.click();
-    }
-  }
-});
 onPageLimitChanged(() => void refreshLimit());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void refreshLimit();

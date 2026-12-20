@@ -51,6 +51,47 @@ function seed() {
   api.tabs.create = api.tabs.update = ({ url }) => globalThis.opened.push(url);
   localStorage.setItem('clean-new-tab:saved-category:private', 'untouched');
 }
+
+async function choose(page, id, value) {
+  await page.locator('#' + id).click();
+  await page.locator('#' + id + '-menu [value="' + value + '"]').click();
+}
+
+async function expectSelection(page, id, value, label) {
+  await expect(page.locator('#' + id)).toHaveJSProperty('value', value);
+  await expect(page.locator('#' + id + '-value')).toHaveText(label);
+  await expect(page.locator('#' + id + '-menu [aria-checked=true]')).toHaveAttribute(
+    'value',
+    value,
+  );
+}
+
+async function failPreferenceWrites(page) {
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    };
+    globalThis.browser.storage.local.set = async () => {
+      throw new Error('Storage full');
+    };
+  });
+  await page.locator('#open-settings').click();
+}
+
+async function swipeError(page) {
+  await failPreferenceWrites(page);
+  await choose(page, 'theme', 'dark');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#settings-dialog')).toBeHidden();
+  const toast = page.locator('.toast');
+  await toast.locator('.toast-message').hover();
+  const box = await toast.locator('.toast-message').boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 12, { steps: 4 });
+  await expect(toast).toHaveAttribute('data-swiping', 'true');
+  return toast;
+}
+
 for (const engine of engines) {
   const chrome = engine === chromium;
   const name = chrome ? 'chrome' : 'firefox';
@@ -84,6 +125,111 @@ for (const engine of engines) {
       await context.close();
     }
   }
+
+  for (const [id, value] of [
+    ['theme', 'dark'],
+    ['ui-language', 'en'],
+    ['saved-limit', '3'],
+  ]) {
+    test(name + ' keeps the applied ' + id + ' when saving fails', () =>
+      withDemo(async (page) => {
+        await failPreferenceWrites(page);
+        await choose(page, id, value);
+        await expect(page.locator('.toast-message')).toHaveText('表示設定を保存できませんでした');
+        await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+        await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+        expect(
+          await page.evaluate(() => [
+            localStorage.getItem('clean-new-tab:theme'),
+            localStorage.getItem('clean-new-tab:language'),
+          ]),
+        ).toEqual([null, 'ja']);
+        await expectSelection(page, 'theme', 'system', 'システムに合わせる');
+        await expectSelection(page, 'ui-language', 'ja', '日本語');
+        await expectSelection(page, 'saved-limit', '5', '5行');
+        await expect(page.locator('#saved-list')).toHaveCSS('--visible-rows', '5');
+      }),
+    );
+  }
+
+  for (const [next, fail] of [
+    ['5', false],
+    ['10', true],
+  ]) {
+    test(
+      name + ' saves the last row choice 5 → 3 → ' + next + (fail ? ' after a late failure' : ''),
+      () =>
+        withDemo(async (page) => {
+          await page.evaluate((rejectFirst) => {
+            const local = globalThis.browser.storage.local;
+            local.set = async (data) => {
+              if (data['saved-page-limit'] === 3) {
+                await new Promise((resolve) => {
+                  globalThis.finishFirst = resolve;
+                });
+                if (rejectFirst) throw new Error('Storage full');
+              }
+              local.get = () => data;
+            };
+          }, fail);
+          await page.locator('#open-settings').click();
+          await choose(page, 'saved-limit', '3');
+          await choose(page, 'saved-limit', next);
+          await choose(page, 'theme', 'dark');
+          await page.evaluate(() => globalThis.finishFirst());
+          if (fail)
+            await expect(page.locator('.toast-message')).toHaveText(
+              '表示設定を保存できませんでした',
+            );
+          await expect
+            .poll(() =>
+              page.evaluate(() => globalThis.browser.storage.local.get()['saved-page-limit']),
+            )
+            .toBe(Number(next));
+          await expectSelection(page, 'saved-limit', next, next + '行');
+          await expect(page.locator('#saved-list')).toHaveCSS('--visible-rows', next);
+          await expectSelection(page, 'theme', 'dark', 'ダーク');
+        }),
+    );
+  }
+
+  test(name + ' pauses a cancelled toast swipe until pointer release', () =>
+    withDemo(async (page) => {
+      await page.clock.install();
+      const toast = await swipeError(page);
+      await page.keyboard.press('Escape');
+      await expect(toast).toHaveAttribute('data-swiping', 'false');
+      await page.mouse.move(10, 10);
+      await page.clock.fastForward(7000);
+      expect(await toast.getAttribute('data-removed')).toBe('false');
+      await page.mouse.up();
+      await page.clock.fastForward(7000);
+      await expect(toast).toHaveCount(0);
+    }),
+  );
+
+  test(name + ' cancels a toast swipe before dismissing or leaving a child folder', () =>
+    withDemo(async (page) => {
+      const child = page.locator('#child-transport');
+      await child.click();
+      const toast = await swipeError(page);
+      const back = page.locator('#back-1');
+      await back.focus();
+      await expect(back).toBeFocused();
+      await back.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+      await expect(toast).toHaveAttribute('data-swiping', 'true');
+      await page.keyboard.press('Escape');
+      await expect(toast).toHaveAttribute('data-removed', 'false');
+      await expect(toast).toHaveAttribute('data-swiping', 'false');
+      await page.mouse.up();
+      await expect(back).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(toast).toHaveCount(0);
+      await expect(back).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(child).toBeFocused();
+    }),
+  );
 
   test(name + ' applies theme before startup, across tabs and on system changes', () =>
     withDemo(async (page) => {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import path from 'node:path';
 import { firefox, expect } from '@playwright/test';
-import { buildName, engines, launch, serveBuild } from './e2e-engines.mjs';
+import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 function setupDashboard({ sites: destinations, count }) {
@@ -97,8 +97,88 @@ async function checkCompactCards(page) {
   }
 }
 
+function denyStorage() {
+  const { getItem, setItem } = Object.getOwnPropertyDescriptors(Storage.prototype);
+  Storage.prototype.getItem = Storage.prototype.setItem = () => {
+    throw new DOMException('Access denied', 'SecurityError');
+  };
+  globalThis.allowStorage = () => {
+    Object.defineProperties(Storage.prototype, { getItem, setItem });
+  };
+}
+
 for (const engine of engines) {
   const build = buildName(engine);
+  test(engine.name() + ' keeps applied dashboard settings when storage is denied', async () => {
+    const browser = await launch(engine);
+    try {
+      const page = await browser.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await serveBuild(page, engine);
+      await initDemo(page, () => {
+        globalThis.browser.topSites.get = () =>
+          Array.from({ length: 25 }, (_, i) => ({
+            title: String(i),
+            url: 'https://example.org/' + i,
+          }));
+      });
+      await page.goto('http://localhost/newtab.html');
+      const rows = page.locator('#top-sites-list .item-row');
+      await expect(rows).toHaveCount(12);
+      const error = page.locator('.toast-message');
+      if (engine === firefox) {
+        const limit = page.locator('#top-sites-limit');
+        await page.evaluate(denyStorage);
+        await limit.selectOption('25');
+        expect(await limit.inputValue()).toBe('12');
+        await expect(rows).toHaveCount(12);
+        await expect(error).toHaveText('表示設定を保存できませんでした');
+        await page.keyboard.press('Escape');
+        await expect(error).toHaveCount(0);
+        await page.evaluate(() => globalThis.allowStorage());
+        await limit.selectOption('5');
+        await expect(rows).toHaveCount(5);
+        await page.evaluate(denyStorage);
+        await page.evaluate(() =>
+          window.dispatchEvent(
+            new StorageEvent('storage', { key: 'clean-new-tab:top-sites-limit' }),
+          ),
+        );
+        await limit.selectOption('25');
+        expect(await limit.inputValue()).toBe('5');
+        await expect(rows).toHaveCount(5);
+        await page.evaluate(() => globalThis.allowStorage());
+        expect(
+          await page.evaluate(() => localStorage.getItem('clean-new-tab:top-sites-limit')),
+        ).toBe('5');
+        await page.keyboard.press('Escape');
+        await expect(error).toHaveCount(0);
+      }
+      await page.locator('#open-settings').click();
+      await page.evaluate(denyStorage);
+      await page.locator('#show-open-tabs').click();
+      await page.locator('#show-urls').click();
+      await page.locator('#card-scroll').click();
+      await expect(page.locator('#show-open-tabs')).toBeChecked();
+      await expect(page.locator('#show-urls')).not.toBeChecked();
+      await expect(page.locator('#card-scroll')).toBeChecked();
+      await expect(page.locator('#open-tabs-panel')).toBeVisible();
+      await expect(page.locator('html')).not.toHaveClass(/show-urls/);
+      await expect(page.locator('#dashboard-grid')).not.toHaveClass(/expand-cards/);
+      await expect(error).toHaveText('表示設定を保存できませんでした');
+      await page.evaluate(() => globalThis.allowStorage());
+      await page.locator('#show-urls').check();
+      await expect(page.locator('html')).toHaveClass(/show-urls/);
+      expect(await page.evaluate(() => localStorage.getItem('clean-new-tab:show-urls'))).toBe(
+        'true',
+      );
+      expect(errors).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test(engine.name() + ' sizes wide dashboard cards by frequent sites', async () => {
     const browser = await launch(engine);
     try {
