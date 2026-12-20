@@ -6,6 +6,8 @@ Run `pnpm install` from the repository root. Start Chrome with `pnpm dev` or Fir
 
 Run `pnpm check` to check linting, formatting, and TypeScript types and run the unit tests.
 
+The project explicitly keeps WXT 0.20's indexed-access setting because WXT 0.21 changes the generated TypeScript defaults. Strict mode stays enabled.
+
 For store submissions, see the [release guide](RELEASE.md) and [English and Japanese listing copy](store-listing.md).
 
 ## Dependency updates

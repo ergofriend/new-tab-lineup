@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Browser } from 'wxt/browser';
-import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { fakeBrowser, tabDefaults } from './fake-browser';
 import {
   extractBookmarksBar,
   fetchClosedTabs,
@@ -197,6 +197,7 @@ describe('browser-data', () => {
       {
         lastModified: 3,
         tab: {
+          ...tabDefaults,
           active: false,
           highlighted: false,
           incognito: false,
@@ -217,6 +218,7 @@ describe('browser-data', () => {
           sessionId: 'w-1',
           tabs: [
             {
+              ...tabDefaults,
               active: false,
               highlighted: false,
               incognito: false,
@@ -227,6 +229,7 @@ describe('browser-data', () => {
               title: 'New Tab',
             },
             {
+              ...tabDefaults,
               active: true,
               highlighted: true,
               incognito: false,

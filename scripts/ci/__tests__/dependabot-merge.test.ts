@@ -86,8 +86,11 @@ function setup(actions = false) {
     conclusion: 'success',
   }));
   const merge = vi.fn<(body?: object) => { merged: boolean }>(() => ({ merged: true }));
+  const main = { object: { sha: old } };
   const api = async (path: string, body?: object) => {
     switch (path) {
+      case 'git/ref/heads/main':
+        return main;
       case 'actions/runs/21/jobs?filter=latest&per_page=100':
         return { total_count: jobs.length, jobs };
       case 'pulls/3':
@@ -106,7 +109,7 @@ function setup(actions = false) {
   };
   const sleep = vi.fn<() => Promise<void>>(async () => {});
   const run = () => mergeDependabot(ci, api, sleep);
-  return { run, sleep, pr, ci, scan, commit, file, runs, merge, jobs };
+  return { run, sleep, pr, ci, scan, commit, file, runs, merge, jobs, main };
 }
 
 it.each([false, true])(
@@ -221,6 +224,9 @@ it.each([
   },
   (f) => {
     f.pr.mergeable_state = 'blocked';
+  },
+  (f) => {
+    f.main.object.sha = 'd'.repeat(40);
   },
   (f) => {
     f.scan.status = 'queued';

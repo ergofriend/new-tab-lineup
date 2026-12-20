@@ -226,6 +226,9 @@ export async function mergeDependabot(
       const fresh = await current();
       if (!fresh || fresh.base.sha !== pr.base.sha || fresh.mergeable_state !== 'clean')
         return 'PR changed or blocked';
+      // The pull request's base SHA can lag behind the live default branch.
+      const main = await api('git/ref/heads/main');
+      if (main.object?.sha !== head.parents[0].sha) return 'Rebase onto the latest main';
       const response = await api(path + '/merge', { sha, merge_method: 'squash' });
       if (response.merged !== true) throw new Error('GitHub declined the merge');
       return `Merged #${number}`;

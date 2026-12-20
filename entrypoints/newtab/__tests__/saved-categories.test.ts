@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { fakeBrowser } from './fake-browser';
 import {
   bookmarkShortcut,
   loadLegacyFolders,
@@ -17,9 +17,18 @@ beforeEach(() => {
   getItem.mockReset().mockReturnValue(null);
   setItem.mockReset();
   fakeBrowser.reset();
+  // fake-browser 2 exposes getKeys but throws until an implementation is supplied.
+  const local = fakeBrowser.storage.local;
+  if (typeof Reflect.get(local, 'getKeys') === 'function') {
+    Object.defineProperty(local, 'getKeys', {
+      configurable: true,
+      value: async () => Object.keys(await local.get(null)),
+    });
+  }
   vi.stubGlobal('window', { localStorage: { getItem, setItem } });
 });
 afterEach(() => {
+  Reflect.deleteProperty(fakeBrowser.storage.local, 'getKeys');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

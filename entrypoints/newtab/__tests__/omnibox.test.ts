@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Browser } from 'wxt/browser';
-import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { fakeBrowser, tabDefaults } from './fake-browser';
 import {
   escapeOmniboxXml,
   formatOmniboxSuggestion,
@@ -92,6 +92,7 @@ describe('omnibox', () => {
   it('searches across tabs, closed tabs, bookmarks, and history with priority, deduplication, and limit', async () => {
     vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([
       {
+        ...tabDefaults,
         id: 10,
         windowId: 2,
         title: 'Example Open Tab',
@@ -107,6 +108,7 @@ describe('omnibox', () => {
       {
         lastModified: 2,
         tab: {
+          ...tabDefaults,
           active: false,
           highlighted: false,
           incognito: false,
@@ -121,6 +123,7 @@ describe('omnibox', () => {
       {
         lastModified: 1,
         tab: {
+          ...tabDefaults,
           active: false,
           highlighted: false,
           incognito: false,
