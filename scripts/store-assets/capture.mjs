@@ -101,12 +101,13 @@ async function capture(browserType, store, build) {
           await expect(page.locator('#members-1')).toBeInViewport({ ratio: 0.99 });
           await screenshot(page, path.join(directory, '01-dashboard.png'));
           await page.locator('#search-input').fill(language === 'ja' ? '検索' : 'Search');
-          await expect(page.locator('#search-results-list [role="option"]')).toHaveCount(6);
-          for (const badge of ['tab', 'closed', 'bm', 'hist']) {
-            await expect(
-              page.locator('#search-results-list .badge-' + badge).first(),
-            ).toBeVisible();
-          }
+          const results = page.locator('#search-results-list');
+          await expect(results.locator('[role="option"]')).toHaveCount(6);
+          await Promise.all(
+            ['tab', 'closed', 'bm', 'hist'].map((badge) =>
+              expect(results.locator('.badge-' + badge).first()).toBeVisible(),
+            ),
+          );
           await screenshot(page, path.join(directory, '02-search.png'));
           await page.locator('#search-input').fill('');
           // A shorter history keeps the folder controls in view on both browsers.
@@ -137,32 +138,6 @@ async function capture(browserType, store, build) {
             );
             await copyFile(path.join(directory, '02-search.png'), 'docs/images/search-dark.png');
           }
-          const preview = path.join(
-            '.output',
-            light ? 'page-limit-light' : 'page-limit',
-            store,
-            language,
-          );
-          await mkdir(preview, { recursive: true });
-          await copyFile(path.join(directory, '03-folders.png'), path.join(preview, 'after.png'));
-          await page.locator('#top-1').click();
-          await page.locator('#members-1').blur();
-          await page.mouse.move(0, 0);
-          await page.evaluate(() => window.scrollTo(0, 0));
-          await screenshot(page, path.join(preview, 'before.png'));
-          await page.locator('#open-settings').click();
-          await page.locator('#saved-limit').click();
-          await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
-          await page.mouse.move(0, 0);
-          await screenshot(page, path.join(preview, 'settings.png'));
-          await page.locator('#saved-limit-menu [value="5"]').click();
-          await page.locator('#close-settings').click();
-          await expect(page.locator('.saved-members')).toHaveCount(3);
-          await page
-            .locator('#saved-heading')
-            .evaluate((el) => el.scrollIntoView({ block: 'start' }));
-          await page.mouse.move(0, 0);
-          await screenshot(page, path.join(preview, 'five-rows.png'));
           if (errors.length) throw new Error(errors.join('\n'));
         } finally {
           await context.close();

@@ -15,7 +15,6 @@ import {
   shouldDismissSonnerSwipe,
   TOAST_AUTO_DISMISS_MS,
   TOAST_COPIED_DISMISS_MS,
-  TOAST_MAX_VISIBLE,
   upsertToastStack,
 } from '../toast-timer';
 import type { UnifiedEntry } from '../types';
@@ -228,24 +227,20 @@ describe('Sonner toast stack, swipe physics, and bookmarks bar', () => {
   });
 
   it('stacks distinct file:// URLs up to 3, deduplicates repeated URLs to the front, and evicts oldest', () => {
-    let state = upsertToastStack([], makeStackItem('1', 'file:///a.html'), TOAST_MAX_VISIBLE);
+    let state = upsertToastStack([], makeStackItem('1', 'file:///a.html'));
     expect(state.items.map((i) => i.id)).toEqual(['1']);
     expect(state.evicted).toEqual([]);
 
-    state = upsertToastStack(state.items, makeStackItem('2', 'file:///b.html'), TOAST_MAX_VISIBLE);
+    state = upsertToastStack(state.items, makeStackItem('2', 'file:///b.html'));
     expect(state.items.map((i) => i.id)).toEqual(['2', '1']);
 
     // Duplicate URL moves to index 0 without growing stack.
-    state = upsertToastStack(
-      state.items,
-      makeStackItem('1-updated', 'file:///a.html'),
-      TOAST_MAX_VISIBLE,
-    );
-    expect(state.existing?.id).toBe('1');
+    state = upsertToastStack(state.items, makeStackItem('1-updated', 'file:///a.html'));
+    expect(state.items.map((i) => i.id)).toEqual(['1-updated', '2']);
     expect(state.items.map((i) => i.key)).toEqual(['file:///a.html', 'file:///b.html']);
     expect(state.evicted).toEqual([]);
 
-    state = upsertToastStack(state.items, makeStackItem('3', 'file:///c.html'), TOAST_MAX_VISIBLE);
+    state = upsertToastStack(state.items, makeStackItem('3', 'file:///c.html'));
     expect(state.items.map((i) => i.key)).toEqual([
       'file:///c.html',
       'file:///a.html',
@@ -253,7 +248,7 @@ describe('Sonner toast stack, swipe physics, and bookmarks bar', () => {
     ]);
 
     // 4th distinct URL evicts oldest ('file:///b.html').
-    state = upsertToastStack(state.items, makeStackItem('4', 'file:///d.html'), TOAST_MAX_VISIBLE);
+    state = upsertToastStack(state.items, makeStackItem('4', 'file:///d.html'));
     expect(state.items).toHaveLength(3);
     expect(state.items.map((i) => i.key)).toEqual([
       'file:///d.html',
@@ -355,7 +350,10 @@ describe('Sonner toast stack, swipe physics, and bookmarks bar', () => {
     const closeBtn = li1.querySelector('.toast-close-btn');
     expect(actionBtn?.type).toBe('button');
     expect(closeBtn?.type).toBe('button');
-    expect(closeBtn?.querySelector('svg')).not.toBeNull();
+    const icon = closeBtn?.querySelector('svg');
+    expect(icon?.getAttribute('viewBox')).toBe('0 0 12 12');
+    expect(icon?.getAttribute('stroke-width')).toBe('1.5');
+    expect(icon?.querySelector('path')?.getAttribute('d')).toBe('M3 3l6 6M9 3l-6 6');
 
     actionBtn?.focus();
     actionBtn?.dispatch('click', { stopPropagation: vi.fn<() => void>() });
@@ -404,6 +402,7 @@ describe('Sonner toast stack, swipe physics, and bookmarks bar', () => {
 
     const removed = markToastRemoving(document.body, 't1', { swipeOut: true });
     expect(removed).toBe(li1);
+    expect(markToastRemoving(document.body, 't1')).toBeNull();
     expect(li1.dataset.removed).toBe('true');
     expect(li1.dataset.swipeOut).toBe('true');
     expect(li1.inert).toBe(true);
@@ -528,7 +527,10 @@ describe('createToastTimer', () => {
     expect(onDismiss).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(onDismiss).toHaveBeenCalledTimes(1);
-    expect(timer.isActive()).toBe(false);
+    timer.pause('hover');
+    timer.resume('hover');
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
 
     timer.start(TOAST_COPIED_DISMISS_MS);
     vi.advanceTimersByTime(1999);
@@ -543,14 +545,14 @@ describe('createToastTimer', () => {
 
     timer.start(TOAST_AUTO_DISMISS_MS);
     vi.advanceTimersByTime(2500);
-    expect(timer.getRemainingMs()).toBe(3500);
+    expect(vi.getTimerCount()).toBe(1);
 
     timer.pause('hover');
     timer.pause('focus');
     timer.pause('press');
     vi.advanceTimersByTime(10000);
     expect(onDismiss).not.toHaveBeenCalled();
-    expect(timer.getRemainingMs()).toBe(3500);
+    expect(vi.getTimerCount()).toBe(0);
 
     timer.resume('press');
     timer.resume('hover');
@@ -571,7 +573,7 @@ describe('createToastTimer', () => {
 
   it('stays paused when started while the document is hidden and clears interaction pauses on stop', () => {
     const onDismiss = vi.fn<() => void>();
-    const timer = createToastTimer(onDismiss, { initiallyHidden: true });
+    const timer = createToastTimer(onDismiss, ['hidden']);
 
     timer.start(TOAST_AUTO_DISMISS_MS);
     vi.advanceTimersByTime(10000);

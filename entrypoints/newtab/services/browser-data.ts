@@ -193,9 +193,13 @@ export async function fetchClosedTabs(): Promise<ClosedTabEntry[]> {
         session.window.tabs.find((tab) => tab.url);
 
       if (representative?.url) {
+        const count = session.window.tabs.length;
+        const title = representative.title || formatHost(representative.url);
         entries.push({
           kind: 'closed',
-          title: `${t(session.window.tabs.length + '個のタブ', quantity(session.window.tabs.length, '件', 'tab'))} (${representative.title || formatHost(representative.url)})`,
+          get title() {
+            return `${t(count + '個のタブ', quantity(count, '件', 'tab'))} (${title})`;
+          },
           url: representative.url,
           sessionId: session.window.sessionId,
           favIconUrl: representative.favIconUrl,

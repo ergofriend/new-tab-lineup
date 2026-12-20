@@ -69,7 +69,7 @@ The 12 dark-mode screenshots are in `store-assets/{chrome,firefox}/{en,ja}/`. Ea
 
 - `docs/images/` contains the English Chrome dashboard and search images for the README and user guide, plus `social-preview.png` (1280 × 640) for manual upload in the GitHub repository settings.
 - `store-assets/chrome/` contains the 128 × 128 listing icon and 440 × 280 promotional image. `store-assets/firefox/` contains the 32 × 32 and 64 × 64 icons. Both extensions bundle the icons in `public/icon/`.
-- `.output/page-limit/` contains settings and folder previews. For optional light-mode previews, run `node scripts/store-assets/capture.mjs --light` after `pnpm screenshots`. Look in `.output/store-light/` and `.output/page-limit-light/`.
+- For light-mode previews, run `node scripts/store-assets/capture.mjs --light` after `pnpm screenshots`. Look in `.output/store-light/`.
 
 Playwright runs the Chrome build in Chromium and the Firefox build in Firefox. Each capture uses an isolated browser context and serves sites and icons locally.
 

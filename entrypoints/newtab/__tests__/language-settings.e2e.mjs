@@ -1,8 +1,8 @@
 // Run with node --test after building Chrome and Firefox.
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
+import { expect } from '@playwright/test';
+import { buildName, engines, launch, serveBuild } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 function configureBrowser() {
@@ -14,23 +14,14 @@ function configureBrowser() {
 }
 
 for (const engine of engines) {
-  const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
+  const build = buildName(engine);
   test(
     engine.name() + ' detects UI language, preserves choices and hides only the open tabs card',
     async () => {
-      const browser = await engine.launch(
-        engine === chromium && process.env.CHROME_CHANNEL
-          ? { channel: process.env.CHROME_CHANNEL }
-          : {},
-      );
+      const browser = await launch(engine);
       try {
         const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-        await page.route('**/*', (route) => {
-          const url = new URL(route.request().url());
-          if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
-            return route.abort();
-          return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
-        });
+        await serveBuild(page, engine);
         await page.addInitScript({
           content: `
         const key='clean-new-tab:language';

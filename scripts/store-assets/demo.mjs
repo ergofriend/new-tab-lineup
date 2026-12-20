@@ -9,7 +9,6 @@ export function prepareDemo({ language, sites, showcase }) {
   const group = (id, ja, en, indices) => ({
     id,
     name: language === 'ja' ? ja : en,
-    created: 100 - Number(id),
     tabs: indices.map((index) => entries[index]),
   });
   const folders = showcase

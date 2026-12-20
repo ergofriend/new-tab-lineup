@@ -74,10 +74,6 @@ jobs:
 
       - name: Verify code and release metadata
         if: matrix.task == 'verify'
-        env:
-          EVENT_NAME: workflow_dispatch
-          REF_TYPE: branch
-          REF_NAME: main
         run: |
           pnpm exec wxt prepare
           pnpm check

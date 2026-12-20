@@ -1,9 +1,8 @@
 // Run after building both targets with node --test.
 import test from 'node:test';
-import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { expect } from '@playwright/test';
+import { engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
+import { sites } from '../../../scripts/store-assets/demo.mjs';
 
 function seed() {
   localStorage.setItem('clean-new-tab:saved-show-all', 'true');
@@ -27,34 +26,17 @@ function seed() {
 }
 
 for (const engine of engines) {
-  const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
   test(
     engine.name() + ' keeps all entries available in equal-height scrollable cards',
     async () => {
-      const browser = await engine.launch(
-        engine === chromium ? { channel: process.env.CHROME_CHANNEL } : {},
-      );
+      const browser = await launch(engine);
       try {
         const page = await browser.newPage({
           viewport: { width: 320, height: 740 },
           reducedMotion: 'reduce',
         });
-        await page.route('**/*', (route) => {
-          const url = new URL(route.request().url());
-          if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
-            return route.abort();
-          return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
-        });
-        await page.addInitScript({
-          content:
-            '(' +
-            prepareDemo.toString() +
-            ')(' +
-            JSON.stringify({ sites, language: 'ja' }) +
-            ');(' +
-            seed.toString() +
-            ')();',
-        });
+        await serveBuild(page, engine);
+        await initDemo(page, seed);
         await page.goto('http://localhost/newtab.html');
         const counts = () =>
           page

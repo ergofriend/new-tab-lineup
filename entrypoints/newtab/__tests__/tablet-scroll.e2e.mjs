@@ -2,8 +2,7 @@
 import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
 
 function configureSessions() {
   const api = globalThis.browser;
@@ -46,28 +45,17 @@ async function swipeUp(page, box) {
 }
 
 for (const engine of engines) {
-  const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
+  const build = buildName(engine);
   test(engine.name() + ' respects card scrolling across tablet breakpoints', async () => {
-    const browser = await engine.launch(
-      engine === chromium && process.env.CHROME_CHANNEL
-        ? { channel: process.env.CHROME_CHANNEL }
-        : {},
-    );
+    const browser = await launch(engine);
     try {
       const page = await browser.newPage({
         hasTouch: true,
         viewport: { width: 820, height: 1100 },
         reducedMotion: 'reduce',
       });
-      await page.route('**/*', (route) => {
-        const url = new URL(route.request().url());
-        if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
-          return route.abort();
-        return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
-      });
-      await page.addInitScript({
-        content: `(${prepareDemo.toString()})(${JSON.stringify({ language: 'ja', sites })});(${configureSessions.toString()})();`,
-      });
+      await serveBuild(page, engine);
+      await initDemo(page, configureSessions);
       const url = 'http://localhost/newtab.html';
       await page.goto(url);
       const list = page.locator('#closed-tabs-list');

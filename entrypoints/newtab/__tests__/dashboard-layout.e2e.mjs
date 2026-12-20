@@ -1,8 +1,8 @@
 // Run after building both targets with node --test on this file.
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, firefox, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
+import { firefox, expect } from '@playwright/test';
+import { buildName, engines, launch, serveBuild } from './e2e-engines.mjs';
 import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
 
 function setupDashboard({ sites: destinations, count }) {
@@ -35,8 +35,26 @@ function setupDashboard({ sites: destinations, count }) {
   api.sessions.getRecentlyClosed = () => entries.map((tab) => ({ tab }));
   api.topSites.get = (options) => {
     globalThis.requestedLimit = options?.limit;
-    return entries.slice(0, count);
+    return entries.slice(0, Math.min(count, options?.limit ?? count));
   };
+}
+
+// Start recording only after the initial dashboard has rendered.
+function recordReads() {
+  const { tabs, sessions, bookmarks, topSites } = globalThis.browser;
+  globalThis.reads = [];
+  for (const [api, method] of [
+    [tabs, 'query'],
+    [sessions, 'getRecentlyClosed'],
+    [bookmarks, 'getTree'],
+    [topSites, 'get'],
+  ]) {
+    const read = api[method];
+    api[method] = (...args) => {
+      globalThis.reads.push(method);
+      return read(...args);
+    };
+  }
 }
 
 async function checkCompactCards(page) {
@@ -80,23 +98,14 @@ async function checkCompactCards(page) {
 }
 
 for (const engine of engines) {
-  const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
+  const build = buildName(engine);
   test(engine.name() + ' sizes wide dashboard cards by frequent sites', async () => {
-    const browser = await engine.launch(
-      engine === chromium && process.env.CHROME_CHANNEL
-        ? { channel: process.env.CHROME_CHANNEL }
-        : {},
-    );
+    const browser = await launch(engine);
     try {
       await Promise.all(
         [10, 2, 12, 0, 5].map(async (count) => {
           const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-          await page.route('**/*', (route) => {
-            const url = new URL(route.request().url());
-            if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
-              return route.abort();
-            return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
-          });
+          await serveBuild(page, engine);
           await page.addInitScript({
             content: `(${prepareDemo.toString()})({sites: ${JSON.stringify(sites)},language:localStorage.getItem("clean-new-tab:language") ?? "ja"});
             (${setupDashboard.toString()})(${JSON.stringify({ sites, count })});`,
@@ -143,22 +152,27 @@ for (const engine of engines) {
           const toggle = page.locator('#card-scroll');
           await expect(toggle).toBeChecked();
           await expect(page.locator('#saved-contents')).toHaveCount(0);
-          await expect(page.locator('#saved-limit')).toHaveAttribute('value', '5');
           const limit = page.locator('#saved-limit');
-          await limit.press('ArrowDown');
-          await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
-          await page.keyboard.press('Home');
-          await page.keyboard.press('Enter');
-          await expect(limit).toBeFocused();
-          await expect(limit).toHaveAttribute('value', '3');
-          await page.locator('#ui-language').press('ArrowDown');
-          await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
-          await page.keyboard.press('Home');
-          await page.keyboard.press('Enter');
-          await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+          await expect(limit).toHaveAttribute('value', '5');
+          if (count === 10) {
+            await limit.press('ArrowDown');
+            await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+            await page.keyboard.press('Home');
+            await page.keyboard.press('Enter');
+            await expect(limit).toBeFocused();
+            await expect(limit).toHaveAttribute('value', '3');
+            await page.evaluate(recordReads);
+            await page.locator('#ui-language').press('ArrowDown');
+            await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+            await page.keyboard.press('Home');
+            await page.keyboard.press('Enter');
+            await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+            expect(await page.evaluate(() => globalThis.reads)).toEqual([]);
+          }
           await toggle.press('Space');
           await expect(toggle).not.toBeChecked();
-          await page.getByRole('button', { name: 'Close', exact: true }).click();
+          const close = count === 10 ? 'Close' : '閉じる';
+          await page.getByRole('button', { name: close, exact: true }).click();
           await expect(page.locator('#open-settings')).toBeFocused();
           const expanded = () =>
             lists.evaluateAll((elements) =>
@@ -172,10 +186,14 @@ for (const engine of engines) {
                 .evaluateAll((panels) => panels.map((el) => el.offsetHeight)),
             ).size,
           ).toBe(3);
-          await page.reload();
-          await expect(page.locator('#closed-tabs-list .item-row')).toHaveCount(25);
-          expect(await expanded()).toBe(true);
+          expect(await page.evaluate(() => localStorage.getItem('clean-new-tab:card-scroll'))).toBe(
+            'false',
+          );
           if (count === 10) {
+            await page.reload();
+            await expect(page.locator('#closed-tabs-list .item-row')).toHaveCount(25);
+            expect(await expanded()).toBe(true);
+            await expect(page.locator('#top-sites-list .item-row')).toHaveCount(count);
             const capture = async (name) =>
               process.env.DASHBOARD_IMAGES &&
               page.screenshot({
@@ -237,6 +255,12 @@ for (const engine of engines) {
           }
           await page.setViewportSize({ width: 1039, height: 800 });
           expect(await expanded()).toBe(!(await toggle.isChecked()));
+          if (engine === firefox && count === 12) {
+            await page.evaluate(recordReads);
+            await page.locator('#top-sites-limit').selectOption('5');
+            await expect(page.locator('#top-sites-list .item-row')).toHaveCount(5);
+            expect(await page.evaluate(() => globalThis.reads)).toEqual(['get']);
+          }
           await page.close();
         }),
       );

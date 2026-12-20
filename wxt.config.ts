@@ -2,7 +2,7 @@ import { defineConfig } from 'wxt';
 import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
-  zip: { excludeSources: ['design-previews/**'] },
+  zip: { excludeSources: ['design-previews/**', 'store-assets/**', 'docs/images/**'] },
   hooks: {
     'build:publicAssets': (wxt, files) => {
       if (wxt.config.browser !== 'chrome') return;

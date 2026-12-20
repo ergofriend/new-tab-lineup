@@ -2,8 +2,8 @@
 import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
+import { sites } from '../../../scripts/store-assets/demo.mjs';
 
 function clipped(el) {
   return el.scrollWidth > el.clientWidth;
@@ -54,14 +54,13 @@ function seed() {
 for (const engine of engines) {
   const chrome = engine === chromium;
   const name = chrome ? 'chrome' : 'firefox';
-  const build = chrome ? 'chrome-mv3' : 'firefox-mv2';
   // Share the process, but keep storage, permissions and clocks isolated per test.
   let browser;
   test.after(async () => browser?.close());
 
   async function withDemo(run, hasTouch = false, demoSites = sites) {
     if (!browser?.isConnected()) {
-      browser = await engine.launch(chrome ? { channel: process.env.CHROME_CHANNEL } : {});
+      browser = await launch(engine);
       console.log(name, browser.version());
     }
     const context = await browser.newContext({
@@ -76,28 +75,8 @@ for (const engine of engines) {
       context.setDefaultTimeout(5000);
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await context.route('**/*', (route) => {
-        const url = new URL(route.request().url());
-        if (url.origin !== 'http://localhost') return route.abort();
-        if (url.pathname === '/_favicon/') {
-          const dest = new URL(url.searchParams.get('pageUrl'));
-          if (!sites.some((site) => site[2] === dest.href)) return route.abort();
-          return route.fulfill({
-            path: path.join('scripts/store-assets/favicons', dest.hostname + '.png'),
-          });
-        }
-        return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
-      });
-      await context.addInitScript({
-        content:
-          '(' +
-          prepareDemo.toString() +
-          ')(' +
-          JSON.stringify({ sites: demoSites, language: 'ja' }) +
-          ');(' +
-          seed.toString() +
-          ')();',
-      });
+      await serveBuild(context, engine, { favicons: true });
+      await initDemo(context, seed, { sites: demoSites });
       await page.goto('http://localhost/newtab.html');
       await run(page);
       expect(errors).toEqual([]);
@@ -466,6 +445,8 @@ for (const engine of engines) {
       await check(true);
       await page.setViewportSize({ width: 320, height: 650 });
       await page.emulateMedia({ colorScheme: 'dark' });
+      // Let the pending resize dismiss the old tooltip before focusing the next row.
+      await page.evaluate(() => new Promise(requestAnimationFrame));
       await check(true);
       await setUrls(false);
       await page.reload();

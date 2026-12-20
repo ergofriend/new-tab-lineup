@@ -1,9 +1,7 @@
 /* oxlint-disable no-await-in-loop -- Browser interactions and subtests share a session and run in order. */
 import test from 'node:test';
-import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { expect } from '@playwright/test';
+import { engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
 
 function mockUpdates() {
   const { tabs, storage } = globalThis.browser;
@@ -42,9 +40,7 @@ function contrast(row) {
 
 for (const engine of engines) {
   test(engine.name() + ' UI acceptance', async (t) => {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: process.env.CHROME_CHANNEL } : {},
-    );
+    const browser = await launch(engine);
     t.after(() => browser.close());
     async function open(language = 'ja', hasTouch = false, width = 1280, height = 800) {
       const page = await browser.newPage({
@@ -53,21 +49,8 @@ for (const engine of engines) {
         colorScheme: 'light',
         reducedMotion: 'reduce',
       });
-      await page.route('**/*', (route) => {
-        const url = new URL(route.request().url());
-        if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
-          return route.abort();
-        return route.fulfill({
-          path: path.join(
-            '.output',
-            engine === chromium ? 'chrome-mv3' : 'firefox-mv2',
-            url.pathname.slice(1),
-          ),
-        });
-      });
-      await page.addInitScript({
-        content: `(${prepareDemo.toString()})(${JSON.stringify({ language, sites })});(${mockUpdates.toString()})();`,
-      });
+      await serveBuild(page, engine);
+      await initDemo(page, mockUpdates, { language });
       await page.goto('http://localhost/newtab.html');
       await expect(page.locator('#heading-2')).toBeVisible();
       return page;

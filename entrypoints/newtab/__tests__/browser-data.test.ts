@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Browser } from 'wxt/browser';
 import { fakeBrowser, tabDefaults } from './fake-browser';
+import { setLanguage } from '../language';
 import {
   extractBookmarksBar,
   fetchClosedTabs,
@@ -254,6 +255,13 @@ describe('browser-data', () => {
         favIconUrl: undefined,
       },
     ]);
+    try {
+      setLanguage('en');
+      expect(closed[0].title).toBe('2 tabs (WXT)');
+    } finally {
+      setLanguage('ja');
+    }
+    expect(closed[0].title).toBe('2個のタブ (WXT)');
   });
 
   describe('openEntry', () => {

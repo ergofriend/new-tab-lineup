@@ -1,9 +1,8 @@
 // Run with node --test after building both targets.
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { expect } from '@playwright/test';
+import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
 
 function shortDashboard() {
   localStorage.setItem('clean-new-tab:saved-page-limit', '3');
@@ -28,15 +27,11 @@ function overflow() {
 }
 
 for (const engine of engines) {
-  const build = engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
+  const build = buildName(engine);
   test(
     engine.name() + ' keeps short dashboards within the viewport and centers folder headers',
     async () => {
-      const browser = await engine.launch(
-        engine === chromium
-          ? { channel: process.env.CHROME_CHANNEL, ignoreDefaultArgs: ['--hide-scrollbars'] }
-          : {},
-      );
+      const browser = await launch(engine, { ignoreDefaultArgs: ['--hide-scrollbars'] });
       try {
         await Promise.all(
           [1, 1.25].map(async (scale) => {
@@ -46,15 +41,8 @@ for (const engine of engines) {
               hasTouch: scale === 1.25,
               colorScheme: 'dark',
             });
-            await page.route('**/*', (route) => {
-              const url = new URL(route.request().url());
-              if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
-                return route.abort();
-              return route.fulfill({ path: path.join('.output', build, url.pathname.slice(1)) });
-            });
-            await page.addInitScript({
-              content: `(${prepareDemo.toString()})(${JSON.stringify({ language: 'ja', sites })});(${shortDashboard.toString()})();`,
-            });
+            await serveBuild(page, engine);
+            await initDemo(page, shortDashboard);
             await page.goto('http://localhost/newtab.html');
             const folder = page.locator('.saved-folder').first();
             await expect(folder.locator('.category-name')).toHaveText('あ');

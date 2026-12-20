@@ -1,13 +1,4 @@
 allowBuilds:
   esbuild: true
-  spawn-sync: false
 blockExoticSubdeps: true
 minimumReleaseAge: 4320
-
-# Remove these pins when WXT and its browser runner accept patched versions.
-overrides:
-  'firefox-profile@4.7.0>adm-zip': 0.6.1
-  'fx-runner@1.4.0>shell-quote': 1.12.0
-  'node-notifier@10.0.1>uuid': 11.1.1
-  'web-ext-run@0.2.4>tmp': 0.2.7
-  'wxt@0.20.27>esbuild': 0.28.2

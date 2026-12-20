@@ -29,9 +29,6 @@ jobs:
       CI: 'true'
       NPM_CONFIG_IGNORE_SCRIPTS: 'true'
     outputs:
-      version: ${{ steps.meta.outputs.version }}
-      tag: ${{ steps.meta.outputs.tag }}
-      package_name: ${{ steps.meta.outputs.package_name }}
       artifact_id: ${{ steps.assets.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +41,6 @@ jobs:
           package-manager-cache: false
 
       - name: Validate release metadata
-        id: meta
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
@@ -129,27 +125,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-          BUILD_TAG: ${{ needs.build.outputs.tag }}
-          BUILD_VERSION: ${{ needs.build.outputs.version }}
-          PACKAGE_NAME: ${{ needs.build.outputs.package_name }}
         run: |
           set -euo pipefail
           [[ "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
             echo "Invalid RELEASE_TAG format: ${RELEASE_TAG}" >&2
             exit 1
           }
-          [[ "${BUILD_TAG}" == "${RELEASE_TAG}" && "v${BUILD_VERSION}" == "${RELEASE_TAG}" ]] || {
-            echo "Build metadata mismatch: RELEASE_TAG=${RELEASE_TAG}, BUILD_TAG=${BUILD_TAG}, BUILD_VERSION=${BUILD_VERSION}" >&2
-            exit 1
-          }
-          [[ "${PACKAGE_NAME}" =~ ^[a-z0-9-]+$ ]] || {
-            echo "Invalid PACKAGE_NAME: ${PACKAGE_NAME}" >&2
-            exit 1
-          }
 
-          CHROME_ZIP="${PACKAGE_NAME}-${BUILD_VERSION}-chrome.zip"
-          FIREFOX_ZIP="${PACKAGE_NAME}-${BUILD_VERSION}-firefox.zip"
-          SOURCES_ZIP="${PACKAGE_NAME}-${BUILD_VERSION}-sources.zip"
+          PREFIX="new-tab-lineup-${RELEASE_TAG#v}"
+          CHROME_ZIP="${PREFIX}-chrome.zip"
+          FIREFOX_ZIP="${PREFIX}-firefox.zip"
+          SOURCES_ZIP="${PREFIX}-sources.zip"
 
           (
             cd release-assets

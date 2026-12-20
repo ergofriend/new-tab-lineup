@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, lstatSync, readFileSync } from 'node:fs';
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -11,7 +11,6 @@ const TAG_RE = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
 export interface ReleaseMetadata {
   name: string;
   version: string;
-  tag: string;
 }
 
 export interface StagedRelease {
@@ -40,7 +39,6 @@ export async function validateMetadata({
   const eventName = env.EVENT_NAME ?? '';
   const refType = env.REF_TYPE ?? '';
   const refName = env.REF_NAME ?? '';
-  const expectedTag = `v${version}`;
 
   if (eventName === 'push' || refType === 'tag') {
     if (refType !== 'tag') {
@@ -49,12 +47,12 @@ export async function validateMetadata({
     if (!TAG_RE.test(refName)) {
       throw new Error(`Invalid release tag format (expected vX.Y.Z): ${refName}`);
     }
-    if (refName !== expectedTag) {
+    if (refName !== `v${version}`) {
       throw new Error(`Tag ${refName} does not match package.json version ${version}`);
     }
   }
 
-  return { name, version, tag: expectedTag };
+  return { name, version };
 }
 
 export async function verifyManifest(
@@ -124,18 +122,7 @@ export async function runCli(
 
   const meta = await validateMetadata({ rootDir, env });
 
-  if (mode === '--validate') {
-    if (env.GITHUB_OUTPUT) {
-      await appendFile(
-        env.GITHUB_OUTPUT,
-        `version=${meta.version}\ntag=${meta.tag}\npackage_name=${meta.name}\n`,
-        'utf8',
-      );
-    }
-    return meta;
-  }
-
-  return stageRelease(meta, { rootDir });
+  return mode === '--validate' ? meta : stageRelease(meta, { rootDir });
 }
 
 if (import.meta.main) {

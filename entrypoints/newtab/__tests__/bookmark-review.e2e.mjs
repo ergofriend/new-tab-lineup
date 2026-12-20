@@ -2,8 +2,7 @@
 import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
 
 /* oxlint-disable unicorn/consistent-function-scoping -- Serialized by addInitScript. */
 function seed() {
@@ -117,11 +116,7 @@ for (const engine of engines) {
   const chrome = engine === chromium;
   const name = chrome ? 'chrome' : 'firefox';
   test(name + ' bookmark review', async (t) => {
-    const browser = await engine.launch(
-      chrome
-        ? { channel: process.env.CHROME_CHANNEL, ignoreDefaultArgs: ['--hide-scrollbars'] }
-        : {},
-    );
+    const browser = await launch(engine, { ignoreDefaultArgs: ['--hide-scrollbars'] });
     try {
       const open = async (touch = false) => {
         const p = await browser.newPage({
@@ -132,31 +127,10 @@ for (const engine of engines) {
           serviceWorkers: 'block',
         });
         p.setDefaultTimeout(5000);
-        await p.route('**/*', (route) => {
-          const url = new URL(route.request().url());
-          if (
-            url.origin !== 'http://localhost' ||
-            !/^\/(newtab\.html|theme\.js|(chunks|assets)\/[\w.-]+)$/.test(url.pathname)
-          )
-            return route.abort();
-          return route.fulfill({
-            path: path.join(
-              '.output',
-              chrome ? 'chrome-mv3' : 'firefox-mv2',
-              url.pathname.slice(1),
-            ),
-          });
+        await serveBuild(p, engine, {
+          allow: /^\/(newtab\.html|theme\.js|(chunks|assets)\/[\w.-]+)$/,
         });
-        await p.addInitScript({
-          content:
-            '(' +
-            prepareDemo.toString() +
-            ')(' +
-            JSON.stringify({ language: 'ja', sites }) +
-            ');(' +
-            seed.toString() +
-            ')();',
-        });
+        await initDemo(p, seed);
         return p;
       };
       const page = await open();

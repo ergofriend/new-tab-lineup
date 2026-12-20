@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -61,7 +61,7 @@ describe('validateMetadata', () => {
       env: { EVENT_NAME: 'push', REF_TYPE: 'tag', REF_NAME: 'v0.1.1' },
     });
 
-    expect(meta).toEqual({ name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' });
+    expect(meta).toEqual({ name: 'new-tab-lineup', version: '0.1.1' });
   });
 
   it('rejects malformed release tag formats', async () => {
@@ -111,13 +111,13 @@ describe('validateMetadata', () => {
       rootDir: dir,
       env: { EVENT_NAME: 'workflow_dispatch', REF_TYPE: 'branch', REF_NAME: 'main' },
     });
-    expect(branchMeta).toEqual({ name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' });
+    expect(branchMeta).toEqual({ name: 'new-tab-lineup', version: '0.1.1' });
 
     const tagMeta = await validateMetadata({
       rootDir: dir,
       env: { EVENT_NAME: 'workflow_dispatch', REF_TYPE: 'tag', REF_NAME: 'v0.1.1' },
     });
-    expect(tagMeta).toEqual({ name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' });
+    expect(tagMeta).toEqual({ name: 'new-tab-lineup', version: '0.1.1' });
 
     await expect(
       validateMetadata({
@@ -139,22 +139,18 @@ describe('validateMetadata', () => {
     );
   });
 
-  it('writes outputs to GITHUB_OUTPUT in --validate mode', async () => {
+  it('validates before packaging and rejects a mismatched release tag at the CLI', async () => {
     const dir = await createTempProject();
-    const outputFile = path.join(dir, 'github-output.txt');
-    await writeFile(outputFile, '', 'utf8');
+    const args = [path.join(import.meta.dirname, '../stage-release.ts'), '--validate'];
+    const validate = (env: NodeJS.ProcessEnv) =>
+      spawnSync(process.execPath, args, { cwd: dir, env, encoding: 'utf8' });
 
-    execFileSync(
-      process.execPath,
-      [path.join(import.meta.dirname, '../stage-release.ts'), '--validate'],
-      {
-        cwd: dir,
-        env: { EVENT_NAME: 'push', REF_TYPE: 'tag', REF_NAME: 'v0.1.1', GITHUB_OUTPUT: outputFile },
-      },
-    );
-
-    const written = await readFile(outputFile, 'utf8');
-    expect(written).toBe('version=0.1.1\ntag=v0.1.1\npackage_name=new-tab-lineup\n');
+    expect(validate({ GITHUB_EVENT_NAME: 'push', GITHUB_REF_TYPE: 'branch' }).status).toBe(0);
+    const tag = { EVENT_NAME: 'push', REF_TYPE: 'tag', REF_NAME: 'v0.1.1' };
+    expect(validate(tag).status).toBe(0);
+    const mismatch = validate({ ...tag, REF_NAME: 'v0.1.2' });
+    expect(mismatch.status).toBe(1);
+    expect(mismatch.stderr).toContain('does not match package.json version');
   });
 });
 
@@ -164,7 +160,7 @@ describe('stageRelease', () => {
     await createBuiltOutput(dir);
 
     const result = await stageRelease(
-      { name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' },
+      { name: 'new-tab-lineup', version: '0.1.1' },
       { rootDir: dir },
     );
 
@@ -208,10 +204,7 @@ describe('stageRelease', () => {
       chromeManifest: { manifest_version: 3, version: '0.1.0' },
     });
     await expect(
-      stageRelease(
-        { name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' },
-        { rootDir: dirWrongVersion },
-      ),
+      stageRelease({ name: 'new-tab-lineup', version: '0.1.1' }, { rootDir: dirWrongVersion }),
     ).rejects.toThrow('Manifest mismatch');
 
     const dirWrongMv = await createTempProject();
@@ -219,17 +212,14 @@ describe('stageRelease', () => {
       firefoxManifest: { manifest_version: 3, version: '0.1.1' },
     });
     await expect(
-      stageRelease(
-        { name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' },
-        { rootDir: dirWrongMv },
-      ),
+      stageRelease({ name: 'new-tab-lineup', version: '0.1.1' }, { rootDir: dirWrongMv }),
     ).rejects.toThrow('Manifest mismatch');
   });
 
   it('rejects an empty zip before replacing any staged assets', async () => {
     const dir = await createTempProject();
     await createBuiltOutput(dir);
-    const meta = { name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' };
+    const meta = { name: 'new-tab-lineup', version: '0.1.1' };
     const { stagingDir, checksumPath } = await stageRelease(meta, { rootDir: dir });
     const checksums = await readFile(checksumPath, 'utf8');
     const chrome = 'new-tab-lineup-0.1.1-chrome.zip';
@@ -264,7 +254,7 @@ describe('stageRelease', () => {
     }
 
     await expect(
-      stageRelease({ name: 'new-tab-lineup', version: '0.1.1', tag: 'v0.1.1' }, { rootDir: dir }),
+      stageRelease({ name: 'new-tab-lineup', version: '0.1.1' }, { rootDir: dir }),
     ).rejects.toThrow('Missing or invalid release zip');
   });
 });

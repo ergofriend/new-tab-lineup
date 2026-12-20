@@ -17,19 +17,13 @@
   --input-bg: #ffffff;
   --input-border: #d4d4d8;
   --input-border-hover: #a1a1aa;
-  --field-border: #94949e;
-  --field-border-hover: #71717a;
   --focus-ring: rgba(37, 99, 235, 0.16);
   --text: #18181b;
   --text-muted: #71717a;
   --text-disabled: #a1a1aa;
   --accent: #2563eb;
-  --btn-primary-bg: #18181b;
-  --btn-primary-text: #fafafa;
-  --btn-primary-hover: #27272a;
   --danger: #b91c1c;
   --danger-hover-bg: #fef2f2;
-  --danger-border: #dc2626;
   --danger-btn-bg: #dc2626;
   --danger-btn-text: #ffffff;
   --danger-btn-hover: #b91c1c;
@@ -82,19 +76,13 @@
   --input-bg: #15151a;
   --input-border: #3f3f46;
   --input-border-hover: #5c5c66;
-  --field-border: #71717a;
-  --field-border-hover: #a1a1aa;
   --focus-ring: rgba(96, 165, 250, 0.2);
   --text: #f4f4f5;
   --text-muted: #8e8e98;
   --text-disabled: #5c5c66;
   --accent: #60a5fa;
-  --btn-primary-bg: #fafafa;
-  --btn-primary-text: #18181b;
-  --btn-primary-hover: #e4e4e7;
   --danger: #f87171;
   --danger-hover-bg: rgb(248 113 113 / 0.14);
-  --danger-border: #f87171;
   --danger-btn-bg: #dc2626;
   --danger-btn-text: #ffffff;
   --danger-btn-hover: #ef4444;
@@ -155,7 +143,7 @@ body {
 :root[data-theme='light'] #saved-section {
   --text-muted: #63636c;
 }
-#saved-section :is(button, a, summary, input, select) {
+#saved-section :is(button, a, summary) {
   touch-action: manipulation;
 }
 .sr-only {
@@ -1490,7 +1478,7 @@ kbd {
 #saved-section .open-all-btn {
   min-height: var(--control-size);
 }
-#saved-section .library-actions :is(button, summary) {
+#saved-section .library-actions button {
   font-size: 13px;
 }
 
@@ -1892,7 +1880,7 @@ html:has(#settings-dialog[open]) {
   padding: 4px 8px;
 }
 
-#saved-section :is(button, summary, select, input):focus-visible {
+#saved-section :is(button, summary):focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
@@ -1970,12 +1958,8 @@ html:has(#settings-dialog[open]) {
   #saved-section {
     --control-size: 44px;
   }
-  #saved-section :is(input:not([type='checkbox']), select, button, summary) {
+  #saved-section[aria-labelledby] :is(button, summary) {
     min-height: 44px;
-  }
-
-  #saved-section :is(input, select) {
-    font-size: 16px;
   }
 }
 

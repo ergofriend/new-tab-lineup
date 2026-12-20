@@ -319,12 +319,12 @@ export function updateActiveSearchResult(
 function createStrokeIconSvg(
   size: number,
   paths: readonly string[],
-  options: { className?: string; strokeWidth?: string } = {},
+  options: { className?: string; strokeWidth?: string; viewBox?: string } = {},
 ): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('width', String(size));
   svg.setAttribute('height', String(size));
-  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('viewBox', options.viewBox ?? '0 0 24 24');
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
   svg.setAttribute('stroke-width', options.strokeWidth ?? '1.7');
@@ -733,20 +733,10 @@ function getToasterElementMap(toaster: HTMLElement): Map<string, HTMLLIElement> 
 }
 
 function createCloseIconSvg(): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('width', '12');
-  svg.setAttribute('height', '12');
-  svg.setAttribute('viewBox', '0 0 12 12');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.5');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(svg.namespaceURI, 'path');
-  path.setAttribute('d', 'M3 3l6 6M9 3l-6 6');
-  svg.append(path);
-  return svg;
+  return createStrokeIconSvg(12, ['M3 3l6 6M9 3l-6 6'], {
+    viewBox: '0 0 12 12',
+    strokeWidth: '1.5',
+  });
 }
 
 function attachToastSwipeHandlers(
@@ -1027,7 +1017,7 @@ export function renderToastStack(
 
   for (const item of items) {
     let li = existingById.get(item.id);
-    if (li && li.dataset.removed !== 'true') {
+    if (li) {
       updateToastElementContent(li, item);
     } else {
       li = createToastElement(item, handlers);
@@ -1062,7 +1052,7 @@ export function markToastRemoving(
 ): HTMLLIElement | null {
   const existingById = getToasterElementMap(toaster);
   const li = existingById.get(id);
-  if (!li || li.dataset.removed === 'true') return null;
+  if (!li) return null;
 
   existingById.delete(id);
   li.dataset.removed = 'true';

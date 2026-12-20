@@ -21,6 +21,8 @@ import {
   folderName,
   renderEntryList,
   updateActiveSearchResult,
+  type FileUrlToastItem,
+  type StatusToastItem,
   type ToastItem,
 } from './render';
 import { buildUnifiedSearchResults, getEntryIdentity } from './search';
@@ -30,7 +32,6 @@ import {
   TOAST_AUTO_DISMISS_MS,
   TOAST_COPIED_DISMISS_MS,
   TOAST_EXIT_MS,
-  TOAST_MAX_VISIBLE,
   TOAST_STATUS_DISMISS_MS,
   upsertToastStack,
   type ToastPauseReason,
@@ -50,6 +51,7 @@ import {
   savePageLimit,
   fetchBookmarks,
   fetchClosedTabs,
+  fetchTopSites,
   fetchOpenTabs,
   getDisplayLanguage,
   supportsTopSitesLimit,
@@ -298,12 +300,13 @@ if (supportsTopSitesLimit()) {
   topLimit.hidden = false;
   topLimit.addEventListener('change', () => {
     localStorage.setItem(topLimitKey, topLimit.value);
-    void refreshAll();
+    void refreshTopSites();
   });
   window.addEventListener('storage', (event) => {
     if (event.key === topLimitKey || event.key === null) {
+      const previous = topLimit.value;
       restoreTopLimit();
-      void refreshAll();
+      if (previous !== topLimit.value && !document.hidden) void refreshTopSites();
     }
   });
 }
@@ -319,6 +322,7 @@ type ManagedToast = ToastItem & {
 };
 
 let lastSearchQuery = '';
+let lastHistory: readonly HistoryEntry[] = [];
 let searchSeq = 0;
 let searchTimer: number | undefined;
 let toastSeq = 0;
@@ -380,89 +384,37 @@ function drawFileUrlToasts(): void {
 }
 
 function showFileUrlNotice(urls: readonly string[]): void {
-  if (urls.length === 0) return;
-  const key = urls.join('\n');
-  const existing = toastStack.find((item) => item.kind !== 'status' && item.key === key);
-
-  if (existing && existing.kind !== 'status') {
-    existing.copied = false;
-    existing.copyFailed = false;
-    const { items } = upsertToastStack(toastStack, existing, TOAST_MAX_VISIBLE);
-    toastStack = items;
-    existing.timer.start(TOAST_AUTO_DISMISS_MS);
-    drawFileUrlToasts();
-    return;
-  }
-
-  const id = 'file-url-toast-' + String(++toastSeq);
-  const timer = createToastTimer(
-    () => {
-      dismissFileUrlToast(id);
-    },
-    { initialPauseReasons: toastPauseReasons },
-  );
-  const next: ManagedToast = {
+  if (!urls.length) return;
+  showToast({
     kind: 'file-url',
-    id,
-    key,
+    key: urls.join('\n'),
     urls: [...urls],
     copied: false,
-    timer,
-  };
-
-  const { items, evicted } = upsertToastStack(toastStack, next, TOAST_MAX_VISIBLE);
-  toastStack = items;
-  for (const old of evicted) {
-    old.timer.stop();
-    removeToastElement(old.id);
-  }
-  timer.start(TOAST_AUTO_DISMISS_MS);
-  drawFileUrlToasts();
+    copyFailed: false,
+  });
 }
 
-function showStatusToast(
-  messageJa: string,
-  messageEn: string,
-  tone: 'default' | 'error' = 'default',
-): void {
-  const key = `status:${tone}:${messageEn}`;
-  const duration = tone === 'error' ? TOAST_AUTO_DISMISS_MS : TOAST_STATUS_DISMISS_MS;
-  const existing = toastStack.find((item) => item.kind === 'status' && item.key === key);
-
-  if (existing && existing.kind === 'status') {
-    existing.messageJa = messageJa;
-    existing.messageEn = messageEn;
-    const { items } = upsertToastStack(toastStack, existing, TOAST_MAX_VISIBLE);
-    toastStack = items;
-    existing.timer.start(duration);
-    drawFileUrlToasts();
-    return;
+function showToast(item: Omit<FileUrlToastItem, 'id'> | Omit<StatusToastItem, 'id'>) {
+  let toast = toastStack.find((entry) => entry.key === item.key);
+  if (toast) {
+    Object.assign(toast, item);
+  } else {
+    const id = item.kind + '-toast-' + String(++toastSeq);
+    const timer = createToastTimer(() => dismissFileUrlToast(id), toastPauseReasons);
+    toast = { ...item, id, timer };
   }
 
-  const id = 'status-toast-' + String(++toastSeq);
-  const timer = createToastTimer(
-    () => {
-      dismissFileUrlToast(id);
-    },
-    { initialPauseReasons: toastPauseReasons },
-  );
-  const next: ManagedToast = {
-    kind: 'status',
-    id,
-    key,
-    messageJa,
-    messageEn,
-    tone,
-    timer,
-  };
-
-  const { items, evicted } = upsertToastStack(toastStack, next, TOAST_MAX_VISIBLE);
+  const { items, evicted } = upsertToastStack(toastStack, toast);
   toastStack = items;
   for (const old of evicted) {
     old.timer.stop();
     removeToastElement(old.id);
   }
-  timer.start(duration);
+  toast.timer.start(
+    item.kind === 'status' && item.tone !== 'error'
+      ? TOAST_STATUS_DISMISS_MS
+      : TOAST_AUTO_DISMISS_MS,
+  );
   drawFileUrlToasts();
 }
 
@@ -620,6 +572,10 @@ function renderDashboard(): void {
     }),
   );
 
+  renderTopSites();
+}
+
+function renderTopSites() {
   dashboardGrid.style.setProperty(
     '--dashboard-rows',
     String(Math.min(12, Math.max(5, topSites.length))),
@@ -661,6 +617,7 @@ function applySearchResults(
   historyEntries: readonly HistoryEntry[],
   preserveSelection: boolean,
 ): void {
+  lastHistory = historyEntries;
   const prevSelected = preserveSelection ? currentSearchResults[activeResultIndex] : undefined;
   const prevIdentity = prevSelected ? getEntryIdentity(prevSelected) : null;
   const prevIndex = activeResultIndex;
@@ -693,6 +650,7 @@ function clearSearchState(): void {
   window.clearTimeout(searchTimer);
   ++searchSeq;
   lastSearchQuery = '';
+  lastHistory = [];
   currentSearchResults = [];
   activeResultIndex = 0;
   searchResultsSection.classList.add('hidden');
@@ -725,7 +683,7 @@ async function runSearch(rawQuery: string): Promise<void> {
   }
 
   const historyEntries = await searchHistory(trimmed, 15);
-  if (seq !== searchSeq) return;
+  if (seq !== searchSeq || trimmed !== searchInput.value.trim()) return;
 
   applySearchResults(trimmed, historyEntries, true);
 }
@@ -795,15 +753,25 @@ async function refreshBookmarks() {
   renderBookmarksBar(bookmarksBarEl, result.bookmarksBar, handleOpenEntry);
   refreshActiveSearchIfNeeded();
 }
+let topSitesRequest = 0;
+async function refreshTopSites() {
+  const request = ++topSitesRequest;
+  const sites = await fetchTopSites(Number(topLimit.value)).catch(() => []);
+  if (request !== topSitesRequest) return;
+  topSites = sites;
+  renderTopSites();
+}
+
 let dashboardRequest = 0;
 async function refreshAll(): Promise<void> {
   const request = ++dashboardRequest;
+  const sitesRequest = ++topSitesRequest;
   void refreshBookmarks();
   const snapshot = await loadDashboardSnapshot(Number(topLimit.value));
   if (request !== dashboardRequest) return;
   openTabs = snapshot.openTabs;
   closedTabs = snapshot.closedTabs;
-  topSites = snapshot.topSites;
+  if (sitesRequest === topSitesRequest) topSites = snapshot.topSites;
   renderDashboard();
   refreshActiveSearchIfNeeded();
 }
@@ -1039,8 +1007,9 @@ const showLanguage = bindSettingMenu('ui-language', async (value) => {
   drawFileUrlToasts();
   drawSaved();
   renderDashboard();
-  refreshActiveSearchIfNeeded();
-  void refreshAll();
+  if (lastSearchQuery && lastSearchQuery === searchInput.value.trim()) {
+    applySearchResults(lastSearchQuery, lastHistory, true);
+  }
 });
 applyLanguage(localStorage.getItem(languageKey));
 registerBrowserListeners();
@@ -1161,8 +1130,10 @@ const showPageLimit = bindSettingMenu('saved-limit', async (value, previous) => 
   if (value === previous) return;
   const limit = Number(value);
   if (limit === 3 || limit === 5 || limit === 10) {
+    const request = ++limitRequest;
     await savePageLimit(limit);
-    await refreshLimit();
+    // Extension storage may already have notified us. Local storage skips this tab.
+    if (request === limitRequest) applyLimit(limit);
   }
 });
 function attachBackdropDismiss(dialogEl: HTMLDialogElement): void {
@@ -1195,7 +1166,8 @@ function announceSavedStatus(
 ): void {
   savedStatus.textContent = options.toast === false ? t(messageJa, messageEn) : '';
   if (options.toast !== false) {
-    showStatusToast(messageJa, messageEn, options.tone ?? 'default');
+    const tone = options.tone ?? 'default';
+    showToast({ kind: 'status', key: `status:${tone}:${messageEn}`, messageJa, messageEn, tone });
   }
 }
 
@@ -1420,14 +1392,17 @@ let unavailable = false;
 let pageLimit: PageLimit = 5;
 const cards = new Map<string, CardState>();
 let limitRequest = 0;
+function applyLimit(value: PageLimit) {
+  pageLimit = value;
+  savedList.style.setProperty('--visible-rows', String(value));
+  showPageLimit(String(value));
+}
+
 async function refreshLimit() {
   const request = ++limitRequest;
   try {
     const value = await loadPageLimit();
-    if (request !== limitRequest) return;
-    pageLimit = value;
-    savedList.style.setProperty('--visible-rows', String(value));
-    showPageLimit(String(value));
+    if (request === limitRequest) applyLimit(value);
   } catch {
     showPageLimit(String(pageLimit));
   }

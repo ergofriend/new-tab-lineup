@@ -1,9 +1,7 @@
 /* oxlint-disable no-await-in-loop -- Each snapshot depends on the previous scroll position. */
 import test from 'node:test';
-import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
-import { engines } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { expect } from '@playwright/test';
+import { engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
 
 function seed() {
   const api = globalThis.browser;
@@ -60,39 +58,14 @@ for (const engine of engines) {
   test(
     engine.name() + ' paints scroll shadows behind rows only on sides with more content',
     async () => {
-      const chrome = engine === chromium;
-      const browser = await engine.launch(
-        chrome
-          ? { channel: process.env.CHROME_CHANNEL, ignoreDefaultArgs: ['--hide-scrollbars'] }
-          : {},
-      );
+      const browser = await launch(engine, { ignoreDefaultArgs: ['--hide-scrollbars'] });
       try {
         const page = await browser.newPage({
           viewport: { width: 1366, height: 950 },
           reducedMotion: 'reduce',
         });
-        await page.route('**/*', (route) => {
-          const url = new URL(route.request().url());
-          if (url.origin !== 'http://localhost' || url.pathname.startsWith('/_favicon'))
-            return route.abort();
-          return route.fulfill({
-            path: path.join(
-              '.output',
-              chrome ? 'chrome-mv3' : 'firefox-mv2',
-              url.pathname.slice(1),
-            ),
-          });
-        });
-        await page.addInitScript({
-          content:
-            '(' +
-            prepareDemo.toString() +
-            ')({language:"ja",sites:' +
-            JSON.stringify(sites) +
-            '});(' +
-            seed.toString() +
-            ')();',
-        });
+        await serveBuild(page, engine);
+        await initDemo(page, seed);
         await page.goto('http://localhost/newtab.html');
         const folder = page.locator('#members-1');
         await expect(folder.locator('li')).toHaveCount(9);

@@ -2,7 +2,7 @@ export const TOAST_AUTO_DISMISS_MS = 6000;
 export const TOAST_STATUS_DISMISS_MS = 4000;
 export const TOAST_COPIED_DISMISS_MS = 2000;
 export const TOAST_EXIT_MS = 200;
-export const TOAST_MAX_VISIBLE = 3;
+const TOAST_MAX_VISIBLE = 3;
 export const TOAST_GAP_PX = 14;
 export const TOAST_SWIPE_DISMISS_PX = 45;
 export const TOAST_SWIPE_VELOCITY_PX_PER_MS = 0.11;
@@ -16,8 +16,6 @@ export interface ToastTimer {
   pause(reason: ToastPauseReason): void;
   resume(reason: ToastPauseReason): void;
   stop(): void;
-  isActive(): boolean;
-  getRemainingMs(): number;
 }
 
 export function getSwipeDragThreshold(pointerType: string): number {
@@ -43,40 +41,19 @@ export function shouldDismissSonnerSwipe(params: {
 export function upsertToastStack<T extends { key: string }>(
   stack: readonly T[],
   next: T,
-  maxVisible = TOAST_MAX_VISIBLE,
-): { items: T[]; evicted: T[]; existing: T | undefined } {
-  const existingIndex = stack.findIndex((item) => item.key === next.key);
-  if (existingIndex >= 0) {
-    const existing = stack[existingIndex];
-    const rest = stack.filter((_, index) => index !== existingIndex);
-    return {
-      items: [next, ...rest],
-      evicted: [],
-      existing,
-    };
-  }
-
-  const combined = [next, ...stack];
+): { items: T[]; evicted: T[] } {
+  const combined = [next, ...stack.filter((item) => item.key !== next.key)];
   return {
-    items: combined.slice(0, maxVisible),
-    evicted: combined.slice(maxVisible),
-    existing: undefined,
+    items: combined.slice(0, TOAST_MAX_VISIBLE),
+    evicted: combined.slice(TOAST_MAX_VISIBLE),
   };
 }
 
 export function createToastTimer(
   onDismiss: () => void,
-  options: {
-    initiallyHidden?: boolean;
-    initialPauseReasons?: Iterable<ToastPauseReason>;
-    now?: () => number;
-  } = {},
+  initialPauseReasons?: Iterable<ToastPauseReason>,
 ): ToastTimer {
-  const now = options.now ?? (() => Date.now());
-  const pauseReasons = new Set<ToastPauseReason>(options.initialPauseReasons);
-  if (options.initiallyHidden) {
-    pauseReasons.add('hidden');
-  }
+  const pauseReasons = new Set(initialPauseReasons);
 
   let active = false;
   let remainingMs = 0;
@@ -96,28 +73,22 @@ export function createToastTimer(
     pauseReasons.delete('focus');
   }
 
-  function schedule(): void {
-    clearScheduled();
-    if (!active || pauseReasons.size > 0) return;
+  function dismiss(): void {
+    timerId = undefined;
+    active = false;
+    startedAt = null;
+    remainingMs = 0;
+    clearInteractionPauses();
+    onDismiss();
+  }
 
+  function schedule(): void {
     if (remainingMs <= 0) {
-      active = false;
-      startedAt = null;
-      remainingMs = 0;
-      clearInteractionPauses();
-      onDismiss();
+      dismiss();
       return;
     }
-
-    startedAt = now();
-    timerId = setTimeout(() => {
-      timerId = undefined;
-      active = false;
-      startedAt = null;
-      remainingMs = 0;
-      clearInteractionPauses();
-      onDismiss();
-    }, remainingMs);
+    startedAt = Date.now();
+    timerId = setTimeout(dismiss, remainingMs);
   }
 
   return {
@@ -135,7 +106,7 @@ export function createToastTimer(
       if (pauseReasons.has(reason)) return;
       pauseReasons.add(reason);
       if (active && startedAt !== null) {
-        const elapsed = Math.max(0, now() - startedAt);
+        const elapsed = Math.max(0, Date.now() - startedAt);
         remainingMs = Math.max(0, remainingMs - elapsed);
         startedAt = null;
         clearScheduled();
@@ -155,16 +126,6 @@ export function createToastTimer(
       remainingMs = 0;
       startedAt = null;
       clearInteractionPauses();
-    },
-
-    isActive(): boolean {
-      return active;
-    },
-
-    getRemainingMs(): number {
-      if (!active) return 0;
-      if (startedAt === null) return remainingMs;
-      return Math.max(0, remainingMs - Math.max(0, now() - startedAt));
     },
   };
 }
