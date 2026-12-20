@@ -2,11 +2,11 @@
 
 Use **Actions → Submit to stores → Run workflow** on `main`. Select `chrome`, `firefox`, or `both` and choose one mode.
 
-| Mode               | Tag         | Effect                                                                                                            |
-| ------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `verify` (default) | Required    | Check release assets on GitHub without accessing store credentials.                                               |
-| `auth`             | Leave blank | Check access to the selected stores without downloading or uploading packages.                                    |
-| `submit`           | Required    | Verify the release and send it for review. Chrome waits for manual publication. Firefox can go live after review. |
+| Mode               | Tag         | Effect                                                                                           |
+| ------------------ | ----------- | ------------------------------------------------------------------------------------------------ |
+| `verify` (default) | Required    | Check release assets on GitHub without accessing store credentials.                              |
+| `auth`             | Leave blank | Check access to the selected stores without downloading or uploading packages.                   |
+| `submit`           | Required    | Submit new versions only. Chrome waits for manual publication. Firefox can go live after review. |
 
 The `mode` choice replaces the old `dry_run` input. Update CLI invocations from `dry_run=true` to `mode=verify` and from `dry_run=false` to `mode=submit`.
 
@@ -65,8 +65,11 @@ Use an AMO account authorized for [New Tab Lineup](https://addons.mozilla.org/fi
 
 Check the existing listing, screenshots, declarations and privacy policy manually. The workflow updates packages only. Coordinate with other publishers to avoid concurrent dashboard changes, especially unsent Chrome drafts. Chrome's publish request targets the current draft and cannot specify a version.
 
-Run the workflow again on `main` with the same tag, select the intended store and choose **submit**. Each selected job independently re-verifies the assets before requesting or using credentials.
+On `main`, choose **submit** and enter the verified tag. Each job re-verifies the release assets and their provenance before using store credentials. With **both**, the jobs run independently.
 
-- **Chrome** uploads the ZIP, checks the returned ID and version, and requests `STAGED_PUBLISH` with validation warnings blocked. Approval leaves the release on hold. Publish it separately in the dashboard. If upload processing is asynchronous, the status API cannot confirm the draft version. The job stops before submission. Check the draft in the dashboard and submit it manually if correct.
-- **Firefox** uploads the listed package, waits for [AMO validation](https://mozilla.github.io/addons-server/topics/api/addons/#upload-detail) including duplicate version checks, and attaches the matching source ZIP when creating the version. **The extension can become public automatically after approval.** There is no second confirmation in this workflow.
-- **Both** runs independent jobs. One can succeed even if the other fails. On timeout or failure, check each dashboard before trying again. Writes are never retried automatically. If a version is pending or approved, do not resubmit it. Retry only the failed store if no submission was recorded.
+The job logs `Skipped` and succeeds without uploading when the store confirms the exact version is already published or in review. This also covers approved Chrome versions awaiting publication. A new submission logs `Submitted`.
+
+- **Chrome** requests `STAGED_PUBLISH` with validation warnings blocked. Publish approved versions manually in the dashboard. If upload processing is asynchronous, the status API cannot confirm the draft version. The job stops before submission. Check the draft in the dashboard and submit it manually if correct.
+- **Firefox** checks the listed version on AMO before uploading. New versions go through [AMO validation](https://mozilla.github.io/addons-server/topics/api/addons#upload-detail) and include the matching source ZIP. **Firefox can go live automatically after approval.**
+
+After a timeout or failure, check the dashboards first. Retry the same tag for the store with no submission on record, or choose **both** to skip confirmed matches. The workflow never retries writes automatically.

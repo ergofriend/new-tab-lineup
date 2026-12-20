@@ -9,12 +9,20 @@ const itemId = 'plejaonffgfmdllgpiheakgplnbipcbn';
 const cws = `/v2/publishers/my-publisher/items/${itemId}`;
 const google = 'https://chromewebstore.googleapis.com';
 const amo = 'https://addons.mozilla.org/api/v5/addons/';
+const authorList = { results: [{ id: 3155734 }], next: null };
+const authorUrl = `${amo}addon/?page=1`;
+const versionUrl = `${amo}addon/3155734/versions/v0.2.1/`;
 const uuid = '12345678-1234-1234-1234-123456789abc';
 const version = '0.2.1';
+function revision(state: string, ...versions: string[]) {
+  return { state, distributionChannels: versions.map((crxVersion) => ({ crxVersion })) };
+}
 const published = {
   itemId,
-  publishedItemRevisionStatus: { distributionChannels: [{ crxVersion: '0.1.10' }] },
+  publishedItemRevisionStatus: revision('PUBLISHED', '0.1.10'),
 };
+const current = { itemId, publishedItemRevisionStatus: revision('PUBLISHED', version) };
+const listed = { version, channel: 'listed', is_disabled: false, file: { status: 'public' } };
 const validated = {
   uuid,
   version,
@@ -27,6 +35,11 @@ const fetchMock = vi.fn<typeof fetch>();
 let temp: string;
 function respond(...responses: object[]) {
   for (const response of responses) fetchMock.mockResolvedValueOnce(Response.json(response));
+}
+
+function absentOnAMO() {
+  respond(authorList);
+  fetchMock.mockResolvedValueOnce(Response.json({ detail: 'Not found.' }, { status: 404 }));
 }
 
 beforeEach(async () => {
@@ -48,6 +61,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
@@ -55,6 +69,23 @@ afterEach(async () => {
 });
 
 describe('Chrome submission', () => {
+  it.each([
+    current,
+    { ...published, submittedItemRevisionStatus: revision('PENDING_REVIEW', version) },
+    { ...published, submittedItemRevisionStatus: revision('STAGED', version) },
+  ])('skips the same published or submitted version without writing', async (listing) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    respond(listing);
+    await submitStore('chrome');
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      `${google}${cws}:fetchStatus`,
+      expect.objectContaining({ method: 'GET' }),
+    );
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^Skipped chrome v0\.2\.1\b/),
+    );
+  });
+
   it('requests staged review only after rechecking the listing', async () => {
     respond(published, { itemId, uploadState: 'SUCCEEDED', crxVersion: version }, published);
     respond({ itemId, state: 'PENDING_REVIEW' });
@@ -78,12 +109,17 @@ describe('Chrome submission', () => {
   });
 
   it.each([
-    { warned: true },
-    { takenDown: true },
+    { ...current, itemId: 'other' },
+    { ...current, warned: true },
+    { ...current, takenDown: true },
+    { ...current, lastAsyncUploadState: 'IN_PROGRESS' },
     { submittedItemRevisionStatus: { state: 'STAGED' } },
-    { lastAsyncUploadState: 'IN_PROGRESS' },
-    { publishedItemRevisionStatus: { distributionChannels: [{ crxVersion: version }] } },
-    { publishedItemRevisionStatus: { distributionChannels: [{ crxVersion: '0.10.0' }] } },
+    { ...current, submittedItemRevisionStatus: revision('PENDING_REVIEW', '0.2.2') },
+    { submittedItemRevisionStatus: revision('UNKNOWN', version) },
+    { publishedItemRevisionStatus: revision('PUBLISHED', '0.10.0') },
+    { publishedItemRevisionStatus: revision('PUBLISHED', version, '0.10.0') },
+    { publishedItemRevisionStatus: revision('PUBLISHED', version, 'invalid') },
+    { publishedItemRevisionStatus: revision('PUBLISHED_TO_TESTERS', version) },
   ])('rejects an active or obsolete upload', async (state) => {
     respond({ ...published, ...state });
     await expect(submitStore('chrome')).rejects.toThrow(/Chrome/);
@@ -104,7 +140,7 @@ describe('Chrome submission', () => {
     respond(
       published,
       { itemId, uploadState: 'SUCCEEDED', crxVersion: version },
-      { ...published, submittedItemRevisionStatus: { state: 'STAGED' } },
+      { ...published, submittedItemRevisionStatus: revision('STAGED', version) },
     );
     await expect(submitStore('chrome')).rejects.toThrow(/active submission/);
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -118,7 +154,56 @@ describe('Chrome submission', () => {
 });
 
 describe('AMO submission', () => {
+  it.each(['public', 'unreviewed'])(
+    'skips an existing %s version before upload',
+    async (status) => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      respond(authorList, { ...listed, file: { status } });
+      await submitStore('firefox');
+      expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+        [authorUrl, 'GET'],
+        [versionUrl, 'GET'],
+      ]);
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        expect.stringMatching(/^Skipped firefox v0\.2\.1\b/),
+      );
+    },
+  );
+
+  it.each([
+    { ...listed, is_disabled: true },
+    { ...listed, is_disabled: undefined },
+    { ...listed, file: { status: 'disabled' } },
+    { ...listed, file: { status: 'unknown' } },
+    { ...listed, channel: 'unlisted' },
+    { ...listed, version: '0.2.0' },
+    { ...listed, file: null },
+    null,
+  ])('stops on disabled, mismatched or unverified version data', async (detail) => {
+    respond(authorList);
+    fetchMock.mockResolvedValueOnce(Response.json(detail));
+    await expect(submitStore('firefox')).rejects.toThrow(/Firefox version/);
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'GET']);
+  });
+
+  it.each([401, 403, 429, 500])('stops on version lookup HTTP %i', async (status) => {
+    respond(authorList);
+    fetchMock.mockResolvedValueOnce(new Response('private data', { status }));
+    await expect(submitStore('firefox')).rejects.toThrow(`HTTP ${status}.`);
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'GET']);
+  });
+
+  it('does not treat an unknown author listing as a missing version', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await expect(submitStore('firefox')).rejects.toThrow(/HTTP 404/);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      authorUrl,
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
   it('checks the existing listing and sends the matching source with a new JWT per request', async () => {
+    absentOnAMO();
     respond({ uuid }, validated, {
       version,
       channel: 'listed',
@@ -127,6 +212,8 @@ describe('AMO submission', () => {
     await submitStore('firefox');
     const calls = fetchMock.mock.calls;
     expect(calls.map(([url]) => url)).toEqual([
+      authorUrl,
+      versionUrl,
       `${amo}upload/`,
       `${amo}upload/${uuid}/?full_check=true&addon=3155734`,
       `${amo}addon/3155734/versions/`,
@@ -145,9 +232,9 @@ describe('AMO submission', () => {
       tokens.add(claims.jti);
       expect(init?.redirect).toBe('error');
     }
-    expect(tokens.size).toBe(3);
-    const first = calls[0][1]?.body;
-    const last = calls[2][1]?.body;
+    expect(tokens.size).toBe(5);
+    const first = calls[2][1]?.body;
+    const last = calls[4][1]?.body;
     if (!(first instanceof FormData && last instanceof FormData))
       throw new Error('Expected multipart');
     const upload = first.get('upload');
@@ -161,18 +248,20 @@ describe('AMO submission', () => {
   it.each([{ valid: false }, { submitted: true }, { version: '0.2.0' }, { channel: 'unlisted' }])(
     'stops on a failed validation or mismatched upload',
     async (data) => {
+      absentOnAMO();
       respond({ uuid }, { ...validated, ...data });
       await expect(submitStore('firefox')).rejects.toThrow(/validation failed/);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
     },
   );
 
   it('never retries failed writes or echoes the store response', async () => {
+    absentOnAMO();
     fetchMock.mockResolvedValueOnce(new Response('secret', { status: 500 }));
     await expect(submitStore('firefox')).rejects.toThrow(
       /^Store returned HTTP 500\. Check its dashboard before retrying\.$/,
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 

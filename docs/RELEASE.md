@@ -48,7 +48,7 @@ The workflow checks that the tag matches `package.json`, runs `pnpm check`, buil
 
 The build uses `ubuntu-24.04`. Only attestation and publication run on [`ubuntu-slim`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners), with 5- and 10-minute limits respectively. Both jobs consume the same build artifact. Publication regenerates the checksum list in the expected order and checks the entire file before creating the release.
 
-For the optional [manual store workflow](STORE_SUBMISSION.md), choose a published, attested release from the history of `main`. Releases through v0.2.0 predate these attestations and cannot pass verification. Use a new release tag for automated submissions. The dashboard instructions below remain available for manual submissions.
+For the optional [manual store workflow](STORE_SUBMISSION.md), choose a published, attested release from the history of `main`. [Retry the same tag](STORE_SUBMISSION.md#live-submission-and-recovery) to skip stores that already have that version in review or published. Releases through v0.2.0 lack attestations. For those versions, prepare a new release or use the dashboard instructions below.
 
 ## Refresh listing images
 

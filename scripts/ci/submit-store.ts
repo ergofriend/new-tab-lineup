@@ -6,6 +6,7 @@ import {
   amoBase,
   amoId,
   check,
+  checkStoreAuth,
   chromeTarget,
   cwsBase,
   extensionId,
@@ -14,8 +15,8 @@ import {
 } from './check-store-auth.ts';
 
 // Do not follow redirects, print response bodies, or retry writes after ambiguous failures.
-async function request<T>(url: string, authorization: string, body?: BodyInit): Promise<T> {
-  const response = await fetch(url, {
+function send(url: string, authorization: string, body?: BodyInit) {
+  return fetch(url, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       authorization,
@@ -25,6 +26,10 @@ async function request<T>(url: string, authorization: string, body?: BodyInit): 
     redirect: 'error',
     signal: AbortSignal.timeout(60_000),
   });
+}
+
+async function request<T>(url: string, authorization: string, body?: BodyInit): Promise<T> {
+  const response = await send(url, authorization, body);
   check(
     response.ok,
     `Store returned HTTP ${response.status}. Check its dashboard before retrying.`,
@@ -44,42 +49,56 @@ async function poll<T>(
   return poll(read, done, remaining - 1);
 }
 
+type ChromeRevision = {
+  state: string;
+  distributionChannels: { crxVersion: string }[];
+};
+
 type ChromeStatus = {
   itemId: string;
   takenDown?: boolean;
   warned?: boolean;
   lastAsyncUploadState?: string;
-  submittedItemRevisionStatus?: { state: string };
-  publishedItemRevisionStatus?: { distributionChannels: { crxVersion: string }[] };
+  submittedItemRevisionStatus?: ChromeRevision;
+  publishedItemRevisionStatus?: ChromeRevision;
 };
 
-function checkChromeListing(before: ChromeStatus, version: string) {
-  const channels = before.publishedItemRevisionStatus?.distributionChannels;
+function alreadyOnChrome(before: ChromeStatus, version: string) {
+  const published = before.publishedItemRevisionStatus;
+  const submitted = before.submittedItemRevisionStatus;
   check(
     before.itemId === extensionId && !before.takenDown && !before.warned,
     'Check the existing Chrome listing for policy warnings or removal.',
   );
+  check(before.lastAsyncUploadState !== 'IN_PROGRESS', 'Chrome already has an active upload.');
   check(
-    before.lastAsyncUploadState !== 'IN_PROGRESS' &&
-      (!before.submittedItemRevisionStatus ||
-        ['REJECTED', 'CANCELLED'].includes(before.submittedItemRevisionStatus.state)),
-    'Chrome already has an active submission or upload.',
-  );
-  check(
-    channels?.length &&
-      channels.every(
+    published?.state === 'PUBLISHED' &&
+      published.distributionChannels?.length &&
+      published.distributionChannels.every(
         ({ crxVersion }) =>
-          /^\d+(\.\d+){0,3}$/.test(crxVersion) &&
-          version.localeCompare(crxVersion, 'en', { numeric: true }) > 0,
+          crxVersion === version ||
+          (typeof crxVersion === 'string' &&
+            /^\d+(\.\d+){0,3}$/.test(crxVersion) &&
+            version.localeCompare(crxVersion, 'en', { numeric: true }) > 0),
       ),
     'Check the currently published Chrome version.',
   );
+  if (submitted && !['REJECTED', 'CANCELLED'].includes(submitted.state)) {
+    check(
+      ['PENDING_REVIEW', 'STAGED'].includes(submitted.state) &&
+        submitted.distributionChannels?.length &&
+        submitted.distributionChannels.every(({ crxVersion }) => crxVersion === version),
+      'Chrome already has a different or unverified active submission.',
+    );
+    return true;
+  }
+  return published.distributionChannels.some(({ crxVersion }) => crxVersion === version);
 }
 
 async function chrome(version: string, zip: File) {
   const { auth, path } = chromeTarget();
   const status = () => request<ChromeStatus>(`${cwsBase}${path}:fetchStatus`, auth);
-  checkChromeListing(await status(), version);
+  if (alreadyOnChrome(await status(), version)) return 'skipped';
   const upload = await request<{ itemId: string; uploadState: string; crxVersion?: string }>(
     `${cwsBase}/upload${path}:upload`,
     auth,
@@ -99,7 +118,10 @@ async function chrome(version: string, zip: File) {
     upload.uploadState === 'SUCCEEDED' && upload.crxVersion === version,
     'Chrome upload failed or returned a different version.',
   );
-  checkChromeListing(await status(), version);
+  check(
+    !alreadyOnChrome(await status(), version),
+    'Chrome gained an active submission or publication during upload.',
+  );
   const review = await request<{ itemId: string; state: string }>(
     `${cwsBase}${path}:publish`,
     auth,
@@ -109,6 +131,7 @@ async function chrome(version: string, zip: File) {
     review.itemId === extensionId && ['PENDING_REVIEW', 'STAGED'].includes(review.state),
     'Check the Chrome submission status before retrying.',
   );
+  return 'submitted';
 }
 
 type Validation = {
@@ -120,7 +143,25 @@ type Validation = {
   version: string;
 };
 
+async function alreadyOnFirefox(version: string) {
+  // A missing version is meaningful only after confirming access to the add-on.
+  await checkStoreAuth('firefox');
+  const response = await send(`${amoBase}addon/${amoId}/versions/v${version}/`, amoAuthorization());
+  if (response.status === 404) return false;
+  check(response.status === 200, `Firefox version lookup returned HTTP ${response.status}.`);
+  const detail = await response.json();
+  check(
+    detail?.version === version &&
+      detail.channel === 'listed' &&
+      detail.is_disabled === false &&
+      ['public', 'unreviewed'].includes(detail.file?.status),
+    'Check the existing Firefox version in AMO.',
+  );
+  return true;
+}
+
 async function firefox(version: string, zip: File, source: File) {
+  if (await alreadyOnFirefox(version)) return 'skipped';
   const form = new FormData();
   form.set('channel', 'listed');
   form.set('upload', zip);
@@ -158,6 +199,7 @@ async function firefox(version: string, zip: File, source: File) {
     created.version === version && created.channel === 'listed' && created.source,
     'Confirm the version and reviewer sources in AMO before retrying.',
   );
+  return 'submitted';
 }
 
 export async function submitStore(store: string) {
@@ -169,11 +211,13 @@ export async function submitStore(store: string) {
     const bytes = await readFile(join(required('RUNNER_TEMP'), 'store-release', name));
     return new File([new Uint8Array(bytes)], name, { type: 'application/zip' });
   };
-  if (store === 'chrome') await chrome(version, await archive('chrome'));
+  let result;
+  if (store === 'chrome') result = await chrome(version, await archive('chrome'));
   else if (store === 'firefox')
-    await firefox(version, await archive('firefox'), await archive('sources'));
+    result = await firefox(version, await archive('firefox'), await archive('sources'));
   else throw new StoreError('Specify chrome or firefox.');
-  console.log(`Submitted ${store} ${tag}. Check the store dashboard for review status.`);
+  if (result === 'skipped') console.log(`Skipped ${store} ${tag}. Already submitted or published.`);
+  else console.log(`Submitted ${store} ${tag}. Check the store dashboard for review status.`);
 }
 
 if (import.meta.main) {
