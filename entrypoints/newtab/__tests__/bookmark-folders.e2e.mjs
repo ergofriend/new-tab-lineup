@@ -398,6 +398,23 @@ for (const engine of engines) {
     ),
   );
 
+  test(name + ' preserves tab focus when the settings close event arrives', () =>
+    withDemo(async (page) => {
+      const row = page.locator('#open-tabs-list .item-row').first();
+      await page.locator('#open-settings').click();
+      await row.evaluate(async (tab) => {
+        const dialog = document.querySelector('#settings-dialog');
+        const closed = new Promise((resolve) => {
+          dialog.addEventListener('close', () => resolve(), { once: true });
+        });
+        document.querySelector('#close-settings').click();
+        tab.focus();
+        await closed;
+      });
+      await expect(row).toBeFocused();
+    }),
+  );
+
   test(name + ' shares URL visibility across lists and nested folders', () =>
     withDemo(async (page) => {
       const toggle = page.locator('#show-urls');

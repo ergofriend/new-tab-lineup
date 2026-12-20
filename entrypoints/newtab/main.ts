@@ -943,7 +943,7 @@ const closeSettings = getRequiredElement('close-settings', HTMLButtonElement);
 closeSettings.addEventListener('click', () => settingsDialog.close());
 attachBackdropDismiss(settingsDialog);
 settingsDialog.addEventListener('close', () => {
-  if (!settingsDialog.open) openSettings.focus();
+  if (!settingsDialog.open && document.activeElement === document.body) openSettings.focus();
 });
 
 function bindDashboardSwitch(id: string, apply: (enabled: boolean) => void) {

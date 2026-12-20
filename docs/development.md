@@ -24,7 +24,7 @@ PRs and manual CI runs, including [patch release candidates](RELEASE.md#automate
 
 ## Run dashboard E2E tests
 
-Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 35 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 20 and 15 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 36 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 21 and 15 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 

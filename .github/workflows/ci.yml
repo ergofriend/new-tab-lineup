@@ -23,9 +23,9 @@ jobs:
       matrix:
         include:
           - { name: Verify, task: verify }
-          - { name: 'E2E (chromium)', task: chromium, shard: '1/1', minimum: 35 }
+          - { name: 'E2E (chromium)', task: chromium, shard: '1/1', minimum: 36 }
           # Keep the two slow bookmark suites on different Firefox runners.
-          - { name: 'E2E (firefox 1/2)', task: firefox, shard: '1/2', minimum: 20 }
+          - { name: 'E2E (firefox 1/2)', task: firefox, shard: '1/2', minimum: 21 }
           - { name: 'E2E (firefox 2/2)', task: firefox, shard: '2/2', minimum: 15 }
     runs-on: ubuntu-24.04
     timeout-minutes: 15
