@@ -2,7 +2,7 @@
 
 ## Build the packages
 
-Use a clean checkout of the commit you intend to submit. For an update, set a new version in `package.json` before building. Record the commit and version together so the extension and its review source can be traced to the same revision. The commands below were tested with Node.js 26.15.0 and pnpm 11.21.0.
+Use a clean checkout of the commit you intend to submit. For an update, set a new version in `package.json` before building. Record the commit and version together so the extension and its review source can be traced to the same revision. The commands below were tested with Node.js 26.15.1 and pnpm 12.30.1.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
