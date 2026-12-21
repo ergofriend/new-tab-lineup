@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   chromium,
@@ -33,11 +34,26 @@ export function buildName(engine: BrowserType) {
   return engine === chromium ? 'chrome-mv3' : 'firefox-mv2';
 }
 
-export function serveBuild(
+export async function buildSecurity(engine: BrowserType) {
+  const file = path.join('.output', buildName(engine), 'manifest.json');
+  const {
+    content_security_policy: policy,
+    permissions,
+    host_permissions: hosts = [],
+  } = JSON.parse(await readFile(file, 'utf8'));
+  const csp = typeof policy === 'string' ? policy : policy?.extension_pages;
+  if (typeof csp !== 'string' || !Array.isArray(permissions) || !Array.isArray(hosts))
+    throw new Error('Invalid security policy or permissions in ' + file);
+  return { csp, permissions, hosts };
+}
+
+export async function serveBuild(
   target: Page | BrowserContext,
   engine: BrowserType,
   { favicons = false, allow }: { favicons?: boolean; allow?: RegExp } = {},
 ) {
+  const dir = path.join('.output', buildName(engine));
+  const { csp } = await buildSecurity(engine);
   return target.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== 'http://localhost' || (allow && !allow.test(url.pathname)))
@@ -51,7 +67,10 @@ export function serveBuild(
         path: path.join('scripts/store-assets/favicons', dest.hostname + '.png'),
       });
     }
-    return route.fulfill({ path: path.join('.output', buildName(engine), url.pathname.slice(1)) });
+    return route.fulfill({
+      path: path.join(dir, url.pathname.slice(1)),
+      headers: url.pathname === '/newtab.html' ? { 'Content-Security-Policy': csp } : undefined,
+    });
   });
 }
 

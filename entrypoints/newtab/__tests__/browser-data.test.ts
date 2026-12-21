@@ -12,6 +12,7 @@ import {
   isFileUrl,
   isHttpUrl,
   isNewTabUrl,
+  isNavigableUrl,
   openEntry,
   searchHistory,
 } from '../services/browser-data';
@@ -104,6 +105,34 @@ describe('browser-data', () => {
     expect(isHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isHttpUrl('not-a-url')).toBe(false);
   });
+
+  it.each([
+    'https://example.org',
+    'http://localhost',
+    'file:///notes',
+    'about:bookmarks',
+    'brave://settings',
+    'chrome://bookmarks/',
+    'edge://favorites/',
+  ])('supports browser destinations %s', (url) => {
+    expect(isNavigableUrl(url)).toBe(true);
+  });
+
+  it.each(['javascript:void(0)', 'data:text/plain,example', 'relative/path', 'about blank'])(
+    'keeps unsupported URLs out of tab navigation: %s',
+    async (url) => {
+      const update = vi.spyOn(fakeBrowser.tabs, 'update');
+      const create = vi.spyOn(fakeBrowser.tabs, 'create');
+      const bookmark = { kind: 'bookmark', title: 'Example', url } as const;
+      expect(await openEntry(bookmark)).toEqual({ ok: false, reason: 'failed' });
+      expect(await openEntry(bookmark, { openInNewTab: true })).toEqual({
+        ok: false,
+        reason: 'failed',
+      });
+      expect(update).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
 
   it('detects file URLs accurately', () => {
     expect(isFileUrl('file:///C:/Users/alice/doc.html')).toBe(true);

@@ -80,7 +80,10 @@ export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOp
   async function refresh() {
     window.clearTimeout(timer);
     const value = input.value.trim();
-    if (!value) return clear();
+    if (!value) {
+      clear();
+      return;
+    }
     const pending = ++request;
     if (value !== query) {
       query = value;
@@ -103,7 +106,10 @@ export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOp
   });
   input.addEventListener('input', () => {
     window.clearTimeout(timer);
-    if (!input.value.trim()) return clear();
+    if (!input.value.trim()) {
+      clear();
+      return;
+    }
     timer = window.setTimeout(() => void refresh(), 60);
   });
 

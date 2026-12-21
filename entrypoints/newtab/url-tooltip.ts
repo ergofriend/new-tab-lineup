@@ -73,8 +73,10 @@ export function bindUrlTooltip() {
     const open = async () => {
       const floating = await loadPositioning();
       if (preview !== request) return;
-      if (!next.isConnected || !next.getClientRects().length || (!keyboard && urlLineFits(next)))
-        return dismiss();
+      if (!next.isConnected || !next.getClientRects().length || (!keyboard && urlLineFits(next))) {
+        dismiss();
+        return;
+      }
       renderUrlTooltip(tooltip, next);
       if (floating) await floating.positionFloating(next, tooltip, 'tooltip');
       else tooltip.style.inset = 'auto auto 8px 8px';

@@ -1,14 +1,8 @@
+import { render } from 'preact';
+import { folderName, renderFolder, renderFolderPlaceholder } from './bookmark-card';
 import { bindBulkOpen } from './bulk-open';
 import { quantity } from './language';
-import {
-  folderName,
-  getRequiredElement,
-  renderFolder,
-  renderFolderPlaceholder,
-  revealFocus,
-  type RowRenderOptions,
-} from './render';
-import { watchList } from './scroll-shadows';
+import { getRequiredElement, revealFocus, type RowRenderOptions } from './render';
 import { isFolder, type BookmarkFolder, type BookmarkRoot } from './services/browser-data';
 import type { Toaster } from './toaster';
 
@@ -32,7 +26,6 @@ interface CardState {
   view?: {
     signature: string;
     members: HTMLUListElement;
-    stopWatching: () => void;
   };
 }
 
@@ -133,8 +126,7 @@ export function bindBookmarkCards({
       drawCard(state);
       restoreCardFocus(card, focusId);
     }
-    state.view?.stopWatching();
-    const members = renderFolder(card, current.folder, {
+    const members = renderFolder(card, signature, current.folder, {
       path: [state.source, ...levels.map((level) => folderName(level.folder))]
         .filter((part) => part?.trim())
         .join(' / '),
@@ -171,7 +163,7 @@ export function bindBookmarkCards({
       },
     });
     if (!members.hasAttribute('aria-busy')) members.scrollTop = current.scroll;
-    state.view = { signature, members, stopWatching: watchList(members) };
+    state.view = { signature, members };
   }
 
   function updateCard(root: BookmarkRoot) {
@@ -202,7 +194,7 @@ export function bindBookmarkCards({
     for (const [id, state] of cards) {
       if (live.has(id)) continue;
       if (bulk.activeFolderId === id) bulk.invalidate();
-      state.view?.stopWatching();
+      render(null, state.element);
       cards.delete(id);
     }
     const nextCards = roots.map(updateCard);

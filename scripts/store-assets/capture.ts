@@ -20,14 +20,16 @@ const viewport = { width: 1440, height: 900 };
 async function screenshot(page: Page, file?: string) {
   const icons = page.locator('img.favicon[src]:visible');
   await expect(icons.first()).toBeVisible();
-  await icons.evaluateAll((images) =>
-    Promise.all(
-      images.map((img) => {
-        if (!(img instanceof HTMLImageElement)) throw new Error('Expected a favicon image');
-        return img.decode();
-      }),
-    ),
-  );
+  // Chromium can reject decode() before a newly inserted lazy image starts loading.
+  await expect
+    .poll(() =>
+      icons.evaluateAll((images) =>
+        images.every(
+          (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
+        ),
+      ),
+    )
+    .toBe(true);
   // Wait for layout, scroll shadows and favicon contrast to settle before writing the PNG.
   await expect(page.locator('img.favicon[src]:visible:not([data-favicon-tone])')).toHaveCount(0);
   const frame = () => page.screenshot({ animations: 'disabled' });

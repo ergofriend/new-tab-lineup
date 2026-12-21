@@ -1,6 +1,6 @@
 import { confirmDialog } from './dialogs';
 import { quantity, t } from './language';
-import { CONFIRM_BULK_LINKS, getRequiredElement, MAX_BULK_LINKS } from './render';
+import { getRequiredElement } from './render';
 import { openEntry } from './services/browser-data';
 import type { Toaster } from './toaster';
 import type { BookmarkBarItem } from './types';
@@ -10,6 +10,8 @@ interface BulkJob {
   stopped?: 'user' | 'changed';
 }
 
+export const MAX_BULK_LINKS = 50;
+export const CONFIRM_BULK_LINKS = 10;
 const batchSize = 5;
 
 export function bindBulkOpen(toasts: Toaster, onBusyChange: () => void) {

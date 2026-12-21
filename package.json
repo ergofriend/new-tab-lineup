@@ -21,16 +21,18 @@
     "store:images": "pnpm screenshots"
   },
   "dependencies": {
-    "@floating-ui/dom": "1.8.1"
+    "@floating-ui/dom": "1.8.1",
+    "preact": "11.3.0",
+    "sonner": "2.0.8"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
-    "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0",
-    "oxlint-tsgolint": "^7.0.2009",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2",
-    "wxt": "^0.21.5"
+    "@playwright/test": "1.66.1",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "wxt": "0.21.5"
   },
   "packageManager": "pnpm@11.21.0+sha512.521705bce689924eac72f5a3587122f362689ef6571e55ba80076fd637c11132ecffada26fad4ea79c485bfddbfd3d5a2a5b05805a77e893de71ec8a6cca3bb1"
 }

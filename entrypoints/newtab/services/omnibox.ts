@@ -9,6 +9,7 @@ import {
   fetchOpenTabs,
   formatHost,
   getDisplayLanguage,
+  isNavigableUrl,
   searchHistory,
 } from './browser-data';
 
@@ -103,27 +104,11 @@ export async function searchOmniboxEntries(
   });
 }
 
-function isNavigableUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    return (
-      parsed.protocol === 'http:' ||
-      parsed.protocol === 'https:' ||
-      parsed.protocol === 'chrome:' ||
-      parsed.protocol === 'edge:' ||
-      parsed.protocol === 'brave:' ||
-      parsed.protocol === 'about:' ||
-      parsed.protocol === 'file:'
-    );
-  } catch {
-    return false;
-  }
-}
-
 async function openUrlWithDisposition(
   url: string,
   disposition: OmniboxDisposition,
 ): Promise<boolean> {
+  if (!isNavigableUrl(url)) return false;
   if (disposition === 'newForegroundTab') {
     await browser.tabs.create({ url, active: true });
     return true;
@@ -147,8 +132,7 @@ async function activateEntryWithDisposition(
 
   if (entry.kind === 'closed') {
     if (disposition === 'newBackgroundTab') {
-      await browser.tabs.create({ url: entry.url, active: false });
-      return true;
+      return openUrlWithDisposition(entry.url, disposition);
     }
     await browser.sessions.restore(entry.sessionId);
     return true;
@@ -173,10 +157,7 @@ export async function openOmniboxTarget(
     try {
       return await activateEntryWithDisposition(cachedMatch, disposition);
     } catch {
-      if (isNavigableUrl(cachedMatch.url)) {
-        return openUrlWithDisposition(cachedMatch.url, disposition);
-      }
-      return false;
+      return openUrlWithDisposition(cachedMatch.url, disposition);
     }
   }
 

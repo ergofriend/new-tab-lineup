@@ -252,6 +252,22 @@ describe('omnibox', () => {
     );
   });
 
+  it('applies the navigation policy to cached links and background session URLs', async () => {
+    const update = vi.spyOn(fakeBrowser.tabs, 'update');
+    const create = vi.spyOn(fakeBrowser.tabs, 'create');
+    const url = 'data:text/plain,example';
+    expect(
+      await openOmniboxTarget(url, 'currentTab', [{ kind: 'bookmark', title: 'Example', url }]),
+    ).toBe(false);
+    expect(
+      await openOmniboxTarget(url, 'newBackgroundTab', [
+        { kind: 'closed', sessionId: 'session', title: 'Example', url },
+      ]),
+    ).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('opens URLs according to omnibox disposition (currentTab, newForegroundTab, newBackgroundTab)', async () => {
     const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
     const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);

@@ -218,10 +218,11 @@ for (const engine of engines) {
       await page.keyboard.press('Escape');
       await expect(toast).toHaveAttribute('data-swiping', 'false');
       await page.mouse.move(10, 10);
-      await page.clock.fastForward(7000);
+      // Run animation frames so Preact can commit the pause and the resumed timer.
+      await page.clock.runFor(7000);
       expect(await toast.getAttribute('data-removed')).toBe('false');
       await page.mouse.up();
-      await page.clock.fastForward(7000);
+      await page.clock.runFor(7000);
       await expect(toast).toHaveCount(0);
     }),
   );

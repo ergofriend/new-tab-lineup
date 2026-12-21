@@ -18,6 +18,8 @@ Manage bookmarks in your browser. The top bar shows individual bookmarks. Each f
 
 **Open direct links** opens up to 50 links in bookmark order, five at a time. It includes links outside the visible rows and skips subfolders. With 10 or more links, you can confirm or cancel first. Stopping leaves any tabs already opened in place.
 
+The extension opens web links, local files, and browser pages using `about:`, `chrome:`, `edge:`, or `brave:`. Other schemes stay visible in bookmark cards but are skipped when opening links. If the browser blocks a local file, select **Copy URL** in the notification to copy its address. Press Escape to dismiss it.
+
 ## Display settings
 
 - **Theme** applies to all New Tab Lineup tabs in this browser profile. Choose Light, Dark, or Use system setting (the default).

@@ -44,21 +44,36 @@ export function formatHost(rawUrl: string, { decodePath = false } = {}): string 
   }
 }
 
-export function isHttpUrl(rawUrl: string): boolean {
+const navigableProtocols = new Set([
+  'https:',
+  'http:',
+  'file:',
+  'about:',
+  'chrome:',
+  'edge:',
+  'brave:',
+]);
+
+function protocolOf(rawUrl: string) {
   try {
-    const { protocol } = new URL(rawUrl);
-    return protocol === 'http:' || protocol === 'https:';
+    return new URL(rawUrl).protocol;
   } catch {
-    return false;
+    return '';
   }
 }
 
+// Use the same scheme policy for rendered links, bulk opens and omnibox results.
+export function isNavigableUrl(rawUrl: string): boolean {
+  return navigableProtocols.has(protocolOf(rawUrl));
+}
+
+export function isHttpUrl(rawUrl: string): boolean {
+  const protocol = protocolOf(rawUrl);
+  return protocol === 'http:' || protocol === 'https:';
+}
+
 export function isFileUrl(rawUrl: string): boolean {
-  try {
-    return new URL(rawUrl).protocol === 'file:';
-  } catch {
-    return false;
-  }
+  return protocolOf(rawUrl) === 'file:';
 }
 
 function getOwnNewTabUrl(): string | null {
@@ -312,6 +327,7 @@ export async function openEntry(
       return { ok: true };
     }
 
+    if (!isNavigableUrl(entry.url)) return { ok: false, reason: 'failed' };
     if (isFileUrl(entry.url)) {
       const openMatch = await findMatchingOpenTab(entry.url);
       if (openMatch) {

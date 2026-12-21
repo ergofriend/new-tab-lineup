@@ -1,7 +1,7 @@
 import { refreshFaviconContrast } from './favicon-contrast';
 import { setLanguage, t } from './language';
 import { getRequiredElement } from './render';
-import { bindSettingMenu } from './setting-menu';
+import { renderSettings, switchDefaults, type SwitchId } from './settings-panel';
 import {
   getDisplayLanguage,
   loadPageLimit,
@@ -71,18 +71,11 @@ function bindTemplateLabels() {
   };
 }
 
-function bindPageLimit(
-  dialog: HTMLDialogElement,
-  close: HTMLButtonElement,
-  savedList: HTMLElement,
-  onError: () => void,
-) {
+function bindPageLimit(apply: (value: PageLimit) => void, onError: () => void) {
   let pageLimit: PageLimit = 5;
   let limitRequest = 0;
   // A second choice can restore the displayed limit while the first write is pending.
   let pendingLimit: Promise<void> | undefined;
-  // Forward Tab from the last menu wraps to the first control in the dialog.
-  const showPageLimit = bindSettingMenu(dialog, 'saved-limit', chooseLimit, close);
   function chooseLimit(value: string) {
     const limit = Number(value);
     if (limit !== 3 && limit !== 5 && limit !== 10) return;
@@ -105,8 +98,7 @@ function bindPageLimit(
 
   function applyLimit(value: PageLimit) {
     pageLimit = value;
-    savedList.style.setProperty('--visible-rows', String(value));
-    showPageLimit(String(value));
+    apply(value);
   }
 
   async function refreshLimit() {
@@ -115,7 +107,7 @@ function bindPageLimit(
       const value = await loadPageLimit();
       if (request === limitRequest) applyLimit(value);
     } catch {
-      showPageLimit(String(pageLimit));
+      // Keep the last committed selection on read failures.
     }
   }
   onPageLimitChanged(() => void refreshLimit());
@@ -124,7 +116,12 @@ function bindPageLimit(
   });
   void refreshLimit();
 
-  return () => showPageLimit(String(pageLimit));
+  return {
+    get value() {
+      return pageLimit;
+    },
+    chooseLimit,
+  };
 }
 
 export function bindSettings({
@@ -140,8 +137,6 @@ export function bindSettings({
   const settingsDialog = getRequiredElement('settings-dialog', HTMLDialogElement);
   const openSettings = getRequiredElement('open-settings', HTMLButtonElement);
   openSettings.addEventListener('click', () => settingsDialog.showModal());
-  const closeSettings = getRequiredElement('close-settings', HTMLButtonElement);
-  closeSettings.addEventListener('click', () => settingsDialog.close());
   settingsDialog.addEventListener('close', () => {
     if (!settingsDialog.open && document.activeElement === document.body) openSettings.focus();
   });
@@ -188,76 +183,83 @@ export function bindSettings({
     });
   }
 
-  function bindDashboardSwitch(id: string, apply: (enabled: boolean) => void) {
-    const control = getRequiredElement(id, HTMLInputElement);
-    const key = 'clean-new-tab:' + id;
-    let enabled = control.defaultChecked;
-    function restore() {
-      const stored = readSetting(key, String(enabled));
-      enabled = stored === null ? control.defaultChecked : stored === 'true';
-      control.checked = enabled;
-      apply(enabled);
-    }
-    restore();
-    control.addEventListener('change', () => {
-      if (!saveSetting(key, String(control.checked))) {
-        control.checked = enabled;
-        return;
-      }
-      enabled = control.checked;
-      apply(enabled);
-    });
-    watchSetting(key, restore);
-  }
-  function bindDashboardSwitches() {
-    const openTabsPanel = getRequiredElement('open-tabs-panel', HTMLElement);
-    bindDashboardSwitch('show-urls', (enabled) => {
+  const languageKey = 'clean-new-tab:language';
+  let language = getDisplayLanguage(readSetting(languageKey));
+  let theme = readTheme();
+  const switches = { ...switchDefaults };
+  const openTabsPanel = getRequiredElement('open-tabs-panel', HTMLElement);
+
+  function applySwitch(id: SwitchId, enabled: boolean) {
+    switches[id] = enabled;
+    if (id === 'show-urls') {
       onUrlVisibilityChange();
       document.documentElement.classList.toggle('show-urls', enabled);
-    });
-    bindDashboardSwitch('show-open-tabs', (enabled) => {
-      openTabsPanel.hidden = !enabled;
-    });
-    bindDashboardSwitch('card-scroll', (enabled) => {
-      dashboardGrid.classList.toggle('expand-cards', !enabled);
+    } else if (id === 'show-open-tabs') openTabsPanel.hidden = !enabled;
+    else dashboardGrid.classList.toggle('expand-cards', !enabled);
+  }
+
+  for (const id of ['show-open-tabs', 'card-scroll', 'show-urls'] as const) {
+    const key = 'clean-new-tab:' + id;
+    function restore() {
+      const stored = readSetting(key, String(switches[id]));
+      applySwitch(id, stored === null ? switchDefaults[id] : stored === 'true');
+    }
+    restore();
+    watchSetting(key, () => {
+      restore();
+      redraw();
     });
   }
 
-  const showTheme = bindSettingMenu(settingsDialog, 'theme', (value) => {
-    if (saveSetting(themeKey, value)) syncTheme();
-  });
   function syncTheme() {
-    const preference = readTheme();
-    showTheme(preference);
-    applyTheme(preference);
+    theme = readTheme();
+    applyTheme(theme);
     refreshFaviconContrast();
+    redraw();
   }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (readTheme() === 'system') syncTheme();
+    if (theme === 'system') syncTheme();
   });
   watchSetting(themeKey, syncTheme);
 
-  const redrawLimit = bindPageLimit(settingsDialog, closeSettings, savedList, settingsFailed);
-  const languageKey = 'clean-new-tab:language';
-  function applyLanguage(value: string | null) {
-    const language = getDisplayLanguage(value);
+  function applyLanguage() {
     setLanguage(language);
-    showLanguage(language);
     document.documentElement.lang = language;
     document.title = t('新しいタブ', 'New Tab');
     translateLabels();
-    showTheme(readTheme());
-    redrawLimit();
   }
-  const showLanguage = bindSettingMenu(settingsDialog, 'ui-language', (value) => {
-    // An explicit choice overrides future browser locale changes, even if it matches today.
-    if (!saveSetting(languageKey, value) || value === document.documentElement.lang) return;
-    applyLanguage(value);
-    onLanguageChange();
-  });
 
-  applyLanguage(readSetting(languageKey));
+  const pageLimit = bindPageLimit((value) => {
+    savedList.style.setProperty('--visible-rows', String(value));
+    redraw();
+  }, settingsFailed);
+
+  function redraw() {
+    renderSettings(settingsDialog, {
+      language,
+      theme,
+      limit: pageLimit.value,
+      switches,
+      chooseLimit: pageLimit.chooseLimit,
+      chooseLanguage(value) {
+        // An explicit choice overrides future browser locale changes, even if it matches today.
+        if (!saveSetting(languageKey, value) || value === language) return;
+        language = getDisplayLanguage(value);
+        applyLanguage();
+        redraw();
+        onLanguageChange();
+      },
+      chooseTheme(value) {
+        if (saveSetting(themeKey, value)) syncTheme();
+      },
+      toggle(id, enabled) {
+        if (saveSetting('clean-new-tab:' + id, String(enabled))) applySwitch(id, enabled);
+        redraw();
+      },
+    });
+  }
+
+  applyLanguage();
   syncTheme();
-  bindDashboardSwitches();
   bindTopSitesLimit();
 }

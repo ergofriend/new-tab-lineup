@@ -29,7 +29,7 @@ const topLimit = getRequiredElement('top-sites-limit', HTMLSelectElement);
 const savedList = getRequiredElement('saved-list', HTMLElement);
 const savedStatus = getRequiredElement('saved-status', HTMLElement);
 const manage = getRequiredElement('manage-bookmarks', HTMLButtonElement);
-const toasts = bindToaster(getRequiredElement('file-url-toaster', HTMLOListElement), savedStatus);
+const toasts = bindToaster(getRequiredElement('notifications', HTMLElement), savedStatus);
 
 function updatePageSpacing() {
   document.body.classList.toggle(

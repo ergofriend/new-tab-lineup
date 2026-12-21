@@ -539,26 +539,26 @@ for (const engine of engines) {
     });
     for (const touch of [false, true])
       await t.test('button hit area ' + touch, async () => {
-        const page = await open('ja', touch, touch ? 360 : 1280, touch ? 640 : 800);
-        const button = page.locator('#open-tabs-list .close-btn').first();
-        const box = await boundingBox(button);
         const size = touch ? 32 : 24;
-        const x = box.x + box.width / 2,
-          y = box.y + box.height / 2;
         const edge = size / 2 - 0.2;
-        const points = [
-          [x - edge, y],
-          [x + edge, y],
-          [x, y + edge],
-          [x, y - edge],
-        ];
-        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(size);
-        for (const [a, b] of points) {
-          if (touch) await page.touchscreen.tap(a, b);
-          else await page.mouse.click(a, b);
+        // Test each edge on the same initial row. Closing it replaces the list and
+        // the mock browser can restore it between the next pointerdown and pointerup.
+        for (const [dx, dy] of [
+          [-edge, 0],
+          [edge, 0],
+          [0, edge],
+          [0, -edge],
+        ]) {
+          const page = await open('ja', touch, touch ? 360 : 1280, touch ? 640 : 800);
+          const box = await boundingBox(page.locator('#open-tabs-list .close-btn').first());
+          expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(size);
+          const x = box.x + box.width / 2 + dx;
+          const y = box.y + box.height / 2 + dy;
+          if (touch) await page.touchscreen.tap(x, y);
+          else await page.mouse.click(x, y);
+          expect(await page.evaluate(() => window.calls)).toEqual(['close']);
+          await page.close();
         }
-        expect(await page.evaluate(() => window.calls)).toEqual(points.map(() => 'close'));
-        await page.close();
       });
     await t.test('URL contrast', async () => {
       const page = await open();

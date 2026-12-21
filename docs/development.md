@@ -14,12 +14,19 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 `entrypoints/newtab/main.ts` connects the features, coordinates bookmark refreshes, and handles page-wide keyboard shortcuts. The feature modules own their state and event listeners.
 
-- `settings.ts` applies preferences and translates the static template. `setting-menu.ts` handles keyboard navigation and focus.
-- `bookmark-cards.ts` keeps the current folder path, scroll position, and rendered list for each card. `scroll-shadows.ts` returns a cleanup function for each watched list.
+- `settings.ts` applies preferences and translates the static template. `settings-panel.tsx` renders the controls. `setting-menu.tsx` handles keyboard navigation and focus.
+- `bookmark-cards.ts` keeps the current folder path, scroll position, and focus for each card. `bookmark-card.tsx` renders rows in batches of 48 and stops watching the list when Preact unmounts it.
 - `bulk-open.ts` confirms and opens links in batches. `legacy-folders.ts` handles folders saved by older versions. Both use `dialogs.ts` to reset the confirmation before each operation.
+- `toaster.tsx` manages active messages, translation and clipboard actions. `notifications.tsx` loads Sonner on first use. Pass a lookup by ID to Sonner so dismissed file paths stay out of its history.
 - `floating.ts` uses Floating UI to position settings menus and URL previews. Load it through `loadPositioning()` so opening a new tab does not load the positioning library.
 
 ## Dependency updates
+
+Pin direct dependencies to exact stable versions. Keep the three-day minimum release age, regenerate the lockfile with the pinned pnpm version, and run `pnpm audit` and `pnpm check`.
+
+Sonner imports React and React DOM. WXT maps both imports to `preact/compat`. The matching `sonner>` overrides in `pnpm-workspace.yaml` prevent pnpm from installing a second renderer.
+
+Production builds restrict scripts and network access in `wxt.config.ts`. Sonner inserts an empty style element and fills it with its bundled stylesheet. Both states have explicit SHA-256 hashes. After a Sonner update, rebuild both browsers and run the notification tests with the packaged policy. If the CSS changes, inspect the new stylesheet and update `sonnerStyle` to match the reviewed CSS. The browser console shows the required hash when it blocks a style.
 
 Dependabot checks npm (pnpm) and GitHub Actions monthly. A new PR CI run triggers the auto-merge workflow (`workflow_run: requested`). The auto-merge workflow can request auto-merge on its first attempt. Rerunning either workflow preserves manual cancellations.
 
@@ -33,7 +40,7 @@ PRs and manual CI runs, including [patch release candidates](RELEASE.md#automate
 
 ## Run dashboard E2E tests
 
-Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 59 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 44 and 15 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 72 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 24 and 48 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 
@@ -47,7 +54,7 @@ pnpm test:e2e
 
 On PowerShell, use `$env:CHROME_CHANNEL = 'chromium'` in place of `export`. The Chromium channel runs the full browser in headless mode so keyboard focus matches the desktop browser. On Ubuntu, add `--with-deps` to the install command to install system libraries and Japanese fonts as CI does.
 
-Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Node runs the nine `entrypoints/newtab/__tests__/*.e2e.ts` files directly, up to two at a time. Use the Node.js version in `.node-version` for native TypeScript support. To run one browser, set `E2E_BROWSER=chromium` or `E2E_BROWSER=firefox` before `pnpm test:e2e`. Only that target's build and browser are required. Leave the variable unset to cover both.
+Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Node runs the ten `entrypoints/newtab/__tests__/*.e2e.ts` files directly, up to two at a time. Use the Node.js version in `.node-version` for native TypeScript support. To run one browser, set `E2E_BROWSER=chromium` or `E2E_BROWSER=firefox` before `pnpm test:e2e`. Only that target's build and browser are required. Leave the variable unset to cover both.
 
 To reproduce a Firefox job, also set `NODE_OPTIONS="--test-reporter=tap --test-shard=1/2"` or use `2/2` for the second job. Unset `NODE_OPTIONS` afterwards to run the full suite. When adding or renaming a test file, check both shards because Node assigns files by position. Keep the minimum pass counts in `.github/workflows/ci.yml` in sync with the full run so that omitting a file fails CI.
 
