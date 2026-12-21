@@ -28,7 +28,7 @@ export function mountNotifications(
   function updateFocus() {
     // A blur can fire during unmount. Let Preact finish removing the old item first.
     queueMicrotask(() => {
-      const next = !!root.querySelector(':focus-visible, button:focus');
+      const next = !!root.querySelector(':focus-visible, button:focus, textarea:focus');
       if (focused === next) return;
       focused = next;
       refresh();

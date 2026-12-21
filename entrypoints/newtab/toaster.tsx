@@ -63,10 +63,25 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
       <div class="file-notice">
         <div>
           <span class="toast-message">{fileMessage(urls)}</span>
-          <span class="toast-url" dir="ltr" aria-description={urls.join('\n')}>
-            {urls[0]}
-            {extra ? t(' (ほか' + extra + '件)', ' (+' + extra + ' more)') : ''}
-          </span>
+          {copied === false ? (
+            <textarea
+              class="toast-copy-source"
+              dir="ltr"
+              aria-label={t('手動コピー用のURL', 'URLs for manual copying')}
+              value={urls.join('\n')}
+              rows={extra ? 3 : 2}
+              readOnly
+              spellcheck={false}
+              autoComplete="off"
+              onPointerDown={(event) => event.stopPropagation()}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          ) : (
+            <span class="toast-url" dir="ltr" aria-description={urls.join('\n')}>
+              {urls[0]}
+              {extra ? t(' (ほか' + extra + '件)', ' (+' + extra + ' more)') : ''}
+            </span>
+          )}
         </div>
         <button
           type="button"

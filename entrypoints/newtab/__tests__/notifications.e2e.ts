@@ -177,11 +177,22 @@ for (const engine of engines) {
           });
           await copy.click();
           await expect(copy).toHaveText('コピー失敗');
+          const source = page.getByRole('textbox', { name: '手動コピー用のURL' });
+          await expect(source).toHaveValue('file:///a.txt');
+          await expect(source).not.toBeEditable();
+          await copy.press('Shift+Tab');
+          await expect(source).toBeFocused();
+          expect(
+            await source.evaluate((el: HTMLTextAreaElement) =>
+              el.value.slice(el.selectionStart, el.selectionEnd),
+            ),
+          ).toBe('file:///a.txt');
           await page.evaluate(() => {
             window.denyCopy = false;
           });
           await copy.click();
           await expect(copy).toHaveText('コピー済み');
+          await expect(source).toHaveCount(0);
           expect(await page.evaluate(() => window.copied)).toEqual(['file:///a.txt']);
           await page.locator('#open-settings').click();
           await page.locator('#ui-language').click();
@@ -208,10 +219,19 @@ for (const engine of engines) {
           await expect(notice).toHaveText('file:///a.txt (ほか3件)');
           await expect(page.locator('.toast-message').first()).toContainText('失敗 4件');
           await page.locator('.toast-message').first().hover();
-          await page.locator('.toast-action-btn').press('Enter');
-          await expect
-            .poll(() => page.evaluate(() => window.copied))
-            .toEqual(['file:///a.txt\nfile:///b.txt\nfile:///c.txt\nfile:///d.txt']);
+          const copy = page.locator('.toast-action-btn');
+          await page.evaluate(() => {
+            window.denyCopy = true;
+          });
+          await copy.press('Enter');
+          const urls = 'file:///a.txt\nfile:///b.txt\nfile:///c.txt\nfile:///d.txt';
+          await expect(page.locator('.toast-copy-source')).toHaveValue(urls);
+          expect(await page.evaluate(() => window.copied)).toEqual([]);
+          await page.evaluate(() => {
+            window.denyCopy = false;
+          });
+          await copy.press('Enter');
+          await expect.poll(() => page.evaluate(() => window.copied)).toEqual([urls]);
           expect(await page.evaluate(() => window.opened)).toHaveLength(4);
           await page.locator('#link-page-ok').click();
           await expect(notice).toHaveCount(0);
