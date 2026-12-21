@@ -1,6 +1,7 @@
 import { type LegacyFolder, isFolder, type BookmarkFolder } from './services/browser-data';
 import { attachFaviconContrast } from './favicon-contrast';
 import { t, quantity } from './language';
+import { getEntryIdentity } from './search';
 import { formatHost, getFaviconUrl, isFileUrl, isHttpUrl } from './services/browser-data';
 import {
   computeSonnerSwipeOffset,
@@ -141,6 +142,7 @@ export function renderRow(entry: UnifiedEntry, options: RowRenderOptions): HTMLL
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', options.isActive ? 'true' : 'false');
   } else {
+    li.dataset.entryId = getEntryIdentity(entry);
     li.tabIndex = 0;
   }
 
@@ -224,6 +226,27 @@ export function renderRow(entry: UnifiedEntry, options: RowRenderOptions): HTMLL
   }
 
   return li;
+}
+
+export function isInView(target: Element, coverage: 'any' | 'full') {
+  const bounds = target.getBoundingClientRect();
+  const list = target.closest('.saved-members, .item-list')?.getBoundingClientRect();
+  const top = Math.max(0, list?.top ?? 0);
+  const bottom = Math.min(innerHeight, list?.bottom ?? innerHeight);
+  return coverage === 'full'
+    ? bounds.top >= top && bounds.bottom <= bottom
+    : bounds.bottom > top && bounds.top < bottom;
+}
+
+export function revealFocus(target: HTMLElement) {
+  target.focus({ preventScroll: true });
+  const reveal = () => {
+    if (document.activeElement === target && !isInView(target, 'full')) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  };
+  reveal();
+  requestAnimationFrame(() => requestAnimationFrame(reveal));
 }
 
 export function renderEntryList(

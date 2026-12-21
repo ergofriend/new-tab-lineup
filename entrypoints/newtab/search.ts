@@ -6,11 +6,14 @@ import type {
   UnifiedEntry,
 } from './types';
 
-export interface UnifiedSearchParams {
-  query: string;
+export interface SearchSources {
   openTabs: readonly OpenTabEntry[];
   closedTabs: readonly ClosedTabEntry[];
   allBookmarks: readonly BookmarkEntry[];
+}
+
+export interface UnifiedSearchParams extends SearchSources {
+  query: string;
   historyEntries: readonly HistoryEntry[];
   limit?: number;
 }
@@ -40,6 +43,16 @@ export function getEntryIdentity(entry: UnifiedEntry): string {
   if (entry.kind === 'tab') return `tab:${entry.tabId}`;
   if (entry.kind === 'closed') return `closed:${entry.sessionId}`;
   return `${entry.kind}:${normalizeDedupUrl(entry.url)}`;
+}
+
+// Follow the same item after a reorder, or its nearest neighbor after removal.
+export function findEntryIndex(
+  entries: readonly UnifiedEntry[],
+  identity: string | undefined,
+  previousIndex: number,
+): number {
+  const match = identity ? entries.findIndex((entry) => getEntryIdentity(entry) === identity) : -1;
+  return match >= 0 ? match : Math.min(previousIndex, entries.length - 1);
 }
 
 export function buildUnifiedSearchResults({

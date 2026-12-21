@@ -46,9 +46,3 @@ export interface BookmarkBarItem {
   title: string;
   url: string;
 }
-
-export interface DashboardSnapshot {
-  openTabs: OpenTabEntry[];
-  closedTabs: ClosedTabEntry[];
-  topSites: TopSiteEntry[];
-}

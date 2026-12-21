@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildUnifiedSearchResults,
+  findEntryIndex,
   getEntryIdentity,
   matchesQuery,
   normalizeDedupUrl,
@@ -107,5 +108,28 @@ describe('search', () => {
     expect(getEntryIdentity({ kind: 'bookmark', title: 'C', url: 'https://c.test' })).toBe(
       'bookmark:https://c.test/',
     );
+  });
+
+  it('follows the selected session when two closed tabs have the same URL', () => {
+    const first: ClosedTabEntry = {
+      kind: 'closed',
+      sessionId: 'a',
+      title: 'Same',
+      url: 'https://example.com/',
+    };
+    const second = { ...first, sessionId: 'b' };
+    expect(findEntryIndex([second, first], getEntryIdentity(first), 0)).toBe(1);
+  });
+
+  it('falls back to the same position, then the last row, then no row', () => {
+    const rows: OpenTabEntry[] = [1, 2].map((tabId) => ({
+      kind: 'tab',
+      tabId,
+      title: String(tabId),
+      url: 'https://example.com/' + tabId,
+    }));
+    expect(findEntryIndex(rows, 'tab:3', 0)).toBe(0);
+    expect(findEntryIndex(rows, 'tab:3', 2)).toBe(1);
+    expect(findEntryIndex([], 'tab:3', 0)).toBe(-1);
   });
 });

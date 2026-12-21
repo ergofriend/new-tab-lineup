@@ -2,16 +2,15 @@
 import test from 'node:test';
 import path from 'node:path';
 import { expect } from '@playwright/test';
-import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
+import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import type { Demo } from '../../../scripts/store-assets/demo.ts';
 
-function shortDashboard() {
+function shortDashboard({ tree }: Demo) {
   localStorage.setItem('clean-new-tab:saved-page-limit', '3');
-  const tree = globalThis.browser.bookmarks.getTree();
   const data = tree[0].children[0].children.filter((node) => node.children);
   data[0].title = 'あ';
   data[1].title = '旅の計画と現地で読みたい資料の一覧・旅行中の参考リンク集';
   data[2].title = 'Research notes and references for the upcoming project review';
-  globalThis.browser.bookmarks.getTree = () => tree;
 }
 
 function overflow() {
@@ -28,7 +27,7 @@ function overflow() {
 
 for (const engine of engines) {
   const build = buildName(engine);
-  test(
+  void test(
     engine.name() + ' keeps short dashboards within the viewport and centers folder headers',
     async () => {
       const browser = await launch(engine, { ignoreDefaultArgs: ['--hide-scrollbars'] });
@@ -51,13 +50,15 @@ for (const engine of engines) {
             async function checkHeaders() {
               const measurements = await page.locator('.saved-folder').evaluateAll((folders) =>
                 folders.map((el) => {
-                  const rect = (selector) => el.querySelector(selector).getBoundingClientRect();
+                  const rect = (selector: string) =>
+                    el.querySelector(selector)!.getBoundingClientRect();
                   const center = (el.getBoundingClientRect().top + rect('.saved-members').top) / 2;
                   const boxes = ['.folder-icon', '.category-name', '.count', '.open-all-btn'].map(
                     rect,
                   );
                   const title = el.querySelector('.category-name');
                   const count = el.querySelector('.count');
+                  if (!title || !count) throw new Error('Missing folder header');
                   return {
                     centered: boxes.every(
                       (box) => Math.abs(box.top + box.height / 2 - center) <= 0.5,
@@ -77,22 +78,22 @@ for (const engine of engines) {
               expect(measurements.map((m) => m.ellipsis)).toEqual([false, true, true]);
               for (const m of measurements) {
                 expect(m).toMatchObject({ centered: true, ordered: true, visible: true });
-                expect(m.gap).toBeCloseTo(page.viewportSize().width <= 700 ? 6 : 8, 1);
+                expect(m.gap).toBeCloseTo(page.viewportSize()!.width <= 700 ? 6 : 8, 1);
               }
             }
             await checkHeaders();
             const fits = async () =>
               expect.poll(() => page.evaluate(overflow)).toEqual({ x: 0, y: 0, inner: [] });
             await fits();
-            if (process.env.DASHBOARD_IMAGES && scale === 1) {
-              const file = (name) =>
-                path.join(process.env.DASHBOARD_IMAGES, build + '-' + name + '.png');
+            const images = process.env.DASHBOARD_IMAGES;
+            if (images && scale === 1) {
+              const file = (name: string) => path.join(images, build + '-' + name + '.png');
               await page.screenshot({ path: file('short') });
               await folder.screenshot({ path: file('folder') });
             }
-            async function checkWidth(width) {
+            async function checkWidth(width: number) {
               await page.setViewportSize({ width, height: 800 });
-              async function checkMode(enabled) {
+              async function checkMode(enabled: boolean) {
                 await page.locator('#open-settings').click();
                 await fits();
                 await page.locator('#card-scroll').setChecked(enabled);
@@ -106,7 +107,7 @@ for (const engine of engines) {
             await checkWidth(1040);
             await checkWidth(1280);
             await checkWidth(1536);
-            async function checkZoom(zoom) {
+            async function checkZoom(zoom: number) {
               await page.setViewportSize({
                 width: Math.round(1280 * zoom),
                 height: Math.round(800 * zoom),
@@ -141,10 +142,10 @@ for (const engine of engines) {
             await page.setViewportSize({ width: 320, height: 800 });
             await page.locator('#members-3 a').last().blur();
             await checkHeaders();
-            const captureFolders = async (name) => {
-              if (process.env.DASHBOARD_IMAGES && scale === 1)
+            const captureFolders = async (name: string) => {
+              if (images && scale === 1)
                 await page.locator('#saved-list').screenshot({
-                  path: path.join(process.env.DASHBOARD_IMAGES, build + '-' + name + '.png'),
+                  path: path.join(images, build + '-' + name + '.png'),
                 });
             };
             await captureFolders('narrow-ja');

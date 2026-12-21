@@ -1,5 +1,7 @@
+import type { DemoSite, Showcase } from './demo.ts';
+
 // Fictional search feature project. All icons are served from the local fixture directory.
-export const sites = [
+export const sites: DemoSite[] = [
   [
     '検索パネル · デザインレビュー',
     'Search panel · Design review',
@@ -100,7 +102,7 @@ export const sites = [
   ],
 ];
 
-export const showcase = {
+export const showcase: Showcase = {
   open: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
   closed: [8, 9, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 3, 4, 5, 0, 1],
   frequent: [

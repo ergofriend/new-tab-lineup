@@ -1,12 +1,11 @@
 // Run with node --test after building both targets.
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
-import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
+import { chromium, expect, type Page } from '@playwright/test';
+import { boundingBox, buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import type { Demo } from '../../../scripts/store-assets/demo.ts';
 
-function configureSessions() {
-  const api = globalThis.browser;
-  const entries = api.history.search({ text: '' });
+function configureSessions({ api, entries }: Demo) {
   const count = location.search === '?short' ? 5 : 25;
   api.sessions.getRecentlyClosed = () =>
     Array.from({ length: count }, (_, i) => ({
@@ -18,9 +17,9 @@ function configureSessions() {
     }));
 }
 
-function measureList(list) {
+function measureList(list: Element) {
   list.scrollTop = list.scrollHeight;
-  const last = list.lastElementChild.getBoundingClientRect();
+  const last = list.lastElementChild!.getBoundingClientRect();
   const box = list.getBoundingClientRect();
   return {
     scrolled: list.scrollTop > 0,
@@ -29,10 +28,10 @@ function measureList(list) {
   };
 }
 
-async function swipeUp(page, box) {
+async function swipeUp(page: Page, box: Awaited<ReturnType<typeof boundingBox>>) {
   const session = await page.context().newCDPSession(page);
   const x = box.x + box.width / 2;
-  const send = (type, y) =>
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
     session.send('Input.dispatchTouchEvent', {
       type,
       touchPoints: y === undefined ? [] : [{ x, y }],
@@ -46,7 +45,7 @@ async function swipeUp(page, box) {
 
 for (const engine of engines) {
   const build = buildName(engine);
-  test(engine.name() + ' respects card scrolling across tablet breakpoints', async () => {
+  void test(engine.name() + ' respects card scrolling across tablet breakpoints', async () => {
     const browser = await launch(engine);
     try {
       const page = await browser.newPage({
@@ -60,20 +59,20 @@ for (const engine of engines) {
       await page.goto(url);
       const list = page.locator('#closed-tabs-list');
       await expect(list.locator('.item-row')).toHaveCount(25);
-      const capture = async (name) => {
+      const capture = async (name: string) => {
         if (process.env.DASHBOARD_IMAGES)
           await page.screenshot({
             path: path.join(process.env.DASHBOARD_IMAGES, build + '-tablet-' + name + '.png'),
             fullPage: name === 'expanded',
           });
       };
-      async function toggle(id) {
+      async function toggle(id: string) {
         await page.locator('#open-settings').tap();
         await page.locator(id).tap();
         await page.locator('#close-settings').tap();
       }
-      async function checkWidths(scrolled) {
-        async function check(width) {
+      async function checkWidths(scrolled: boolean) {
+        async function check(width: number) {
           await page.setViewportSize({ width, height: 1100 });
           expect(await list.evaluate(measureList), 'width ' + width).toEqual({
             scrolled,
@@ -89,12 +88,12 @@ for (const engine of engines) {
         await check(360);
         await check(820);
       }
-      async function checkMode(open) {
+      async function checkMode(open: boolean) {
         await expect(page.locator('#open-tabs-panel')).toBeVisible({ visible: open });
         await list.evaluate((el) => {
           el.scrollTop = 0;
         });
-        const box = await list.boundingBox();
+        const box = await boundingBox(list);
         const pageTop = await page.evaluate(() => window.scrollY);
         if (engine === chromium) await swipeUp(page, box);
         else {

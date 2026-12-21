@@ -1,19 +1,38 @@
 /* oxlint-disable no-await-in-loop -- Focus and viewport changes share one page. */
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
-import { engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
-import { sites } from '../../../scripts/store-assets/demo.mjs';
+import { chromium, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import {
+  sites,
+  type Demo,
+  type DemoBookmark,
+  type DemoFolder,
+  type DemoSite,
+  type DemoWindow,
+} from '../../../scripts/store-assets/demo.ts';
 
-function clipped(el) {
+declare const window: DemoWindow & {
+  tree: Demo['tree'];
+  opened: string[];
+  initialTheme?: string;
+  refreshTree(): void;
+  finishFirst(): void;
+};
+
+async function requiredAttribute(locator: Locator, name: string) {
+  const value = await locator.getAttribute(name);
+  if (value === null) throw new Error('Missing ' + name + ' on ' + locator);
+  return value;
+}
+
+function clipped(el: Element) {
   return el.scrollWidth > el.clientWidth;
 }
 
-function seed() {
-  const api = globalThis.browser;
-  const tree = api.bookmarks.getTree();
+function seed({ api, tree }: Demo) {
   const bar = tree[0].children[0];
-  const [trip, reading, media] = bar.children.filter((node) => node.children);
+  const [trip, reading, media] = bar.children.filter((node): node is DemoFolder => !!node.children);
   const [map, station, wiki] = trip.children;
   trip.children = [
     map,
@@ -24,7 +43,7 @@ function seed() {
     },
     wiki,
   ];
-  const long = Array.from({ length: 75 }, (_, i) => ({
+  const long: DemoBookmark[] = Array.from({ length: 75 }, (_, i) => ({
     id: 'p' + i,
     title: 'Page ' + i,
     url: 'https://example.org/' + i,
@@ -40,24 +59,25 @@ function seed() {
     ],
   });
   media.children.unshift({ id: 'separator', type: 'separator', title: '' });
-  globalThis.tree = tree;
-  api.bookmarks.getTree = () => tree;
+  window.tree = tree;
   api.bookmarks.onChanged = {
     addListener(fn) {
-      globalThis.refreshTree = fn;
+      window.refreshTree = fn;
     },
   };
-  globalThis.opened = [];
-  api.tabs.create = api.tabs.update = ({ url }) => globalThis.opened.push(url);
+  window.opened = [];
+  api.tabs.create = api.tabs.update = (target) => {
+    if (typeof target !== 'number') window.opened.push(target.url);
+  };
   localStorage.setItem('clean-new-tab:saved-category:private', 'untouched');
 }
 
-async function choose(page, id, value) {
+async function choose(page: Page, id: string, value: string) {
   await page.locator('#' + id).click();
   await page.locator('#' + id + '-menu [value="' + value + '"]').click();
 }
 
-async function expectSelection(page, id, value, label) {
+async function expectSelection(page: Page, id: string, value: string, label: string) {
   await expect(page.locator('#' + id)).toHaveJSProperty('value', value);
   await expect(page.locator('#' + id + '-value')).toHaveText(label);
   await expect(page.locator('#' + id + '-menu [aria-checked=true]')).toHaveAttribute(
@@ -66,26 +86,26 @@ async function expectSelection(page, id, value, label) {
   );
 }
 
-async function failPreferenceWrites(page) {
+async function failPreferenceWrites(page: Page) {
   await page.evaluate(() => {
     Storage.prototype.setItem = () => {
       throw new DOMException('Storage full', 'QuotaExceededError');
     };
-    globalThis.browser.storage.local.set = async () => {
+    window.browser.storage.local.set = async () => {
       throw new Error('Storage full');
     };
   });
   await page.locator('#open-settings').click();
 }
 
-async function swipeError(page) {
+async function swipeError(page: Page) {
   await failPreferenceWrites(page);
   await choose(page, 'theme', 'dark');
   await page.keyboard.press('Escape');
   await expect(page.locator('#settings-dialog')).toBeHidden();
   const toast = page.locator('.toast');
   await toast.locator('.toast-message').hover();
-  const box = await toast.locator('.toast-message').boundingBox();
+  const box = await boundingBox(toast.locator('.toast-message'));
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 12, { steps: 4 });
   await expect(toast).toHaveAttribute('data-swiping', 'true');
@@ -96,10 +116,10 @@ for (const engine of engines) {
   const chrome = engine === chromium;
   const name = chrome ? 'chrome' : 'firefox';
   // Share the process, but keep storage, permissions and clocks isolated per test.
-  let browser;
+  let browser: Browser | undefined;
   test.after(async () => browser?.close());
 
-  async function withDemo(run, hasTouch = false, demoSites = sites) {
+  async function withDemo(run: (page: Page) => Promise<void>, hasTouch = false, demoSites = sites) {
     if (!browser?.isConnected()) {
       browser = await launch(engine);
       console.log(name, browser.version());
@@ -114,7 +134,7 @@ for (const engine of engines) {
     try {
       const page = await context.newPage();
       context.setDefaultTimeout(5000);
-      const errors = [];
+      const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await serveBuild(context, engine, { favicons: true });
       await initDemo(context, seed, { sites: demoSites });
@@ -131,7 +151,7 @@ for (const engine of engines) {
     ['ui-language', 'en'],
     ['saved-limit', '3'],
   ]) {
-    test(name + ' keeps the applied ' + id + ' when saving fails', () =>
+    void test(name + ' keeps the applied ' + id + ' when saving fails', () =>
       withDemo(async (page) => {
         await failPreferenceWrites(page);
         await choose(page, id, value);
@@ -155,17 +175,17 @@ for (const engine of engines) {
   for (const [next, fail] of [
     ['5', false],
     ['10', true],
-  ]) {
-    test(
+  ] as const) {
+    void test(
       name + ' saves the last row choice 5 → 3 → ' + next + (fail ? ' after a late failure' : ''),
       () =>
         withDemo(async (page) => {
           await page.evaluate((rejectFirst) => {
-            const local = globalThis.browser.storage.local;
+            const local = window.browser.storage.local;
             local.set = async (data) => {
               if (data['saved-page-limit'] === 3) {
-                await new Promise((resolve) => {
-                  globalThis.finishFirst = resolve;
+                await new Promise<void>((resolve) => {
+                  window.finishFirst = resolve;
                 });
                 if (rejectFirst) throw new Error('Storage full');
               }
@@ -176,15 +196,13 @@ for (const engine of engines) {
           await choose(page, 'saved-limit', '3');
           await choose(page, 'saved-limit', next);
           await choose(page, 'theme', 'dark');
-          await page.evaluate(() => globalThis.finishFirst());
+          await page.evaluate(() => window.finishFirst());
           if (fail)
             await expect(page.locator('.toast-message')).toHaveText(
               '表示設定を保存できませんでした',
             );
           await expect
-            .poll(() =>
-              page.evaluate(() => globalThis.browser.storage.local.get()['saved-page-limit']),
-            )
+            .poll(() => page.evaluate(() => window.browser.storage.local.get()['saved-page-limit']))
             .toBe(Number(next));
           await expectSelection(page, 'saved-limit', next, next + '行');
           await expect(page.locator('#saved-list')).toHaveCSS('--visible-rows', next);
@@ -193,7 +211,7 @@ for (const engine of engines) {
     );
   }
 
-  test(name + ' pauses a cancelled toast swipe until pointer release', () =>
+  void test(name + ' pauses a cancelled toast swipe until pointer release', () =>
     withDemo(async (page) => {
       await page.clock.install();
       const toast = await swipeError(page);
@@ -208,7 +226,7 @@ for (const engine of engines) {
     }),
   );
 
-  test(name + ' cancels a toast swipe before dismissing or leaving a child folder', () =>
+  void test(name + ' cancels a toast swipe before dismissing or leaving a child folder', () =>
     withDemo(async (page) => {
       const child = page.locator('#child-transport');
       await child.click();
@@ -231,7 +249,7 @@ for (const engine of engines) {
     }),
   );
 
-  test(name + ' applies theme before startup, across tabs and on system changes', () =>
+  void test(name + ' applies theme before startup, across tabs and on system changes', () =>
     withDemo(async (page) => {
       const root = page.locator('html');
       const theme = page.locator('#theme');
@@ -252,11 +270,11 @@ for (const engine of engines) {
       await other.addInitScript(() => {
         document.addEventListener('readystatechange', () => {
           if (document.readyState === 'interactive')
-            globalThis.initialTheme = document.documentElement.dataset.theme;
+            window.initialTheme = document.documentElement.dataset.theme;
         });
       });
       await other.goto(page.url());
-      expect(await other.evaluate(() => globalThis.initialTheme)).toBe('dark');
+      expect(await other.evaluate(() => window.initialTheme)).toBe('dark');
       await other.emulateMedia({ colorScheme: 'dark' });
       await page.bringToFront();
       await page.emulateMedia({ colorScheme: 'dark' });
@@ -264,7 +282,7 @@ for (const engine of engines) {
       await page.locator('#open-settings').click();
       await theme.click();
       await expect(menu.locator('[value=dark]')).toBeFocused();
-      const box = await menu.boundingBox();
+      const box = await boundingBox(menu);
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(320);
       await page.keyboard.press('Home');
@@ -291,23 +309,23 @@ for (const engine of engines) {
       await bar.hover();
       const tip = page.locator('#url-tooltip');
       await expect(tip).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-      await expect(tip).toContainText(await bar.getAttribute('href'));
-      const anchor = await bar.boundingBox();
-      expect((await tip.boundingBox()).y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
+      await expect(tip).toContainText(await requiredAttribute(bar, 'href'));
+      const anchor = await boundingBox(bar);
+      expect((await boundingBox(tip)).y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
       await page.emulateMedia({ colorScheme: 'dark' });
       await expect(tip).toHaveCSS('background-color', 'rgb(39, 39, 44)');
       await other.close();
     }),
   );
 
-  test(name + ' shares the URL hover delay and cancels stale previews', () =>
+  void test(name + ' shares the URL hover delay and cancels stale previews', () =>
     withDemo(async (page) => {
       const tip = page.locator('#url-tooltip');
       const bar = page.locator('.bm-pill').first();
       const row = page.locator('#open-tabs-list .item-row').first();
       await expect(bar).toBeVisible();
-      const point = async (target) => {
-        const box = await target.boundingBox();
+      const point = async (target: Locator) => {
+        const box = await boundingBox(target);
         await page.mouse.move(box.x + 12, box.y + box.height / 2);
       };
       const start = new Date('2026-01-01T00:00:00Z');
@@ -317,13 +335,13 @@ for (const engine of engines) {
       await page.clock.runFor(499);
       await expect(tip).toBeHidden();
       await page.clock.runFor(1);
-      await expect(tip).toContainText(await bar.getAttribute('href'));
+      await expect(tip).toContainText(await requiredAttribute(bar, 'href'));
       await expect(tip).toHaveCSS('pointer-events', 'none');
       await page.mouse.move(1, 1);
       await expect(tip).toBeHidden();
       await page.clock.runFor(299);
       await point(row);
-      await expect(tip).toContainText(await row.getAttribute('aria-description'));
+      await expect(tip).toContainText(await requiredAttribute(row, 'aria-description'));
       await point(row.locator('.close-btn'));
       await expect(tip).toBeHidden();
       await page.clock.runFor(301);
@@ -342,7 +360,7 @@ for (const engine of engines) {
     }),
   );
 
-  test(
+  void test(
     name + ' keeps the back highlight inside the header and clears the URL before going back',
     () =>
       withDemo(async (page) => {
@@ -351,15 +369,15 @@ for (const engine of engines) {
         const back = page.locator('#back-1');
         await back.hover();
         const geometry = await back.evaluate((button) => {
-          const card = button.closest('.saved-folder').getBoundingClientRect();
-          const icon = button.querySelector('svg').getBoundingClientRect();
-          const title = button.parentElement
-            .querySelector('.category-name')
+          const card = button.closest('.saved-folder')!.getBoundingClientRect();
+          const icon = button.querySelector('svg')!.getBoundingClientRect();
+          const title = button
+            .parentElement!.querySelector('.category-name')!
             .getBoundingClientRect();
           return {
             hit: button.getBoundingClientRect().right - card.x,
             center: icon.x + icon.width / 2 - card.x,
-            height: button.parentElement.offsetHeight,
+            height: button.parentElement!.offsetHeight,
             gap: title.left - icon.right,
             titleHit: button.contains(document.elementFromPoint(title.x + 1, title.y + 10)),
           };
@@ -368,7 +386,7 @@ for (const engine of engines) {
         await expect(back).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
         await expect(back.locator('svg')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
         await page.mouse.down();
-        expect((await back.boundingBox()).width).toBeCloseTo(44, 2);
+        expect((await boundingBox(back)).width).toBeCloseTo(44, 2);
         await page.mouse.move(1, 1);
         await page.mouse.up();
         await back.press('Tab');
@@ -378,7 +396,7 @@ for (const engine of engines) {
         const link = page.locator('#members-1 a').first();
         await link.focus();
         const tip = page.locator('#url-tooltip');
-        await expect(tip).toContainText(await link.getAttribute('aria-description'));
+        await expect(tip).toContainText(await requiredAttribute(link, 'aria-description'));
         await page.keyboard.press('Escape');
         await expect(tip).toBeHidden();
         await expect(link).toBeFocused();
@@ -387,7 +405,7 @@ for (const engine of engines) {
       }),
   );
 
-  test(name + ' wraps long URL text at the viewport edge and dismisses on scroll', () =>
+  void test(name + ' wraps long URL text at the viewport edge and dismisses on scroll', () =>
     withDemo(async (page) => {
       await page.setViewportSize({ width: 320, height: 480 });
       const tip = page.locator('#url-tooltip');
@@ -405,7 +423,7 @@ for (const engine of engines) {
     }),
   );
 
-  test(name + ' touch does not open a mouse preview', () =>
+  void test(name + ' touch does not open a mouse preview', () =>
     withDemo(async (page) => {
       const row = page.locator('#open-tabs-list .item-row').first();
       await row.evaluate((el) =>
@@ -420,14 +438,14 @@ for (const engine of engines) {
     }, true),
   );
 
-  const previewSites = sites.map((site, i) => {
+  const previewSites = sites.map<DemoSite>((_, i) => {
     const origin = 'https://example.invalid/' + i;
     return i % 3 === 0
       ? ['詳細', 'Details', origin + '/weekly-report'.repeat(4) + '?full=1#summary']
       : ['省略される長いタイトル'.repeat(8), 'Long title', origin];
   });
 
-  test(name + ' previews only clipped visible URL lines on hover', () =>
+  void test(name + ' previews only clipped visible URL lines on hover', () =>
     withDemo(
       async (page) => {
         const tip = page.locator('#url-tooltip');
@@ -435,11 +453,11 @@ for (const engine of engines) {
         await page.locator('#show-urls').check();
         await page.locator('#close-settings').click();
         await page.clock.install();
-        const checkRow = async (row, overflow) => {
+        const checkRow = async (row: Locator, overflow: boolean) => {
           await row.hover();
           // Cross the 500 ms preview delay even when no tooltip should appear.
           await page.clock.fastForward(550);
-          const address = await row.getAttribute('aria-description');
+          const address = await requiredAttribute(row, 'aria-description');
           await expect(row).toHaveAccessibleDescription(address);
           expect(await row.locator('.item-url').evaluate(clipped)).toBe(overflow);
           if (overflow) {
@@ -461,27 +479,28 @@ for (const engine of engines) {
         await checkRow(page.locator('#members-1 a').first(), true);
         const bar = page.locator('.bm-pill').first();
         await bar.hover();
-        await expect(tip).toContainText(await bar.getAttribute('href'));
+        await expect(tip).toContainText(await requiredAttribute(bar, 'href'));
         const row = page.locator('#open-tabs-list .item-row').nth(1);
         await row.focus();
         await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Tab');
         await expect(row).toBeFocused();
-        await expect(tip).toContainText(await row.getAttribute('aria-description'));
+        await expect(tip).toContainText(await requiredAttribute(row, 'aria-description'));
       },
       false,
       previewSites,
     ),
   );
 
-  test(name + ' invalidates URL previews on resize, settings and row changes', () =>
+  void test(name + ' invalidates URL previews on resize, settings and row changes', () =>
     withDemo(
       async (page) => {
         const tip = page.locator('#url-tooltip');
         const rows = page.locator('#open-tabs-list .item-row');
         const short = rows.nth(1);
         const long = rows.first();
-        const toggle = () => page.locator('#show-urls').evaluate((el) => el.click());
+        const toggle = () =>
+          page.locator('#show-urls').evaluate((el: HTMLInputElement) => el.click());
         await page.clock.install();
         await short.hover();
         await toggle();
@@ -494,7 +513,7 @@ for (const engine of engines) {
         await expect(tip).toBeHidden();
         await page.setViewportSize({ width: 1440, height: 1000 });
         await long.hover();
-        await expect(tip).toContainText(await long.getAttribute('aria-description'));
+        await expect(tip).toContainText(await requiredAttribute(long, 'aria-description'));
         await page.setViewportSize({ width: 690, height: 1000 });
         await expect(tip).toBeHidden();
         // The card can change size without a window resize.
@@ -502,12 +521,12 @@ for (const engine of engines) {
         await line.evaluate((el) => (el.style.maxWidth = '120px'));
         await page.mouse.move(1, 1);
         await long.hover();
-        await expect(tip).toContainText(await long.getAttribute('aria-description'));
+        await expect(tip).toContainText(await requiredAttribute(long, 'aria-description'));
         await line.evaluate((el) => el.style.removeProperty('max-width'));
         await expect(tip).toBeHidden();
         await toggle();
         await short.hover();
-        await expect(tip).toContainText(await short.getAttribute('aria-description'));
+        await expect(tip).toContainText(await requiredAttribute(short, 'aria-description'));
         await toggle();
         await expect(tip).toBeHidden();
         await page.mouse.move(1, 1);
@@ -523,16 +542,16 @@ for (const engine of engines) {
     ),
   );
 
-  test(name + ' preserves tab focus when the settings close event arrives', () =>
+  void test(name + ' preserves tab focus when the settings close event arrives', () =>
     withDemo(async (page) => {
       const row = page.locator('#open-tabs-list .item-row').first();
       await page.locator('#open-settings').click();
       await row.evaluate(async (tab) => {
-        const dialog = document.querySelector('#settings-dialog');
-        const closed = new Promise((resolve) => {
+        const dialog = document.querySelector('#settings-dialog')!;
+        const closed = new Promise<void>((resolve) => {
           dialog.addEventListener('close', () => resolve(), { once: true });
         });
-        document.querySelector('#close-settings').click();
+        document.getElementById('close-settings')!.click();
         tab.focus();
         await closed;
       });
@@ -540,10 +559,10 @@ for (const engine of engines) {
     }),
   );
 
-  test(name + ' shares URL visibility across lists and nested folders', () =>
+  void test(name + ' shares URL visibility across lists and nested folders', () =>
     withDemo(async (page) => {
       const toggle = page.locator('#show-urls');
-      const setUrls = async (enabled) => {
+      const setUrls = async (enabled: boolean) => {
         await page.locator('#open-settings').click();
         await expect(toggle).toHaveAccessibleName('URLを表示');
         await toggle.setChecked(enabled);
@@ -553,7 +572,7 @@ for (const engine of engines) {
         await page.locator('#close-settings').click();
         await expect(page.locator('#open-settings')).toBeFocused();
       };
-      const check = async (enabled) => {
+      const check = async (enabled: boolean) => {
         await expect(toggle).toBeChecked({ checked: enabled });
         for (const selector of [
           '#open-tabs-list .item-row',
@@ -564,7 +583,7 @@ for (const engine of engines) {
           const row = page.locator(selector).first();
           const url = row.locator('.item-url');
           await expect(url).toBeVisible({ visible: enabled });
-          const address = await row.getAttribute('aria-description');
+          const address = await requiredAttribute(row, 'aria-description');
           expect(address).toMatch(/^https?:/);
           expect(await row.getAttribute('title')).toBeNull();
           await row.focus();
@@ -574,7 +593,7 @@ for (const engine of engines) {
           await expect(page.locator('#url-tooltip')).toBeVisible();
           await expect(page.locator('#url-tooltip')).toContainText(address);
           await expect(row).toHaveAccessibleDescription(address);
-          expect((await row.boundingBox()).height).toBeCloseTo(enabled ? 50 : 38, 2);
+          expect((await boundingBox(row)).height).toBeCloseTo(enabled ? 50 : 38, 2);
         }
         await expect(page.locator('#members-1 .child-folder').first()).toHaveCSS(
           'height',
@@ -602,7 +621,7 @@ for (const engine of engines) {
     }),
   );
 
-  test(name + ' navigates a single bookmark card and preserves its neighbors', () =>
+  void test(name + ' navigates a single bookmark card and preserves its neighbors', () =>
     withDemo(async (page) => {
       await page.locator('#open-settings').click();
       await page.locator('#show-urls').check();
@@ -620,8 +639,8 @@ for (const engine of engines) {
           await page.setViewportSize({ width, height: 1000 });
           const columns = await cards.first().evaluate((card) => {
             const left = card.getBoundingClientRect().left;
-            const x = (selector, center = false) => {
-              const rect = card.querySelector(selector).getBoundingClientRect();
+            const x = (selector: string, center = false) => {
+              const rect = card.querySelector(selector)!.getBoundingClientRect();
               return rect.left - left + (center ? rect.width / 2 : 0);
             };
             const back = card.querySelector('.folder-back')?.getBoundingClientRect();
@@ -659,7 +678,7 @@ for (const engine of engines) {
         );
       const before = await boxes();
       expect(new Set(before.slice(0, 3).map((b) => b[0])).size).toBe(3);
-      const capture = async (step) => {
+      const capture = async (step: string) => {
         if (!process.env.BOOKMARK_SHOTS) return;
         await page.mouse.move(1, 1);
         await page.screenshot({
@@ -685,7 +704,7 @@ for (const engine of engines) {
         'ブックマーク バー / 京都の週末旅行 / 交通とアクセス',
       );
       await page.locator('#open-all-1').click();
-      expect(await page.evaluate(() => globalThis.opened)).toEqual([sites[3][2]]);
+      expect(await page.evaluate(() => window.opened)).toEqual([sites[3][2]]);
       await page.locator('#child-bus').press('Space');
       await expect(page.locator('#open-all-1')).toBeDisabled();
       await expect(page.locator('#members-1 .saved-members-empty')).toBeVisible();
@@ -706,19 +725,19 @@ for (const engine of engines) {
       expect(await scroll()).toBe(previous);
       await child.press('Enter');
       await page.evaluate(() => {
-        const bar = globalThis.tree[0].children[0];
+        const bar = window.tree[0].children[0];
         bar.children.reverse();
-        bar.children.find((n) => n.id === '1' && n.children).title = '週末';
-        globalThis.refreshTree();
+        bar.children.find((n) => n.id === '1' && n.children)!.title = '週末';
+        window.refreshTree();
       });
       await expect(cards.first()).toHaveAttribute('data-folder-id', '3');
       await expect(page.locator('#path-1')).toContainText('週末 / 交通とアクセス');
       await expect(page.locator('#back-1')).toBeFocused();
       await page.evaluate(() => {
-        globalThis.tree[0].children[0].children
-          .find((n) => n.id === '1' && n.children)
-          .children.splice(1, 1);
-        globalThis.refreshTree();
+        window.tree[0].children[0].children
+          .find((n) => n.id === '1' && n.children)!
+          .children!.splice(1, 1);
+        window.refreshTree();
       });
       await expect(page.locator('#back-1')).toHaveCount(0);
       await expect(page.locator('#heading-1')).toBeFocused();
@@ -727,7 +746,7 @@ for (const engine of engines) {
       ).toBe('untouched');
       if (chrome) {
         await page.locator('#manage-bookmarks').click();
-        expect(await page.evaluate(() => globalThis.opened.at(-1))).toBe('chrome://bookmarks/');
+        expect(await page.evaluate(() => window.opened.at(-1))).toBe('chrome://bookmarks/');
       } else {
         await expect(page.locator('#bookmark-shortcut')).toContainText('Ctrl + Shift + O');
         await expect(page.locator('#manage-bookmarks')).toBeHidden();
@@ -747,13 +766,13 @@ for (const engine of engines) {
       await expect(page.locator('#search-results-list')).toContainText('京都駅');
       await page.locator('#search-input').fill('');
       await page.evaluate(() => {
-        globalThis.tree[0].children = [];
-        globalThis.refreshTree();
+        window.tree[0].children = [];
+        window.refreshTree();
       });
       await expect(page.locator('.saved-empty-title')).toContainText('ありません');
       await page.evaluate(() => {
-        globalThis.browser.bookmarks.getTree = () => Promise.reject(new Error('unavailable'));
-        globalThis.refreshTree();
+        window.browser.bookmarks.getTree = () => Promise.reject(new Error('unavailable'));
+        window.refreshTree();
       });
       await expect(page.locator('.saved-empty-title')).toContainText('読み込めません');
     }),

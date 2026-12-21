@@ -1,18 +1,30 @@
 // Run after building both targets with node --test on this file.
 import test from 'node:test';
 import path from 'node:path';
-import { firefox, expect } from '@playwright/test';
-import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { firefox, expect, type Page } from '@playwright/test';
+import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import {
+  prepareDemo,
+  sites,
+  type Demo,
+  type DemoWindow,
+} from '../../../scripts/store-assets/demo.ts';
 
-function setupDashboard({ sites: destinations, count }) {
+declare const window: DemoWindow & {
+  reads: string[];
+  requestedLimit?: number;
+  allowStorage(): void;
+};
+
+function setupDashboard(
+  { api, tree }: Demo,
+  { sites: destinations, count }: { sites: typeof sites; count: number },
+) {
   const entries = Array.from({ length: 25 }, (_, index) => {
     const [title, , url] = destinations[index % destinations.length];
     return { id: index + 1, sessionId: String(index + 1), title, url };
   });
-  const api = globalThis.browser;
   if (count === 5) {
-    const tree = api.bookmarks.getTree();
     for (const folder of tree[0].children[0].children.filter((item) => item.children)) {
       folder.children = entries.slice(0, 5).map(({ id, title, url }) => ({
         id: folder.id + '-' + id,
@@ -20,13 +32,12 @@ function setupDashboard({ sites: destinations, count }) {
         url,
       }));
     }
-    api.bookmarks.getTree = () => tree;
   }
   localStorage.setItem('clean-new-tab:closed-limit', '5');
   if (!localStorage.getItem('clean-new-tab:saved-contents')) {
     localStorage.setItem('clean-new-tab:saved-contents', '"individual"');
     localStorage.setItem('clean-new-tab:saved-show-all', 'true');
-    globalThis.browser.storage.local.set = (values) => {
+    api.storage.local.set = (values) => {
       for (const [key, value] of Object.entries(values))
         localStorage.setItem('clean-new-tab:' + key, JSON.stringify(value));
     };
@@ -34,44 +45,42 @@ function setupDashboard({ sites: destinations, count }) {
   api.tabs.query = () => entries.slice(0, 17);
   api.sessions.getRecentlyClosed = () => entries.map((tab) => ({ tab }));
   api.topSites.get = (options) => {
-    globalThis.requestedLimit = options?.limit;
+    window.requestedLimit = options?.limit;
     return entries.slice(0, Math.min(count, options?.limit ?? count));
   };
 }
 
 // Start recording only after the initial dashboard has rendered.
 function recordReads() {
-  const { tabs, sessions, bookmarks, topSites } = globalThis.browser;
-  globalThis.reads = [];
-  for (const [api, method] of [
-    [tabs, 'query'],
-    [sessions, 'getRecentlyClosed'],
-    [bookmarks, 'getTree'],
-    [topSites, 'get'],
-  ]) {
-    const read = api[method];
-    api[method] = (...args) => {
-      globalThis.reads.push(method);
+  const { tabs, sessions, bookmarks, topSites } = window.browser;
+  window.reads = [];
+  function record<Args extends unknown[], Result>(method: string, read: (...args: Args) => Result) {
+    return (...args: Args) => {
+      window.reads.push(method);
       return read(...args);
     };
   }
+  tabs.query = record('query', tabs.query);
+  sessions.getRecentlyClosed = record('getRecentlyClosed', sessions.getRecentlyClosed);
+  bookmarks.getTree = record('getTree', bookmarks.getTree);
+  topSites.get = record('get', topSites.get);
 }
 
-async function checkCompactCards(page) {
+async function checkCompactCards(page: Page) {
   await page.setViewportSize({ width: 1366, height: 768 });
   await expect(page.locator('.saved-members .saved-page-link')).toHaveCount(15);
   const measurements = await page
     .locator('.dashboard-grid .panel, .saved-folder')
     .evaluateAll((cards) =>
       cards.map((card) => {
-        const rect = (selector) => card.querySelector(selector).getBoundingClientRect();
+        const rect = (selector: string) => card.querySelector(selector)!.getBoundingClientRect();
         const { top, left } = card.getBoundingClientRect();
         const header = card.querySelector('.panel-header');
         const divider = header
           ? header.getBoundingClientRect().bottom -
             parseFloat(getComputedStyle(header).borderBottomWidth)
           : rect('.saved-members').top;
-        const offset = (selector) => {
+        const offset = (selector: string) => {
           const box = rect(selector);
           return (box.top + box.bottom - top - divider) / 2;
         };
@@ -102,84 +111,87 @@ function denyStorage() {
   Storage.prototype.getItem = Storage.prototype.setItem = () => {
     throw new DOMException('Access denied', 'SecurityError');
   };
-  globalThis.allowStorage = () => {
+  window.allowStorage = () => {
     Object.defineProperties(Storage.prototype, { getItem, setItem });
   };
 }
 
 for (const engine of engines) {
   const build = buildName(engine);
-  test(engine.name() + ' keeps applied dashboard settings when storage is denied', async () => {
-    const browser = await launch(engine);
-    try {
-      const page = await browser.newPage();
-      const errors = [];
-      page.on('pageerror', (error) => errors.push(error.message));
-      await serveBuild(page, engine);
-      await initDemo(page, () => {
-        globalThis.browser.topSites.get = () =>
-          Array.from({ length: 25 }, (_, i) => ({
-            title: String(i),
-            url: 'https://example.org/' + i,
-          }));
-      });
-      await page.goto('http://localhost/newtab.html');
-      const rows = page.locator('#top-sites-list .item-row');
-      await expect(rows).toHaveCount(12);
-      const error = page.locator('.toast-message');
-      if (engine === firefox) {
-        const limit = page.locator('#top-sites-limit');
-        await page.evaluate(denyStorage);
-        await limit.selectOption('25');
-        expect(await limit.inputValue()).toBe('12');
+  void test(
+    engine.name() + ' keeps applied dashboard settings when storage is denied',
+    async () => {
+      const browser = await launch(engine);
+      try {
+        const page = await browser.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        await serveBuild(page, engine);
+        await initDemo(page, () => {
+          window.browser.topSites.get = () =>
+            Array.from({ length: 25 }, (_, i) => ({
+              title: String(i),
+              url: 'https://example.org/' + i,
+            }));
+        });
+        await page.goto('http://localhost/newtab.html');
+        const rows = page.locator('#top-sites-list .item-row');
         await expect(rows).toHaveCount(12);
-        await expect(error).toHaveText('表示設定を保存できませんでした');
-        await page.keyboard.press('Escape');
-        await expect(error).toHaveCount(0);
-        await page.evaluate(() => globalThis.allowStorage());
-        await limit.selectOption('5');
-        await expect(rows).toHaveCount(5);
+        const error = page.locator('.toast-message');
+        if (engine === firefox) {
+          const limit = page.locator('#top-sites-limit');
+          await page.evaluate(denyStorage);
+          await limit.selectOption('25');
+          expect(await limit.inputValue()).toBe('12');
+          await expect(rows).toHaveCount(12);
+          await expect(error).toHaveText('表示設定を保存できませんでした');
+          await page.keyboard.press('Escape');
+          await expect(error).toHaveCount(0);
+          await page.evaluate(() => window.allowStorage());
+          await limit.selectOption('5');
+          await expect(rows).toHaveCount(5);
+          await page.evaluate(denyStorage);
+          await page.evaluate(() =>
+            window.dispatchEvent(
+              new StorageEvent('storage', { key: 'clean-new-tab:top-sites-limit' }),
+            ),
+          );
+          await limit.selectOption('25');
+          expect(await limit.inputValue()).toBe('5');
+          await expect(rows).toHaveCount(5);
+          await page.evaluate(() => window.allowStorage());
+          expect(
+            await page.evaluate(() => localStorage.getItem('clean-new-tab:top-sites-limit')),
+          ).toBe('5');
+          await page.keyboard.press('Escape');
+          await expect(error).toHaveCount(0);
+        }
+        await page.locator('#open-settings').click();
         await page.evaluate(denyStorage);
-        await page.evaluate(() =>
-          window.dispatchEvent(
-            new StorageEvent('storage', { key: 'clean-new-tab:top-sites-limit' }),
-          ),
+        await page.locator('#show-open-tabs').click();
+        await page.locator('#show-urls').click();
+        await page.locator('#card-scroll').click();
+        await expect(page.locator('#show-open-tabs')).toBeChecked();
+        await expect(page.locator('#show-urls')).not.toBeChecked();
+        await expect(page.locator('#card-scroll')).toBeChecked();
+        await expect(page.locator('#open-tabs-panel')).toBeVisible();
+        await expect(page.locator('html')).not.toHaveClass(/show-urls/);
+        await expect(page.locator('#dashboard-grid')).not.toHaveClass(/expand-cards/);
+        await expect(error).toHaveText('表示設定を保存できませんでした');
+        await page.evaluate(() => window.allowStorage());
+        await page.locator('#show-urls').check();
+        await expect(page.locator('html')).toHaveClass(/show-urls/);
+        expect(await page.evaluate(() => localStorage.getItem('clean-new-tab:show-urls'))).toBe(
+          'true',
         );
-        await limit.selectOption('25');
-        expect(await limit.inputValue()).toBe('5');
-        await expect(rows).toHaveCount(5);
-        await page.evaluate(() => globalThis.allowStorage());
-        expect(
-          await page.evaluate(() => localStorage.getItem('clean-new-tab:top-sites-limit')),
-        ).toBe('5');
-        await page.keyboard.press('Escape');
-        await expect(error).toHaveCount(0);
+        expect(errors).toEqual([]);
+      } finally {
+        await browser.close();
       }
-      await page.locator('#open-settings').click();
-      await page.evaluate(denyStorage);
-      await page.locator('#show-open-tabs').click();
-      await page.locator('#show-urls').click();
-      await page.locator('#card-scroll').click();
-      await expect(page.locator('#show-open-tabs')).toBeChecked();
-      await expect(page.locator('#show-urls')).not.toBeChecked();
-      await expect(page.locator('#card-scroll')).toBeChecked();
-      await expect(page.locator('#open-tabs-panel')).toBeVisible();
-      await expect(page.locator('html')).not.toHaveClass(/show-urls/);
-      await expect(page.locator('#dashboard-grid')).not.toHaveClass(/expand-cards/);
-      await expect(error).toHaveText('表示設定を保存できませんでした');
-      await page.evaluate(() => globalThis.allowStorage());
-      await page.locator('#show-urls').check();
-      await expect(page.locator('html')).toHaveClass(/show-urls/);
-      expect(await page.evaluate(() => localStorage.getItem('clean-new-tab:show-urls'))).toBe(
-        'true',
-      );
-      expect(errors).toEqual([]);
-    } finally {
-      await browser.close();
-    }
-  });
+    },
+  );
 
-  test(engine.name() + ' sizes wide dashboard cards by frequent sites', async () => {
+  void test(engine.name() + ' sizes wide dashboard cards by frequent sites', async () => {
     const browser = await launch(engine);
     try {
       await Promise.all(
@@ -187,21 +199,21 @@ for (const engine of engines) {
           const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
           await serveBuild(page, engine);
           await page.addInitScript({
-            content: `(${prepareDemo.toString()})({sites: ${JSON.stringify(sites)},language:localStorage.getItem("clean-new-tab:language") ?? "ja"});
-            (${setupDashboard.toString()})(${JSON.stringify({ sites, count })});`,
+            content: `const demo = (${prepareDemo.toString()})({sites: ${JSON.stringify(sites)},language:localStorage.getItem("clean-new-tab:language") ?? "ja"});
+            (${setupDashboard.toString()})(demo, ${JSON.stringify({ sites, count })});`,
           });
           await page.goto('http://localhost/newtab.html');
           await expect(page.locator('#closed-tabs-limit, .saved-settings')).toHaveCount(0);
           await expect(page.locator('#open-tabs-list .item-row')).toHaveCount(17);
           await expect(page.locator('#closed-tabs-list .item-row')).toHaveCount(25);
           await expect(page.locator('#top-sites-list .item-row')).toHaveCount(count);
-          expect(await page.evaluate(() => globalThis.requestedLimit)).toBe(
+          expect(await page.evaluate(() => window.requestedLimit)).toBe(
             engine === firefox ? 12 : undefined,
           );
           const lists = page.locator('.dashboard-grid .item-list');
           const heights = await page
             .locator('.dashboard-grid .panel')
-            .evaluateAll((panels) => panels.map((panel) => panel.offsetHeight));
+            .evaluateAll((panels: HTMLElement[]) => panels.map((panel) => panel.offsetHeight));
           expect(new Set(heights).size).toBe(1);
           if (count === 5) await checkCompactCards(page);
           const rows = Math.max(5, count);
@@ -247,7 +259,7 @@ for (const engine of engines) {
             await page.keyboard.press('Home');
             await page.keyboard.press('Enter');
             await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
-            expect(await page.evaluate(() => globalThis.reads)).toEqual([]);
+            expect(await page.evaluate(() => window.reads)).toEqual([]);
           }
           await toggle.press('Space');
           await expect(toggle).not.toBeChecked();
@@ -263,7 +275,7 @@ for (const engine of engines) {
             new Set(
               await page
                 .locator('.dashboard-grid .panel')
-                .evaluateAll((panels) => panels.map((el) => el.offsetHeight)),
+                .evaluateAll((panels: HTMLElement[]) => panels.map((el) => el.offsetHeight)),
             ).size,
           ).toBe(3);
           expect(await page.evaluate(() => localStorage.getItem('clean-new-tab:card-scroll'))).toBe(
@@ -274,7 +286,7 @@ for (const engine of engines) {
             await expect(page.locator('#closed-tabs-list .item-row')).toHaveCount(25);
             expect(await expanded()).toBe(true);
             await expect(page.locator('#top-sites-list .item-row')).toHaveCount(count);
-            const capture = async (name) =>
+            const capture = async (name: string) =>
               process.env.DASHBOARD_IMAGES &&
               page.screenshot({
                 path: path.join(process.env.DASHBOARD_IMAGES, build + '-' + name + '.png'),
@@ -294,8 +306,8 @@ for (const engine of engines) {
             const inset = await limit.evaluate((el) => {
               const box = el.getBoundingClientRect();
               return [
-                el.querySelector('span').getBoundingClientRect().left - box.left,
-                box.right - el.querySelector('svg').getBoundingClientRect().right,
+                el.querySelector('span')!.getBoundingClientRect().left - box.left,
+                box.right - el.querySelector('svg')!.getBoundingClientRect().right,
               ];
             });
             for (const px of inset) {
@@ -339,7 +351,7 @@ for (const engine of engines) {
             await page.evaluate(recordReads);
             await page.locator('#top-sites-limit').selectOption('5');
             await expect(page.locator('#top-sites-list .item-row')).toHaveCount(5);
-            expect(await page.evaluate(() => globalThis.reads)).toEqual(['get']);
+            expect(await page.evaluate(() => window.reads)).toEqual(['get']);
           }
           await page.close();
         }),

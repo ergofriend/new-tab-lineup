@@ -2,20 +2,20 @@
 import test from 'node:test';
 import path from 'node:path';
 import { expect } from '@playwright/test';
-import { buildName, engines, launch, serveBuild } from './e2e-engines.mjs';
-import { prepareDemo, sites } from '../../../scripts/store-assets/demo.mjs';
+import { boundingBox, buildName, engines, launch, serveBuild } from './e2e-engines.ts';
+import { prepareDemo, sites, type Demo } from '../../../scripts/store-assets/demo.ts';
+import type { Language } from '../language.ts';
 
-function configureBrowser() {
+function configureBrowser({ api, entries }: Demo) {
   const locale = new URL(location.href).searchParams.get('locale');
-  if (locale) globalThis.browser.i18n = { getUILanguage: () => locale };
-  const api = globalThis.browser;
+  if (locale) api.i18n = { getUILanguage: () => locale };
   api.sessions.getRecentlyClosed = () =>
-    api.history.search({ text: '' }).map((tab) => ({ tab: { ...tab, sessionId: String(tab.id) } }));
+    entries.map((tab) => ({ tab: { ...tab, sessionId: String(tab.id) } }));
 }
 
 for (const engine of engines) {
   const build = buildName(engine);
-  test(
+  void test(
     engine.name() + ' detects UI language, preserves choices and hides only the open tabs card',
     async () => {
       const browser = await launch(engine);
@@ -26,12 +26,12 @@ for (const engine of engines) {
           content: `
         const key='clean-new-tab:language';
         const previous=localStorage.getItem(key);
-        (${prepareDemo.toString()})({language:previous??'ja',sites:${JSON.stringify(sites)}});
+        const demo=(${prepareDemo.toString()})({language:previous??'ja',sites:${JSON.stringify(sites)}});
         if(previous===null) localStorage.removeItem(key);
-        (${configureBrowser.toString()})();
+        (${configureBrowser.toString()})(demo);
       `,
         });
-        const capture = async (name) => {
+        const capture = async (name: string) => {
           if (process.env.DASHBOARD_IMAGES)
             await page.screenshot({
               path: path.join(process.env.DASHBOARD_IMAGES, build + '-' + name + '.png'),
@@ -44,7 +44,7 @@ for (const engine of engines) {
         const scroll = page.locator('#card-scroll');
         const savedLanguage = () =>
           page.evaluate(() => localStorage.getItem('clean-new-tab:language'));
-        async function open(locale, expected) {
+        async function open(locale: string, expected: Language) {
           await page.goto('http://localhost/newtab.html?locale=' + locale);
           await expect(page.locator('html')).toHaveAttribute('lang', expected);
           await gear.click();
@@ -67,21 +67,22 @@ for (const engine of engines) {
         await capture('settings-ja');
         const language = page.locator('#ui-language');
         const menu = page.locator('#ui-language-menu');
-        async function checkLanguageMenu(locale) {
-          async function checkLayout(colorScheme, width, height) {
+        async function checkLanguageMenu(locale: Language) {
+          async function checkLayout(colorScheme: 'light' | 'dark', width: number, height: number) {
             await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
             await page.setViewportSize({ width, height });
             await language.press('Enter');
             await expect(menu.getByRole('menuitemradio', { checked: true })).toBeFocused();
             await expect(menu).toBeInViewport({ ratio: 1 });
-            const box = await language.boundingBox();
-            const popup = await menu.boundingBox();
-            const arrow = await language.locator('svg').boundingBox();
+            const box = await boundingBox(language);
+            const popup = await boundingBox(menu);
+            const arrow = await boundingBox(language.locator('svg'));
             expect(popup.x).toBeCloseTo(box.x, 0);
             expect(popup.width).toBeCloseTo(box.width, 0);
             expect(box.x + box.width - arrow.x - arrow.width).toBeCloseTo(15, 0);
             const layout = await page.locator('#settings-dialog').evaluate((dialog) => {
-              const rect = (selector) => dialog.querySelector(selector).getBoundingClientRect();
+              const rect = (selector: string) =>
+                dialog.querySelector(selector)!.getBoundingClientRect();
               const fields = [...dialog.querySelectorAll('.setting-choice, .switch-option')];
               return {
                 width: dialog.getBoundingClientRect().width,
@@ -153,17 +154,20 @@ for (const engine of engines) {
         await page.keyboard.press('Escape');
         await expect(gear).toBeFocused();
         const cards = page.locator('#dashboard-grid > .panel:visible');
-        async function checkColumns(width) {
-          await page.setViewportSize({ width, height: 800 });
+        async function checkColumns(viewportWidth: number) {
+          await page.setViewportSize({ width: viewportWidth, height: 800 });
           await expect(cards).toHaveCount(2);
           const [a, b] = await cards.evaluateAll((els) =>
-            els.map((el) => el.getBoundingClientRect().toJSON()),
+            els.map((el) => {
+              const { x, width, right, top, bottom } = el.getBoundingClientRect();
+              return { x, width, right, top, bottom };
+            }),
           );
-          const grid = await page.locator('#dashboard-grid').boundingBox();
+          const grid = await boundingBox(page.locator('#dashboard-grid'));
           expect(a.width).toBeCloseTo(b.width, 1);
           expect(a.x).toBeCloseTo(grid.x, 1);
           expect(b.right).toBeCloseTo(grid.x + grid.width, 1);
-          if (width >= 701) expect(a.top).toBeCloseTo(b.top, 1);
+          if (viewportWidth >= 701) expect(a.top).toBeCloseTo(b.top, 1);
           else expect(b.top).toBeGreaterThan(a.bottom);
         }
         await checkColumns(1280);

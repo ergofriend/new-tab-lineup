@@ -24,7 +24,7 @@ PRs and manual CI runs, including [patch release candidates](RELEASE.md#automate
 
 ## Run dashboard E2E tests
 
-Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 36 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 21 and 15 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 56 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 41 and 15 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 
@@ -38,9 +38,9 @@ pnpm test:e2e
 
 On PowerShell, use `$env:CHROME_CHANNEL = 'chromium'` in place of `export`. The Chromium channel runs the full browser in headless mode so keyboard focus matches the desktop browser. On Ubuntu, add `--with-deps` to the install command to install system libraries and Japanese fonts as CI does.
 
-Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Node runs up to two files at a time to limit concurrent browser launches. To run one browser, set `E2E_BROWSER=chromium` or `E2E_BROWSER=firefox` before `pnpm test:e2e`. Only that target's build and browser are required. Leave the variable unset to cover both.
+Playwright runs the Chrome build in Chromium and the Firefox build in Firefox with simulated extension APIs. Node runs the nine `entrypoints/newtab/__tests__/*.e2e.ts` files directly, up to two at a time. Use the Node.js version in `.node-version` for native TypeScript support. To run one browser, set `E2E_BROWSER=chromium` or `E2E_BROWSER=firefox` before `pnpm test:e2e`. Only that target's build and browser are required. Leave the variable unset to cover both.
 
-To reproduce a Firefox job, also set `NODE_OPTIONS="--test-reporter=tap --test-shard=1/2"` or use `2/2` for the second job. Unset `NODE_OPTIONS` afterwards to run the full suite. When adding or renaming a test file, check both shards because Node assigns files by position. Update the minimum pass counts in `.github/workflows/ci.yml` if the distribution changes.
+To reproduce a Firefox job, also set `NODE_OPTIONS="--test-reporter=tap --test-shard=1/2"` or use `2/2` for the second job. Unset `NODE_OPTIONS` afterwards to run the full suite. When adding or renaming a test file, check both shards because Node assigns files by position. Keep the minimum pass counts in `.github/workflows/ci.yml` in sync with the full run so that omitting a file fails CI.
 
 ## Load the extension in your Chrome profile
 
@@ -69,14 +69,14 @@ The 12 dark-mode screenshots are in `store-assets/{chrome,firefox}/{en,ja}/`. Ea
 
 - `docs/images/` contains the English Chrome dashboard and search images for the README and user guide, plus `social-preview.png` (1280 × 640) for manual upload in the GitHub repository settings.
 - `store-assets/chrome/` contains the 128 × 128 listing icon and 440 × 280 promotional image. `store-assets/firefox/` contains the 32 × 32 and 64 × 64 icons. Both extensions bundle the icons in `public/icon/`.
-- For light-mode previews, run `node scripts/store-assets/capture.mjs --light` after `pnpm screenshots`. Look in `.output/store-light/`.
+- For light-mode previews, run `node scripts/store-assets/capture.ts --light` after `pnpm screenshots`. Look in `.output/store-light/`.
 
 Playwright runs the Chrome build in Chromium and the Firefox build in Firefox. Each capture uses an isolated browser context and serves sites and icons locally.
 
 ### Change the sample sites and favicons
 
-Edit [showcase.mjs](../scripts/store-assets/showcase.mjs) to change the screenshot data. Keep the test fixtures in [demo.mjs](../scripts/store-assets/demo.mjs) separate. For each new site, save its favicon in [favicons](../scripts/store-assets/favicons/) as `<hostname>.png`, including any subdomain such as `www.`.
+Edit [showcase.ts](../scripts/store-assets/showcase.ts) to change the screenshot data. Keep the test fixtures in [demo.ts](../scripts/store-assets/demo.ts) separate. For each new site, save its favicon in [favicons](../scripts/store-assets/favicons/) as `<hostname>.png`, including any subdomain such as `www.`.
 
-If you change the search query or the number of sample entries, update the matching interactions and assertions in [capture.mjs](../scripts/store-assets/capture.mjs). Run `pnpm screenshots` again to regenerate the images.
+If you change the search query or the number of sample entries, update the matching interactions and assertions in [capture.ts](../scripts/store-assets/capture.ts). Run `pnpm screenshots` again to regenerate the images.
 
 For listing image specifications, see the [Chrome Web Store documentation](https://developer.chrome.com/docs/webstore/images) and the [Firefox Extension Workshop](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/).

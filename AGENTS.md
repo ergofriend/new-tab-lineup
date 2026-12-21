@@ -4,7 +4,8 @@ See the [development guide](docs/development.md) for setup. Edit the source file
 
 ## Implementation
 
-- Use vanilla TypeScript and DOM APIs. Keep Japanese as the default UI language and provide English equivalents for user-facing text. In `entrypoints/newtab/`, keep state and event handling in `main.ts`, rendering in `render.ts`, search logic in `search.ts`, and extension API calls in `services/browser-data.ts`.
+- Use vanilla TypeScript and DOM APIs. Keep Japanese as the default UI language and provide English equivalents for user-facing text.
+- In `entrypoints/newtab/`, keep page-wide state, startup and event priorities in `main.ts`. Keep self-contained UI state and handlers with their feature. Use `dashboard.ts` for panel updates and `search-box.ts` for the search input and suggestion selection. Keep shared search logic in `search.ts`, rendering in `render.ts`, and extension API calls in `services/browser-data.ts`.
 - Render titles and URLs using `createElement` and `textContent`. Update lists using `DocumentFragment` and `replaceChildren`. Reflect search suggestion selection in ARIA attributes and ignore keyboard shortcuts during IME composition.
 - Deduplicate search results by normalized URL. Give open tabs the highest priority, followed by recently closed tabs, bookmarks, and history. Show local matches first and apply history results only to the latest query. When the user presses Enter, process pending input before opening a result.
 - Batch refreshes triggered by browser events while the page is visible. Resynchronize when the page becomes visible again. Exclude the browser's own new tab page and the extension's new tab page from tab lists.

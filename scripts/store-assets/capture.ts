@@ -1,17 +1,33 @@
-import { chromium, firefox, expect } from '@playwright/test';
+import {
+  chromium,
+  firefox,
+  expect,
+  type Page,
+  type BrowserType,
+  type Browser,
+} from '@playwright/test';
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import path from 'node:path';
-import { prepareDemo } from './demo.mjs';
-import { sites, showcase } from './showcase.mjs';
+import { prepareDemo, type DemoWindow, type DemoOptions } from './demo.ts';
+import { sites, showcase } from './showcase.ts';
+
+declare const window: DemoWindow;
 
 const light = process.argv.includes('--light');
 const output = path.resolve(light ? '.output/store-light' : 'store-assets');
 const viewport = { width: 1440, height: 900 };
 
-async function screenshot(page, file) {
+async function screenshot(page: Page, file?: string) {
   const icons = page.locator('img.favicon[src]:visible');
   await expect(icons.first()).toBeVisible();
-  await icons.evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+  await icons.evaluateAll((images) =>
+    Promise.all(
+      images.map((img) => {
+        if (!(img instanceof HTMLImageElement)) throw new Error('Expected a favicon image');
+        return img.decode();
+      }),
+    ),
+  );
   // Wait for layout, scroll shadows and favicon contrast to settle before writing the PNG.
   await expect(page.locator('img.favicon[src]:visible:not([data-favicon-tone])')).toHaveCount(0);
   const frame = () => page.screenshot({ animations: 'disabled' });
@@ -28,13 +44,16 @@ async function screenshot(page, file) {
   return previous;
 }
 
-async function capture(browserType, store, build) {
+async function capture(browserType: BrowserType, store: 'chrome' | 'firefox', build: string) {
   // Keep subpixel SVG rasterization consistent across Chromium captures on Windows.
   const browser = await browserType.launch(
     store === 'chrome' ? { args: ['--disable-gpu', '--num-raster-threads=1'] } : {},
   );
   try {
-    const scenes = [{ language: 'ja' }, { language: 'en' }];
+    const scenes: { language: DemoOptions['language']; promo?: boolean }[] = [
+      { language: 'ja' },
+      { language: 'en' },
+    ];
     if (!light && store === 'chrome') scenes.push({ language: 'en', promo: true });
     await Promise.all(
       scenes.map(async ({ language, promo }) => {
@@ -71,7 +90,7 @@ async function capture(browserType, store, build) {
           });
           await context.addInitScript(prepareDemo, { language, sites, showcase });
           const page = await context.newPage();
-          const errors = [];
+          const errors: string[] = [];
           page.on('pageerror', (error) => errors.push(error.message));
           await page.goto('http://localhost/newtab.html');
           await expect(page.locator('#open-tabs-list .item-row')).toHaveCount(10);
@@ -112,8 +131,8 @@ async function capture(browserType, store, build) {
           await page.locator('#search-input').fill('');
           // A shorter history keeps the folder controls in view on both browsers.
           await page.evaluate(() => {
-            const frequent = browser.topSites.get().slice(0, 7);
-            browser.topSites.get = () => frequent;
+            const frequent = window.browser.topSites.get().slice(0, 7);
+            window.browser.topSites.get = () => frequent;
             document.dispatchEvent(new Event('visibilitychange'));
           });
           await expect(page.locator('#top-sites-list .item-row')).toHaveCount(7);
@@ -160,6 +179,7 @@ async function artwork() {
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = pixels;
           const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Canvas 2D is unavailable');
           ctx.scale(pixels / 128, pixels / 128);
           ctx.fillStyle = '#273453';
           ctx.beginPath();
@@ -192,7 +212,7 @@ async function artwork() {
   }
 }
 
-async function capturePromo(browser, dashboard) {
+async function capturePromo(browser: Browser, dashboard: string) {
   const page = await browser.newPage({ viewport: { width: 440, height: 280 } });
   try {
     const mark = await readFile('public/icon/128.png', 'base64');

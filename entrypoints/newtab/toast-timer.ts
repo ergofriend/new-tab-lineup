@@ -49,6 +49,12 @@ export function upsertToastStack<T extends { key: string }>(
   };
 }
 
+export function clearInteractionPauses(pauseReasons: Set<ToastPauseReason>): void {
+  pauseReasons.delete('hover');
+  pauseReasons.delete('press');
+  pauseReasons.delete('focus');
+}
+
 export function createToastTimer(
   onDismiss: () => void,
   initialPauseReasons?: Iterable<ToastPauseReason>,
@@ -67,18 +73,12 @@ export function createToastTimer(
     }
   }
 
-  function clearInteractionPauses(): void {
-    pauseReasons.delete('hover');
-    pauseReasons.delete('press');
-    pauseReasons.delete('focus');
-  }
-
   function dismiss(): void {
     timerId = undefined;
     active = false;
     startedAt = null;
     remainingMs = 0;
-    clearInteractionPauses();
+    clearInteractionPauses(pauseReasons);
     onDismiss();
   }
 
@@ -125,7 +125,7 @@ export function createToastTimer(
       active = false;
       remainingMs = 0;
       startedAt = null;
-      clearInteractionPauses();
+      clearInteractionPauses(pauseReasons);
     },
   };
 }

@@ -5,7 +5,6 @@ import type {
   BookmarkBarItem,
   BookmarkEntry,
   ClosedTabEntry,
-  DashboardSnapshot,
   HistoryEntry,
   OpenTabEntry,
   TopSiteEntry,
@@ -246,19 +245,6 @@ export async function bookmarkShortcut() {
   } catch {
     return 'Windows/Linux: Ctrl + Shift + O · macOS: ⌘ + Shift + O';
   }
-}
-export async function loadDashboardSnapshot(topSitesLimit = 12): Promise<DashboardSnapshot> {
-  const [tabsResult, closedResult, topSitesResult] = await Promise.allSettled([
-    fetchOpenTabs(),
-    fetchClosedTabs(),
-    fetchTopSites(topSitesLimit),
-  ]);
-
-  return {
-    openTabs: tabsResult.status === 'fulfilled' ? tabsResult.value : [],
-    closedTabs: closedResult.status === 'fulfilled' ? closedResult.value : [],
-    topSites: topSitesResult.status === 'fulfilled' ? topSitesResult.value : [],
-  };
 }
 
 export async function searchHistory(query: string, maxResults = 15): Promise<HistoryEntry[]> {

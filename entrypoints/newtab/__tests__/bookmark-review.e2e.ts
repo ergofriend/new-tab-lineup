@@ -1,16 +1,43 @@
 /* oxlint-disable no-await-in-loop -- Sequential browser interactions share a page. */
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
-import { engines, initDemo, launch, serveBuild } from './e2e-engines.mjs';
+import { chromium, expect, type Page } from '@playwright/test';
+import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import type { Demo, DemoBookmark, DemoFolder } from '../../../scripts/store-assets/demo.ts';
+
+interface Fixture {
+  root: DemoFolder;
+  store: Record<string, unknown>;
+  fail: boolean;
+  calls: string[];
+  pending: number;
+  peak: number;
+  reads: number;
+  refresh(): void;
+  failedURL?: string;
+  deleteFails?: boolean;
+}
+
+declare const window: Window & {
+  firstBatch: number;
+  fixture: Fixture;
+  other: HTMLElement | null;
+};
 
 /* oxlint-disable unicorn/consistent-function-scoping -- Serialized by addInitScript. */
-function seed() {
-  const api = globalThis.browser;
+function seed({ api }: Demo) {
   const params = new URLSearchParams(location.search);
   const n = Number(params.get('n'));
-  const link = (i) => ({ id: 'l' + i, title: '資料 ' + i, url: 'https://example.org/' + i });
-  const folder = (id, title, children = []) => ({ id, title, children });
+  const link = (i: number) => ({
+    id: 'l' + i,
+    title: '資料 ' + i,
+    url: 'https://example.org/' + i,
+  });
+  const folder = (id: string, title: string, children: DemoBookmark[] = []): DemoFolder => ({
+    id,
+    title,
+    children,
+  });
   const name = '関西地区共同研究プロジェクト・冬季現地視察の参考資料と議事録・';
   const child = folder('child', name + '京都', [link(5000)]);
   const root = folder('a', '調査資料', [...Array.from({ length: n }, (_, i) => link(i)), child]);
@@ -48,8 +75,8 @@ function seed() {
       folder('osaka', name + '大阪'),
     ];
   }
-  const tree = [folder('root', '', [folder('1', 'バー', [link(7000), ...roots])])];
-  const store = { unrelated: 'private' };
+  const tree = [{ id: 'root', title: '', children: [folder('1', 'バー', [link(7000), ...roots])] }];
+  const store: Record<string, unknown> = { unrelated: 'private' };
   const old = { id: 'old', name: '旧資料', created: 1, tabs: [link(999)] };
   if (params.has('legacy') && !sessionStorage.seeded) {
     sessionStorage.seeded = 'yes';
@@ -65,8 +92,8 @@ function seed() {
     localStorage.setItem('clean-new-tab:saved-category:invalid', '{');
   }
   localStorage.removeItem('clean-new-tab:saved-page-limit');
-  if (params.has('limit'))
-    localStorage.setItem('clean-new-tab:saved-page-limit', params.get('limit'));
+  const limit = params.get('limit');
+  if (limit !== null) localStorage.setItem('clean-new-tab:saved-page-limit', limit);
   const batches = new MutationObserver(() => {
     const list = document.querySelector('#members-a');
     if (!list?.childElementCount) return;
@@ -74,7 +101,7 @@ function seed() {
     batches.disconnect();
   });
   batches.observe(document, { childList: true, subtree: true });
-  const state = (window.fixture = {
+  const state: Fixture = {
     root,
     store,
     fail: params.has('failure'),
@@ -82,7 +109,11 @@ function seed() {
     pending: 0,
     peak: 0,
     reads: 0,
-  });
+    refresh() {
+      throw new Error('Bookmark listener not registered');
+    },
+  };
+  window.fixture = state;
   api.bookmarks.getTree = async () => {
     state.reads++;
     if (state.fail) throw Error('unavailable');
@@ -103,7 +134,9 @@ function seed() {
     sessionStorage.store = JSON.stringify(store);
   };
   api.storage.local.get = () => structuredClone(store);
-  api.storage.local.set = (values) => Object.assign(store, values);
+  api.storage.local.set = (values) => {
+    Object.assign(store, values);
+  };
   api.tabs.create = async ({ url }) => {
     state.calls.push(url);
     state.peak = Math.max(state.peak, ++state.pending);
@@ -115,7 +148,7 @@ function seed() {
 for (const engine of engines) {
   const chrome = engine === chromium;
   const name = chrome ? 'chrome' : 'firefox';
-  test(name + ' bookmark review', async (t) => {
+  void test(name + ' bookmark review', async (t) => {
     const browser = await launch(engine, { ignoreDefaultArgs: ['--hide-scrollbars'] });
     try {
       const open = async (touch = false) => {
@@ -134,12 +167,12 @@ for (const engine of engines) {
         return p;
       };
       const page = await open();
-      const go = async (params, width = 1440, height = 850, p = page) => {
+      const go = async (params: string, width = 1440, height = 850, p = page) => {
         await p.setViewportSize({ width, height });
         await p.goto('http://localhost/newtab.html?' + params);
         await p.locator('.saved-folder,.saved-empty-title').first().waitFor();
       };
-      const capture = async (p, id) => {
+      const capture = async (p: Page, id: string) => {
         if (process.env.BOOKMARK_SHOTS)
           await p.screenshot({
             path: path.join(process.env.BOOKMARK_SHOTS, name + '-' + id + '.png'),
@@ -179,7 +212,7 @@ for (const engine of engines) {
             '#members-a .child-folder',
             '.dashboard-grid .close-btn',
           ]) {
-            const box = await touch.locator(selector).first().boundingBox();
+            const box = await boundingBox(touch.locator(selector).first());
             expect(box.height).toBeCloseTo(44, 2);
             expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
           }
@@ -204,7 +237,7 @@ for (const engine of engines) {
             await expect(top).toBeHidden();
             await list.focus();
             await list.evaluate((el) =>
-              el.closest('.saved-folder').scrollIntoView({ block: 'center' }),
+              el.closest('.saved-folder')!.scrollIntoView({ block: 'center' }),
             );
             await list.press('Shift+Tab');
             await expect(p.locator('#open-all-a')).toBeFocused();
@@ -213,6 +246,7 @@ for (const engine of engines) {
             const placement = () =>
               top.evaluate((el) => {
                 const viewport = el.nextElementSibling;
+                if (!viewport) throw new Error('Missing folder list');
                 const b = el.getBoundingClientRect(),
                   r = viewport.getBoundingClientRect();
                 const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
@@ -264,8 +298,8 @@ for (const engine of engines) {
             await list.press('End');
             await expect(top).toBeVisible();
             await expect(last).toBeInViewport({ ratio: 0.99 });
-            const chevron = await last.locator('.folder-chevron').boundingBox();
-            expect(chevron.x + chevron.width).toBeLessThan((await top.boundingBox()).x);
+            const chevron = await boundingBox(last.locator('.folder-chevron'));
+            expect(chevron.x + chevron.width).toBeLessThan((await boundingBox(top)).x);
             const parentScroll = await list.evaluate((el) => el.scrollTop);
             await p.mouse.click(chevron.x + chevron.width / 2, chevron.y + chevron.height / 2);
             await expect(p.locator('#back-a')).toBeFocused();
@@ -274,8 +308,8 @@ for (const engine of engines) {
             await expect(top).toBeVisible();
             const end = list.locator('a').last();
             await expect(end).toBeInViewport({ ratio: 0.99 });
-            const text = await end.locator('.item-main').boundingBox();
-            expect(text.x + text.width).toBeLessThan((await top.boundingBox()).x);
+            const text = await boundingBox(end.locator('.item-main'));
+            expect(text.x + text.width).toBeLessThan((await boundingBox(top)).x);
             await end.click({ modifiers: ['Control'] });
             await expect
               .poll(() => p.evaluate(() => window.fixture.calls))
@@ -309,9 +343,9 @@ for (const engine of engines) {
             '0.15s',
           );
           expect(
-            await top.evaluate((el) => {
+            await top.evaluate((el: HTMLElement) => {
               el.click();
-              return [el.inert, getComputedStyle(el).pointerEvents, document.activeElement.id];
+              return [el.inert, getComputedStyle(el).pointerEvents, document.activeElement?.id];
             }),
           ).toEqual([true, 'none', 'members-a']);
           await expect(top).toBeHidden();
@@ -335,14 +369,14 @@ for (const engine of engines) {
           await expect(header.locator('.count')).toHaveText('7 件');
           await expect(page.locator('#page-count-card1')).toHaveText('0 件');
           await expect(page.locator('#page-count-card2')).toHaveText('1 件');
-          expect((await childRow.boundingBox()).height).toBeCloseTo(
-            (await list.locator('a').first().boundingBox()).height,
+          expect((await boundingBox(childRow)).height).toBeCloseTo(
+            (await boundingBox(list.locator('a').first())).height,
             2,
           );
           await expect(top).toBeHidden();
           await list.focus();
           await list.evaluate((el) =>
-            el.closest('.saved-folder').scrollIntoView({ block: 'center' }),
+            el.closest('.saved-folder')!.scrollIntoView({ block: 'center' }),
           );
           await other.evaluate((el) => {
             el.scrollTop = 162;
@@ -350,7 +384,7 @@ for (const engine of engines) {
           await expect(page.locator('#top-a')).toBeVisible();
           await expect(top).toBeHidden();
           const dimensions = () =>
-            header.evaluate((el) => [el.offsetWidth, el.offsetLeft, el.offsetTop]);
+            header.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetLeft, el.offsetTop]);
           const before = await dimensions();
           await list.evaluate((el) => {
             el.scrollTop = 54;
@@ -430,7 +464,7 @@ for (const engine of engines) {
           await batchPage.clock.install();
           for (const n of [9, 10, 50, 51, 1284]) {
             await go('n=' + n, 1440, 850, batchPage);
-            await batchButton.evaluate((el) => {
+            await batchButton.evaluate((el: HTMLButtonElement) => {
               el.click();
               el.click();
             });
@@ -471,8 +505,8 @@ for (const engine of engines) {
           await bulk.click();
           await page.locator('#confirm-bulk').click();
           await page.evaluate(() => {
-            document.getElementById('members-a').scrollTop = 90;
-            document.getElementById('open-all-a').click();
+            document.getElementById('members-a')!.scrollTop = 90;
+            document.getElementById('open-all-a')!.click();
             window.fixture.refresh();
           });
           await expect(bulk).toHaveAttribute('aria-disabled', 'false');
@@ -491,7 +525,7 @@ for (const engine of engines) {
         await child.focus();
         await page.evaluate(() => {
           const a = window.fixture.root.children;
-          a.unshift(a.pop());
+          a.unshift(a.pop()!);
         });
         await refresh();
         await expect(child).toBeFocused();
