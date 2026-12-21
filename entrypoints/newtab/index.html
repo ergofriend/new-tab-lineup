@@ -35,7 +35,7 @@
           <circle cx="12" cy="12" r="3.5" />
         </svg>
       </button>
-      <dialog id="settings-dialog" aria-labelledby="settings-heading">
+      <dialog closedby="any" id="settings-dialog" aria-labelledby="settings-heading">
         <header>
           <h2 id="settings-heading" data-en="Settings">設定</h2>
           <button
@@ -412,6 +412,7 @@
           <div id="legacy-list"></div>
         </details>
         <dialog
+          closedby="any"
           id="legacy-dialog"
           aria-labelledby="legacy-title"
           aria-describedby="legacy-description"
@@ -442,7 +443,12 @@
             </div>
           </form>
         </dialog>
-        <dialog id="bulk-dialog" aria-labelledby="bulk-title" aria-describedby="bulk-description">
+        <dialog
+          closedby="any"
+          id="bulk-dialog"
+          aria-labelledby="bulk-title"
+          aria-describedby="bulk-description"
+        >
           <form method="dialog">
             <h2 id="bulk-title" data-en="Open links in new tabs?">
               リンクを新しいタブで開きますか？
@@ -462,7 +468,12 @@
             </div>
           </form>
         </dialog>
-        <dialog id="path-dialog" aria-labelledby="path-title" aria-describedby="path-content">
+        <dialog
+          closedby="any"
+          id="path-dialog"
+          aria-labelledby="path-title"
+          aria-describedby="path-content"
+        >
           <form method="dialog">
             <h2 id="path-title" data-en="Folder path">フォルダーの場所</h2>
             <p id="path-content" dir="auto"></p>

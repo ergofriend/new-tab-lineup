@@ -50,6 +50,7 @@ type DemoEvent<Args extends unknown[] = []> = {
 };
 type MaybePromise<T> = T | Promise<T>;
 type Store = Record<string, unknown>;
+type StorageChanges = Record<string, { oldValue?: unknown; newValue?: unknown }>;
 
 // Only the extension API surface exercised by the demo pages. Tests can replace
 // individual reads with delayed or rejected promises to simulate browser events.
@@ -87,7 +88,7 @@ interface DemoBrowser {
       set?(values: Store): MaybePromise<void>;
       remove?(key: string): MaybePromise<void>;
     };
-    onChanged: DemoEvent;
+    onChanged: DemoEvent<[changes: StorageChanges, area: string]>;
   };
 }
 

@@ -20,6 +20,9 @@
     "screenshots": "playwright install --only-shell chromium firefox && node scripts/store-assets/capture.ts --artwork && wxt build -b chrome && wxt build -b firefox && node scripts/store-assets/capture.ts",
     "store:images": "pnpm screenshots"
   },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1"
+  },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "oxfmt": "^0.82.0",

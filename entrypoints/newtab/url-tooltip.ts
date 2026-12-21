@@ -1,4 +1,4 @@
-import { getRequiredElement, renderUrlTooltip } from './render';
+import { getRequiredElement, loadPositioning, renderUrlTooltip } from './render';
 
 function urlTooltipOwner(node: EventTarget | null) {
   if (!(node instanceof Element) || node.closest('button')) return null;
@@ -14,6 +14,7 @@ function urlLineFits(owner: HTMLElement) {
 export function bindUrlTooltip() {
   const tooltip = getRequiredElement('url-tooltip', HTMLDivElement);
   let target: HTMLElement | null = null;
+  let preview = 0;
   let pointerTarget: HTMLElement | null = null;
   let timer: number | undefined;
   let focusFrame = 0;
@@ -49,6 +50,7 @@ export function bindUrlTooltip() {
     focusFrame = 0;
     changes.disconnect();
     target = null;
+    preview++;
     if (!tooltip.hidden) {
       instantUntil = performance.now() + 300;
       tooltip.hidden = true;
@@ -67,19 +69,24 @@ export function bindUrlTooltip() {
       subtree: true,
       attributeFilter: ['hidden', 'aria-description', 'class'],
     });
-    const open = () => {
+    const request = preview;
+    const open = async () => {
+      const floating = await loadPositioning();
+      if (preview !== request) return;
       if (!next.isConnected || !next.getClientRects().length || (!keyboard && urlLineFits(next)))
         return dismiss();
       renderUrlTooltip(tooltip, next);
+      if (floating) await floating.positionFloating(next, tooltip, 'tooltip');
+      else tooltip.style.inset = 'auto auto 8px 8px';
     };
     // Tab can scroll the focused row into view before the next paint.
     if (keyboard) {
       focusFrame = requestAnimationFrame(() => {
         focusFrame = 0;
-        open();
+        void open();
       });
-    } else if (performance.now() < instantUntil) open();
-    else timer = window.setTimeout(open, 500);
+    } else if (performance.now() < instantUntil) void open();
+    else timer = window.setTimeout(() => void open(), 500);
   }
 
   document.addEventListener('pointermove', (event) => {

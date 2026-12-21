@@ -501,6 +501,19 @@ for (const engine of engines) {
           await page.locator('#stop-bulk').click();
           await expect(bulk).toHaveAttribute('aria-disabled', 'false');
           expect((await calls()).length).toBeLessThan(50);
+          const beforeDismiss = await calls();
+          await bulk.click();
+          await expect(page.locator('#cancel-bulk')).toBeFocused();
+          // A drag out of the dialog must not count as a click on its backdrop.
+          await page.locator('#bulk-description').hover();
+          await page.mouse.down();
+          await page.mouse.move(2, 2);
+          await page.mouse.up();
+          await expect(dialog).toBeVisible();
+          await page.mouse.click(2, 2);
+          await expect(dialog).toBeHidden();
+          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          expect(await calls()).toEqual(beforeDismiss);
           await go('n=50');
           await bulk.click();
           await page.locator('#confirm-bulk').click();
@@ -697,6 +710,11 @@ for (const engine of engines) {
           await expect(first).toContainText('読み取れない');
           await first.locator('button').click();
           await expect(page.locator('#legacy-description')).toContainText('読み取れない');
+          // Closing the next dialog must not reuse the previous "delete" return value.
+          await page.mouse.click(2, 2);
+          await expect(page.locator('#legacy-dialog')).toBeHidden();
+          await expect(rows).toHaveCount(1);
+          await first.locator('button').click();
           await page.click('#confirm-legacy');
           await expect(section).toBeHidden();
           await page.reload();

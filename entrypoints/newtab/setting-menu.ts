@@ -1,4 +1,4 @@
-import { getRequiredElement } from './render';
+import { getRequiredElement, loadPositioning } from './render';
 
 export function bindSettingMenu(
   settingsDialog: HTMLDialogElement,
@@ -17,8 +17,8 @@ export function bindSettingMenu(
       if (item.value === value) label.textContent = item.textContent.trim();
     }
   }
-  function position() {
-    if (!menu.matches(':popover-open')) return;
+  function checkTrigger() {
+    if (!menu.matches(':popover-open')) return false;
     const box = trigger.getBoundingClientRect();
     const dialog = settingsDialog.getBoundingClientRect();
     const top = Math.max(0, dialog.top + settingsDialog.clientTop);
@@ -44,33 +44,45 @@ export function bindSettingMenu(
         });
         (target ?? visible[0] ?? settingsDialog).focus({ preventScroll: true });
       }
-      return;
+      return false;
     }
-    const above = box.top - 14;
-    const below = window.innerHeight - box.bottom - 14;
-    menu.style.width = box.width + 'px';
-    const up = below < menu.scrollHeight && above > below;
-    menu.style.maxHeight = Math.max(0, up ? above : below) + 'px';
-    menu.style.left = box.left + 'px';
-    menu.style.top = (up ? box.top - menu.offsetHeight - 6 : box.bottom + 6) + 'px';
+    return true;
+  }
+
+  async function position() {
+    if (!menu.matches(':popover-open')) return;
+    const floating = await loadPositioning();
+    if (!checkTrigger()) return;
+    if (floating) await floating.positionFloating(trigger, menu, 'menu');
+    else {
+      // The current tab can outlive its bundled code after an extension update.
+      menu.style.inset = '0';
+      menu.style.margin = 'auto';
+    }
+    if (!menu.matches(':popover-open')) return;
+    if (menu.style.visibility === 'hidden') {
+      menu.style.visibility = '';
+      items.find((item) => item.value === trigger.value)?.focus({ preventScroll: true });
+    }
     if (menu.contains(document.activeElement))
       document.activeElement?.scrollIntoView({ block: 'nearest' });
   }
   menu.addEventListener('beforetoggle', (event) => {
-    trigger.setAttribute('aria-expanded', String(event.newState === 'open'));
-    if (event.newState === 'open') requestAnimationFrame(position);
+    const opening = event.newState === 'open';
+    trigger.setAttribute('aria-expanded', String(opening));
+    if (opening) {
+      menu.style.visibility = 'hidden';
+      menu.style.maxHeight = '';
+    }
   });
-  menu.addEventListener('toggle', () => {
-    if (!menu.matches(':popover-open')) return;
-    position();
-    if (!menu.matches(':popover-open')) return;
-    const selected = items.find((item) => item.value === trigger.value);
-    selected?.focus({ preventScroll: true });
-    selected?.scrollIntoView({ block: 'nearest' });
+  trigger.addEventListener('blur', () => {
+    // Tab can move on before the initial import resolves.
+    if (menu.style.visibility === 'hidden' && menu.matches(':popover-open')) menu.hidePopover();
   });
-  settingsDialog.addEventListener('scroll', position);
-  settingsDialog.addEventListener('transitionend', position);
-  window.addEventListener('resize', position);
+  menu.addEventListener('toggle', () => void position());
+  settingsDialog.addEventListener('scroll', () => void position());
+  settingsDialog.addEventListener('transitionend', () => void position());
+  window.addEventListener('resize', () => void position());
   trigger.addEventListener('keydown', (event) => {
     if (event.isComposing || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
@@ -100,8 +112,7 @@ export function bindSettingMenu(
   for (const item of items)
     item.addEventListener('click', () => {
       // Scroll and resize events may still be queued when Enter activates the item.
-      position();
-      if (!menu.matches(':popover-open')) return;
+      if (!checkTrigger()) return;
       menu.hidePopover();
       trigger.focus();
       // Each setting selects its committed value when it is applied.

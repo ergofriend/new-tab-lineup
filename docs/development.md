@@ -10,6 +10,15 @@ The project explicitly keeps WXT 0.20's indexed-access setting because WXT 0.21 
 
 For store submissions, see the [release guide](RELEASE.md) and [English and Japanese listing copy](store-listing.md).
 
+## New tab code
+
+`entrypoints/newtab/main.ts` connects the features, coordinates bookmark refreshes, and handles page-wide keyboard shortcuts. The feature modules own their state and event listeners.
+
+- `settings.ts` applies preferences and translates the static template. `setting-menu.ts` handles keyboard navigation and focus.
+- `bookmark-cards.ts` keeps the current folder path, scroll position, and rendered list for each card. `scroll-shadows.ts` returns a cleanup function for each watched list.
+- `bulk-open.ts` confirms and opens links in batches. `legacy-folders.ts` handles folders saved by older versions. Both use `dialogs.ts` to reset the confirmation before each operation.
+- `floating.ts` uses Floating UI to position settings menus and URL previews. Load it through `loadPositioning()` so opening a new tab does not load the positioning library.
+
 ## Dependency updates
 
 Dependabot checks npm (pnpm) and GitHub Actions monthly. A new PR CI run triggers the auto-merge workflow (`workflow_run: requested`). The auto-merge workflow can request auto-merge on its first attempt. Rerunning either workflow preserves manual cancellations.
@@ -24,7 +33,7 @@ PRs and manual CI runs, including [patch release candidates](RELEASE.md#automate
 
 ## Run dashboard E2E tests
 
-Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 56 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 41 and 15 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 59 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 44 and 15 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 

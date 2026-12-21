@@ -1730,6 +1730,7 @@ dialog h2 {
 .setting-menu {
   position: fixed;
   inset: auto;
+  max-height: calc(100dvh - 16px);
   margin: 0;
   padding: 8px 5px;
   border: 0;

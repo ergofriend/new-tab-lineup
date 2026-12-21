@@ -1,5 +1,6 @@
 import { type LegacyFolder, isFolder, type BookmarkFolder } from './services/browser-data';
 import { attachFaviconContrast } from './favicon-contrast';
+import type * as Floating from './floating';
 import { t, quantity } from './language';
 import { getEntryIdentity } from './search';
 import { formatHost, getFaviconUrl, isFileUrl, isHttpUrl } from './services/browser-data';
@@ -110,6 +111,12 @@ function listAddress(target: HTMLElement, url: string) {
   return formatHost(url, { decodePath: true });
 }
 
+// Keep positioning off the startup path and share the first load across menus and previews.
+let positioning: Promise<typeof Floating | null> | undefined;
+export function loadPositioning() {
+  return (positioning ??= import('./floating').catch(() => null));
+}
+
 export function renderUrlTooltip(tooltip: HTMLElement, target: HTMLElement) {
   const title = target.querySelector<HTMLElement>('.item-title, .bm-pill > span');
   const address = target.getAttribute('aria-description') ?? '';
@@ -117,21 +124,6 @@ export function renderUrlTooltip(tooltip: HTMLElement, target: HTMLElement) {
     title && title.scrollWidth > title.clientWidth ? `${title.textContent}\n${address}` : address;
   tooltip.hidden = false;
   tooltip.scrollTop = 0;
-  const box = target.getBoundingClientRect();
-  const margin = 8;
-  // Chrome includes the reserved scrollbar gutter in the root's clientWidth.
-  const width = document.body.clientWidth;
-  const height = document.documentElement.clientHeight;
-  const above = box.top - margin;
-  const below = height - box.bottom - margin;
-  const top =
-    above >= tooltip.offsetHeight + margin || above > below
-      ? box.top - margin - tooltip.offsetHeight
-      : box.bottom + margin;
-  tooltip.style.left =
-    Math.max(margin, Math.min(box.left, width - margin - tooltip.offsetWidth)) + 'px';
-  tooltip.style.top =
-    Math.max(margin, Math.min(top, height - margin - tooltip.offsetHeight)) + 'px';
 }
 
 export function renderRow(entry: UnifiedEntry, options: RowRenderOptions): HTMLLIElement {
@@ -628,6 +620,7 @@ export function renderFolder(
   body.append(top, members);
   card.replaceChildren(head, body);
   appendRows();
+  return members;
 }
 
 export function legacyLabel(folder: LegacyFolder, index: number) {

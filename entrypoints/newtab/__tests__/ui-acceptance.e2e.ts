@@ -15,6 +15,7 @@ declare const window: DemoWindow & {
   dashboardLoaded(): void;
   removed(id: number): void;
   sessionsChanged(): void;
+  changeRowLimit(value?: number): void;
   finish(): void;
   tabReadFailed: boolean;
 };
@@ -25,6 +26,15 @@ function mockUpdates({ api, rows, closed, frequent: sites }: Demo) {
   storage.local.get = () => data;
   storage.local.set = (values) => {
     Object.assign(data, values);
+  };
+  const listeners: Parameters<typeof storage.onChanged.addListener>[0][] = [];
+  storage.onChanged = { addListener: (notify) => listeners.push(notify) };
+  window.changeRowLimit = (newValue) => {
+    const key = 'saved-page-limit';
+    const oldValue = data[key];
+    if (newValue === undefined) delete data[key];
+    else data[key] = newValue;
+    for (const notify of listeners) notify({ [key]: { oldValue, newValue } }, 'local');
   };
   const reads = { tabs: 0, sessions: 0, sites: 0 };
   tabs.query = () => {
@@ -151,6 +161,19 @@ for (const engine of engines) {
         ).toBeUndefined();
         await page.close();
       });
+    await t.test('syncs row changes and removal from another extension page', async () => {
+      const page = await open();
+      const list = page.locator('#saved-list');
+      const limit = page.locator('#saved-limit');
+      await page.locator('#open-settings').click();
+      await page.evaluate(() => window.changeRowLimit(3));
+      await expect(list).toHaveCSS('--visible-rows', '3');
+      await expect(limit).toHaveAttribute('value', '3');
+      await page.evaluate(() => window.changeRowLimit());
+      await expect(list).toHaveCSS('--visible-rows', '5');
+      await expect(limit).toHaveAttribute('value', '5');
+      await page.close();
+    });
     await t.test('tab refresh', async () => {
       const page = await open();
       const buttons = page.locator('#open-tabs-list .close-btn');

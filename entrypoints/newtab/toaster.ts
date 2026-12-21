@@ -22,7 +22,9 @@ type ManagedToast = ToastItem & {
   timer: ToastTimer;
 };
 
-export function bindToaster(toaster: HTMLOListElement) {
+export type Toaster = ReturnType<typeof bindToaster>;
+
+export function bindToaster(toaster: HTMLOListElement, status: HTMLElement) {
   let sequence = 0;
   let stack: ManagedToast[] = [];
   const pauses = new Set<ToastPauseReason>();
@@ -142,8 +144,18 @@ export function bindToaster(toaster: HTMLOListElement) {
     else resume('hidden');
   });
 
+  function showStatus(
+    messageJa: string,
+    messageEn: string,
+    tone: StatusToastItem['tone'] = 'default',
+  ) {
+    status.textContent = '';
+    show({ kind: 'status', key: `status:${tone}:${messageEn}`, messageJa, messageEn, tone });
+  }
+
   return {
     redraw,
+    showStatus,
     showFileUrls(urls: readonly string[]) {
       if (!urls.length) return;
       show({
@@ -153,9 +165,6 @@ export function bindToaster(toaster: HTMLOListElement) {
         copied: false,
         copyFailed: false,
       });
-    },
-    showStatus(messageJa: string, messageEn: string, tone: StatusToastItem['tone'] = 'default') {
-      show({ kind: 'status', key: `status:${tone}:${messageEn}`, messageJa, messageEn, tone });
     },
     dismissFileUrls: () => dismissMatching((toast) => toast.kind !== 'status'),
     hasFocus: () => stack.length > 0 && toaster.contains(document.activeElement),

@@ -318,6 +318,65 @@ for (const engine of engines) {
     }),
   );
 
+  void test(name + ' leaves a dismissed preview and menu closed after a slow first import', () =>
+    withDemo(async (page) => {
+      const tip = page.locator('#url-tooltip');
+      const chunk = '**/chunks/floating-*.js';
+      const gate = Promise.withResolvers<void>();
+      await page.route(chunk, async (route) => {
+        await gate.promise;
+        await route.fallback();
+      });
+      const loading = page.waitForRequest(chunk);
+      try {
+        await page.locator('#open-tabs-list .item-row').first().focus();
+        await loading;
+        await page.keyboard.press('Escape');
+        await expect(tip).toBeHidden();
+        await page.locator('#open-settings').click();
+        await page.locator('#ui-language').press('ArrowDown');
+        await expect(page.locator('#ui-language')).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Tab');
+        await expect(page.locator('#theme')).toBeFocused();
+      } finally {
+        gate.resolve();
+      }
+      // Wait for the same module and its pending import callbacks to finish.
+      await page.evaluate(
+        async (url) => {
+          await import(url);
+        },
+        (await loading).url(),
+      );
+      await expect(tip).toBeHidden();
+      await expect(tip).toHaveText('');
+      await expect(page.locator('#theme')).toBeFocused();
+      await expect(page.locator('#ui-language-menu')).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#settings-dialog')).toBeHidden();
+      await page.locator('#open-tabs-list .item-row').nth(1).focus();
+      await expect(tip).toBeVisible();
+    }),
+  );
+
+  void test(name + ' keeps settings usable when the positioning module is unavailable', () =>
+    withDemo(async (page) => {
+      await page.route('**/chunks/floating-*.js', (route) => route.abort());
+      await page.locator('#open-settings').click();
+      await page.locator('#theme').press('ArrowDown');
+      const selected = page.locator('#theme-menu [aria-checked=true]');
+      await expect(selected).toBeFocused();
+      await expect(selected).toBeInViewport();
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      await expectSelection(page, 'theme', 'dark', 'ダーク');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#settings-dialog')).toBeHidden();
+      await page.locator('#open-tabs-list .item-row').first().focus();
+      await expect(page.locator('#url-tooltip')).toBeInViewport();
+    }),
+  );
+
   void test(name + ' shares the URL hover delay and cancels stale previews', () =>
     withDemo(async (page) => {
       const tip = page.locator('#url-tooltip');

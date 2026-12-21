@@ -94,13 +94,17 @@ export function getFaviconUrl(pageUrl: string, fallbackUrl?: string): string {
 
 export type BookmarkNode = Browser.bookmarks.BookmarkTreeNode;
 export type BookmarkFolder = BookmarkNode & { children: BookmarkNode[] };
+export interface BookmarkRoot {
+  folder: BookmarkFolder;
+  source: string;
+}
 
 export function isFolder(node: BookmarkNode): node is BookmarkFolder {
   return !node.url && Array.isArray(node.children);
 }
 
 // Each browser supplies its own permanent roots (toolbar, menu, other, mobile…).
-export function bookmarkFolders(tree: readonly BookmarkNode[]) {
+export function bookmarkFolders(tree: readonly BookmarkNode[]): BookmarkRoot[] {
   return (tree[0]?.children ?? []).flatMap((root) =>
     (root.children ?? []).filter(isFolder).map((folder) => ({ folder, source: root.title })),
   );
@@ -486,29 +490,35 @@ export async function savePageLimit(limit: PageLimit) {
   else await local.set({ [pageLimitKey]: limit });
 }
 
-export async function loadPageLimit(): Promise<PageLimit> {
-  const keys = [pageLimitKey, legacyContentsKey];
-  const data: Record<string, unknown> = (await browser.storage?.local?.get(keys)) ?? {};
-  for (const key of keys) {
-    const raw = window.localStorage.getItem(fallbackPrefix + key);
-    if (raw !== null) {
-      try {
-        data[key] = JSON.parse(raw);
-      } catch {
-        /* Ignore invalid preferences. */
-      }
-    }
+function readPreference(key: string, stored: unknown): unknown {
+  const raw = window.localStorage.getItem(fallbackPrefix + key);
+  if (raw === null) return stored;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return stored;
   }
-  const limit = data[pageLimitKey];
-  // Interpret retired modes without rewriting preferences on startup.
+}
+
+export async function loadPageLimit(): Promise<PageLimit> {
+  // A missing key inherits the old mode. An explicit null uses the default.
+  const saved = await browser.storage?.local?.get([pageLimitKey, legacyContentsKey]);
+  const limit = readPreference(pageLimitKey, saved?.[pageLimitKey]);
   if (limit === 3 || limit === 5 || limit === 10) return limit;
-  if (limit === 'all' || (limit === undefined && data[legacyContentsKey] === 'always')) return 10;
+  if (limit === 'all') return 10;
+  if (
+    limit === undefined &&
+    readPreference(legacyContentsKey, saved?.[legacyContentsKey]) === 'always'
+  )
+    return 10;
   return 5;
 }
 
 export function onPageLimitChanged(refresh: () => void) {
   browser.storage?.onChanged?.addListener((changes, area) => {
-    if (area === 'local' && pageLimitKey in changes) refresh();
+    const change = changes[pageLimitKey];
+    // Firefox may report unchanged keys.
+    if (area === 'local' && change && change.newValue !== change.oldValue) refresh();
   });
   window.addEventListener('storage', (event) => {
     if (event.key === null || event.key === fallbackPrefix + pageLimitKey) refresh();

@@ -103,6 +103,29 @@ it('keeps a pre-existing local limit when extension storage becomes available', 
   await savePageLimit(5);
   expect(setItem).toHaveBeenCalledWith('clean-new-tab:saved-page-limit', '5');
 });
+it('uses the legacy always mode only when the row setting is absent', async () => {
+  const local = fakeBrowser.storage.local;
+  await local.set({ 'saved-contents': 'always' });
+  expect(await loadPageLimit()).toBe(10);
+  // The fake storage area deletes null on write, so provide the stored record directly.
+  const area: { get(keys: string[]): Promise<Record<string, unknown>> } = local;
+  vi.spyOn(area, 'get').mockResolvedValueOnce({
+    'saved-page-limit': null,
+    'saved-contents': 'always',
+  });
+  expect(await loadPageLimit()).toBe(5);
+  await local.set({ 'saved-page-limit': 3 });
+  expect(await loadPageLimit()).toBe(3);
+  expect(setItem).not.toHaveBeenCalled();
+});
+it('ignores malformed local JSON without rewriting either storage area', async () => {
+  getItem.mockReturnValue('{');
+  const data = { 'saved-page-limit': 10, 'saved-contents': 'single' };
+  await fakeBrowser.storage.local.set(data);
+  expect(await loadPageLimit()).toBe(10);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual(data);
+  expect(setItem).not.toHaveBeenCalled();
+});
 it.each(['mac', 'win', 'linux'] as const)('shows the Firefox shortcut on %s', async (os) => {
   vi.spyOn(fakeBrowser.runtime, 'getPlatformInfo').mockResolvedValue({ os, arch: 'x86-64' });
   expect(await bookmarkShortcut()).toBe(os === 'mac' ? '⌘ + Shift + O' : 'Ctrl + Shift + O');
