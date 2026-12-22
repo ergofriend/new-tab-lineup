@@ -1,8 +1,10 @@
+import { readSetting } from './local-settings';
+
 export const themeKey = 'clean-new-tab:theme';
 export type Theme = 'system' | 'light' | 'dark';
 
 export function readTheme(): Theme {
-  const value = localStorage.getItem(themeKey);
+  const value = readSetting(themeKey);
   return value === 'light' || value === 'dark' ? value : 'system';
 }
 

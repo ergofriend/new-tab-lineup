@@ -8,15 +8,16 @@ import {
   launch,
   serveBuild,
 } from './e2e-engines.ts';
-import type { Demo } from '../../../scripts/store-assets/demo.ts';
+import type { Demo, DemoWindow } from '../../../scripts/store-assets/demo.ts';
 
-declare const window: Window & {
+declare const window: DemoWindow & {
   violations: string[];
   copied: string[];
   opened: string[];
   denyCopy: boolean;
   delayCopy: boolean;
   finishCopy?: () => void;
+  releaseFirstFile: () => void;
 };
 
 function seed({ api, tree }: Demo) {
@@ -230,7 +231,20 @@ for (const engine of engines) {
       'copies blocked files in order without opening inert entries or dismissing the bulk summary',
       () =>
         run(async (page) => {
+          // Resolve the first file last. The clipboard should still follow bookmark order.
+          await page.evaluate(() => {
+            const { tabs } = window.browser;
+            const create = tabs.create!.bind(tabs);
+            const first = Promise.withResolvers<void>();
+            window.releaseFirstFile = first.resolve;
+            tabs.create = async (target) => {
+              if (target.url === 'file:///a.txt') await first.promise;
+              return create(target);
+            };
+          });
           await page.locator('#open-all-docs').click();
+          await expect.poll(() => page.evaluate(() => window.opened.length)).toBe(3);
+          await page.evaluate(() => window.releaseFirstFile());
           const notice = page.locator('.toast-url');
           await expect(notice).toHaveText('file:///a.txt (ほか3件)');
           await expect(page.locator('.toast-message').first()).toContainText('失敗 4件');

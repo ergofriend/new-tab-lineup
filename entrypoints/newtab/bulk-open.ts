@@ -1,7 +1,7 @@
 import { confirmDialog } from './dialogs';
 import { quantity, t } from './language';
 import { getRequiredElement } from './render';
-import { openEntry } from './services/browser-data';
+import { openEntry, type OpenEntryResult } from './services/browser-data';
 import type { Toaster } from './toaster';
 import type { BookmarkBarItem } from './types';
 
@@ -50,15 +50,12 @@ export function bindBulkOpen(toasts: Toaster, onBusyChange: () => void) {
     return confirmDialog(bulkDialog, 'open');
   }
 
-  async function openFolderLinks(rootId: string, path: string, links: BookmarkBarItem[]) {
+  async function openFolderLinks(rootId: string, path: string, links: readonly BookmarkBarItem[]) {
     if (bulkJob || !links.length) return;
     const job: BulkJob = { rootId };
     bulkJob = job;
     onBusyChange();
     const selected = links.slice(0, MAX_BULK_LINKS);
-    let opened = 0,
-      failed = 0;
-    const blocked = new Set<string>();
     try {
       if (
         links.length >= CONFIRM_BULK_LINKS &&
@@ -73,29 +70,37 @@ export function bindBulkOpen(toasts: Toaster, onBusyChange: () => void) {
       }
       progress.hidden = selected.length <= batchSize;
       stopBulk.disabled = false;
-      // Only issue the next group once all previous requests have settled.
-      for (let i = 0; i < selected.length && !job.stopped; i += batchSize) {
+      // Promise.all preserves bookmark order even when browser calls finish out of order.
+      const results: OpenEntryResult[] = [];
+      while (results.length < selected.length && !job.stopped) {
         progressText.textContent =
-          t('リンクを開いています', 'Opening links') + ' · ' + i + ' / ' + selected.length;
+          t('リンクを開いています', 'Opening links') +
+          ' · ' +
+          results.length +
+          ' / ' +
+          selected.length;
+        const batch = selected.slice(results.length, results.length + batchSize);
         // oxlint-disable-next-line no-await-in-loop -- bound concurrent browser requests
-        await Promise.all(
-          selected.slice(i, i + batchSize).map(async (link) => {
-            const result = await openEntry({ kind: 'bookmark', ...link }, { openInNewTab: true });
-            if (result.ok) opened++;
-            else {
-              failed++;
-              if (result.reason === 'file-url-blocked') blocked.add(link.url);
-            }
-          }),
+        const completed = await Promise.all(
+          batch.map((link) => openEntry({ kind: 'bookmark', ...link }, { openInNewTab: true })),
         );
-        if (i + batchSize < selected.length && !job.stopped) {
+        results.push(...completed);
+        if (results.length < selected.length && !job.stopped) {
           // oxlint-disable-next-line no-await-in-loop -- allow cancellation between groups
-          await new Promise<void>((resolve) => window.setTimeout(resolve, 80));
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, 80);
+          });
         }
       }
+      const blocked = new Set<string>();
+      for (const [index, result] of results.entries()) {
+        if (!result.ok && result.reason === 'file-url-blocked') blocked.add(selected[index].url);
+      }
+      const failed = results.filter((result) => !result.ok).length;
+      const opened = results.length - failed;
+      const skipped = selected.length - results.length;
       if (blocked.size) toasts.showFileUrls([...blocked]);
       else if (!failed) toasts.dismissFileUrls();
-      const skipped = selected.length - opened - failed;
       if (skipped || failed) {
         toasts.showStatus(
           '開いたリンク ' + opened + '件、失敗 ' + failed + '件、未実行 ' + skipped + '件',

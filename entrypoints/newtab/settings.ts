@@ -1,5 +1,6 @@
 import { refreshFaviconContrast } from './favicon-contrast';
 import { setLanguage, t } from './language';
+import { readSetting, watchSetting } from './local-settings';
 import { getRequiredElement } from './render';
 import { renderSettings, switchDefaults, type SwitchId } from './settings-panel';
 import {
@@ -21,20 +22,6 @@ interface SettingsOptions {
   onUrlVisibilityChange: () => void;
   onLanguageChange: () => void;
   showStatus: Toaster['showStatus'];
-}
-
-function readSetting(key: string, current: string | null = null) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return current;
-  }
-}
-
-function watchSetting(key: string, restore: () => void) {
-  window.addEventListener('storage', (event) => {
-    if (event.key === key || event.key === null) restore();
-  });
 }
 
 // Capture the Japanese text once, before rendering any titles or folder names.

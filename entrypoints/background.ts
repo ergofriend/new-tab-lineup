@@ -1,10 +1,10 @@
-import { browser } from 'wxt/browser';
+import { browser, type Browser } from 'wxt/browser';
 import { setLanguage } from './newtab/language';
+import { createRequestGuard } from './newtab/scheduling';
 import { getDisplayLanguage } from './newtab/services/browser-data';
 import {
   formatOmniboxSuggestion,
   getOmniboxDefaultSuggestion,
-  OMNIBOX_MAX_RESULTS,
   openOmniboxTarget,
   searchOmniboxEntries,
 } from './newtab/services/omnibox';
@@ -13,39 +13,39 @@ import type { UnifiedEntry } from './newtab/types';
 export default defineBackground(() => {
   if (!browser.omnibox) return;
 
-  let latestSeq = 0;
-  let lastSuggestions: UnifiedEntry[] = [];
+  const searches = createRequestGuard();
+  let lastSuggestions: readonly UnifiedEntry[] = [];
 
   const language = getDisplayLanguage(null);
   setLanguage(language);
   void browser.omnibox.setDefaultSuggestion(getOmniboxDefaultSuggestion({ language }));
 
-  browser.omnibox.onInputChanged.addListener((text, suggest) => {
-    const seq = ++latestSeq;
-    void (async () => {
-      try {
-        const entries = await searchOmniboxEntries(text, OMNIBOX_MAX_RESULTS);
-        if (seq !== latestSeq) return;
-        lastSuggestions = entries;
-        suggest(entries.map((entry) => formatOmniboxSuggestion(entry, { language })));
-      } catch {
-        if (seq !== latestSeq) return;
-        lastSuggestions = [];
-        suggest([]);
-      }
-    })();
-  });
+  async function updateSuggestions(
+    text: string,
+    suggest: (results: Browser.omnibox.SuggestResult[]) => void,
+  ) {
+    const isCurrent = searches.begin();
+    const entries = await searchOmniboxEntries(text).catch(() => []);
+    if (!isCurrent()) return;
+    lastSuggestions = entries;
+    suggest(entries.map((entry) => formatOmniboxSuggestion(entry, { language })));
+  }
 
+  function resetSuggestions() {
+    searches.invalidate();
+    lastSuggestions = [];
+  }
+
+  browser.omnibox.onInputChanged.addListener(
+    (text, suggest) => void updateSuggestions(text, suggest),
+  );
   browser.omnibox.onInputEntered.addListener((text, disposition) => {
     const snapshot = lastSuggestions;
-    lastSuggestions = [];
+    resetSuggestions();
     void openOmniboxTarget(text, disposition, snapshot).catch(() => {
       // Ignore navigation failures for unavailable tabs or restricted URLs.
     });
   });
 
-  browser.omnibox.onInputCancelled?.addListener(() => {
-    ++latestSeq;
-    lastSuggestions = [];
-  });
+  browser.omnibox.onInputCancelled?.addListener(resetSuggestions);
 });
