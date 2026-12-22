@@ -236,7 +236,7 @@ for (const engine of engines) {
         await page.close();
       });
     }
-    await t.test('title changes refresh active search suggestions', async () => {
+    await t.test('active search follows a renamed tab into the closed sessions', async () => {
       const page = await open();
       const input = page.locator('#search-input');
       await input.fill('Renamed');
@@ -250,6 +250,33 @@ for (const engine of engines) {
       await expect(input).toHaveAttribute('aria-activedescendant', 'search-option-0');
       await page.keyboard.press('Enter');
       expect(await page.evaluate(() => window.calls)).toEqual([2]);
+
+      // Both panels refresh together. A language change only translates the result.
+      await page.evaluate(() => {
+        window.browser.history.search = ({ text }) => {
+          window.calls.push('history:' + text);
+          return [];
+        };
+        const { rows, closed } = window.dashboard;
+        const [tab] = rows.splice(1, 1);
+        closed.unshift({ tab: { ...tab, sessionId: 'renamed-session' } });
+        window.removed(tab.id);
+        window.sessionsChanged();
+      });
+      const badge = results.locator('[aria-selected="true"] .badge');
+      await expect(badge).toHaveText('最近閉じたタブ');
+      await page.locator('#open-settings').click();
+      await page.locator('#ui-language').click();
+      await page.locator('#ui-language-menu [value="en"]').click();
+      await page.locator('#close-settings').click();
+      await expect(badge).toHaveText('Closed');
+      await expect(input).toHaveAttribute('aria-activedescendant', 'search-option-0');
+      await input.press('Enter');
+      expect(await page.evaluate(() => window.calls)).toEqual([
+        2,
+        'history:Renamed',
+        'renamed-session',
+      ]);
       await page.close();
     });
     await t.test('a renamed tab cannot reappear under its old title as history', async () => {

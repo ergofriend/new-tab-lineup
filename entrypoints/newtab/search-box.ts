@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals';
 import { t } from './language';
 import {
   getRequiredElement,
@@ -20,6 +21,7 @@ interface SearchBoxOptions {
   input: HTMLInputElement;
   grid: HTMLElement;
   savedSection: HTMLElement;
+  sources: ReadonlySignal<SearchSources>;
   onOpen: RowRenderOptions['onOpen'];
 }
 
@@ -29,12 +31,11 @@ interface SearchView {
   readonly activeIndex: number;
 }
 
-export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOptions) {
+export function bindSearchBox({ input, grid, savedSection, onOpen, sources }: SearchBoxOptions) {
   const section = getRequiredElement('search-results-section', HTMLElement);
   const list = getRequiredElement('search-results-list', HTMLUListElement);
   const historyReads = createRequestGuard();
   const typing = debounce(refresh, 60);
-  let sources: SearchSources = { openTabs: [], closedTabs: [], allBookmarks: [] };
   let view: SearchView | undefined;
 
   function showResults(visible: boolean) {
@@ -58,7 +59,7 @@ export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOp
     const previous = view?.query === query ? view : undefined;
     const previousIndex = previous?.activeIndex ?? 0;
     const selected = previous?.results[previousIndex];
-    const results = buildUnifiedSearchResults({ ...sources, query, historyEntries });
+    const results = buildUnifiedSearchResults({ ...sources.value, query, historyEntries });
     const activeIndex = selected
       ? findEntryIndex(results, getEntryIdentity(selected), previousIndex)
       : 0;
@@ -144,10 +145,9 @@ export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOp
     updateActiveSearchResult(list, input, previous, activeIndex);
   }
 
-  function updateSources(changes: Partial<SearchSources>) {
-    sources = { ...sources, ...changes };
+  sources.subscribe(() => {
     if (input.value.trim()) refresh();
-  }
+  });
 
-  return { clear, handleKeydown, redraw, updateSources };
+  return { clear, handleKeydown, redraw };
 }

@@ -1,3 +1,4 @@
+import { computed, signal } from '@preact/signals';
 import { browser } from 'wxt/browser';
 import { bindBookmarkCards } from './bookmark-cards';
 import { bindDashboard } from './dashboard';
@@ -17,7 +18,7 @@ import { bookmarkShortcut, fetchBookmarks, openEntry } from './services/browser-
 import { bindSettings } from './settings';
 import { handleSearchShortcut, isComposing } from './shortcuts';
 import { bindToaster } from './toaster';
-import type { UnifiedEntry } from './types';
+import type { BookmarkEntry, UnifiedEntry } from './types';
 import { bindUrlTooltip } from './url-tooltip';
 
 const searchInput = getRequiredElement('search-input', HTMLInputElement);
@@ -66,18 +67,23 @@ const handleOpenEntry: RowRenderOptions['onOpen'] = (entry, options) =>
 const openSavedEntry: RowRenderOptions['onOpen'] = (entry, options) =>
   void openEntryAndRecover(entry, options, true);
 
-const search = bindSearchBox({
-  input: searchInput,
-  grid: dashboardGrid,
-  savedSection,
-  onOpen: handleOpenEntry,
-});
+const allBookmarks = signal<readonly BookmarkEntry[]>([]);
 const dashboard = bindDashboard({
   grid: dashboardGrid,
   searchInput,
   topLimit,
   onOpen: handleOpenEntry,
-  onTabsChanged: search.updateSources,
+});
+const search = bindSearchBox({
+  input: searchInput,
+  grid: dashboardGrid,
+  savedSection,
+  onOpen: handleOpenEntry,
+  sources: computed(() => ({
+    openTabs: dashboard.openTabs.value,
+    closedTabs: dashboard.closedTabs.value,
+    allBookmarks: allBookmarks.value,
+  })),
 });
 const cards = bindBookmarkCards({
   savedList,
@@ -113,7 +119,7 @@ async function refreshBookmarks() {
   }
   cards.update(result.folders);
   renderBookmarksBar(bookmarksBarEl, result.bookmarksBar, handleOpenEntry);
-  search.updateSources({ allBookmarks: result.allBookmarks });
+  allBookmarks.value = result.allBookmarks;
 }
 
 function refreshAll() {
@@ -208,7 +214,6 @@ function start() {
       savedStatus.textContent = '';
       toasts.redraw();
       cards.redraw();
-      dashboard.redraw();
       search.redraw();
     },
   });

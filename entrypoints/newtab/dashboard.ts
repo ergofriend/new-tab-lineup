@@ -1,3 +1,4 @@
+import { batch, computed, effect, signal } from '@preact/signals';
 import { browser } from 'wxt/browser';
 import { getLanguage, t } from './language';
 import {
@@ -8,7 +9,7 @@ import {
   type RowRenderOptions,
 } from './render';
 import { debounce } from './scheduling';
-import { findEntryIndex, type SearchSources } from './search';
+import { findEntryIndex } from './search';
 import { closeTab, fetchClosedTabs, fetchOpenTabs, fetchTopSites } from './services/browser-data';
 import type { ClosedTabEntry, OpenTabEntry, TopSiteEntry } from './types';
 
@@ -17,29 +18,24 @@ interface DashboardOptions {
   searchInput: HTMLInputElement;
   topLimit: HTMLSelectElement;
   onOpen: RowRenderOptions['onOpen'];
-  onTabsChanged: (tabs: Pick<SearchSources, 'openTabs' | 'closedTabs'>) => void;
 }
 
 type DashboardEntry = OpenTabEntry | ClosedTabEntry | TopSiteEntry;
 
-export function bindDashboard({
-  grid,
-  searchInput,
-  topLimit,
-  onOpen,
-  onTabsChanged,
-}: DashboardOptions) {
+export function bindDashboard({ grid, searchInput, topLimit, onOpen }: DashboardOptions) {
   let nextRequest = 0;
 
   function createPanel<T extends DashboardEntry>(id: string, ja: string, en: string) {
     const list = getRequiredElement(id + '-list', HTMLUListElement);
     const count = getRequiredElement(id + '-count', HTMLElement);
-    let displayed: { readonly entries: readonly T[]; readonly lastSuccess: number } | undefined;
+    const empty: readonly T[] = [];
+    const displayed = signal<{ readonly entries: readonly T[]; readonly lastSuccess: number }>();
 
-    function redraw() {
+    effect(() => {
       // Changing the language while the first read is pending is not an error.
-      if (!displayed) return;
-      const { entries, lastSuccess } = displayed;
+      const panel = displayed.value;
+      if (!panel) return;
+      const { entries, lastSuccess } = panel;
       // The user may have moved focus while the browser was reading the list.
       const focused = list.contains(document.activeElement) ? document.activeElement : null;
       const row = focused?.closest('li');
@@ -60,23 +56,22 @@ export function bindDashboard({
       const restored = target instanceof HTMLElement ? target : searchInput;
       if (keepVisible) revealFocus(restored);
       else restored.focus({ preventScroll: true });
-    }
+    });
 
     // Compare successful reads per panel. A later failure must not invalidate a
     // good result still waiting for the other half of a tab/session batch.
     function apply(request: number, next: readonly T[] | undefined) {
-      if (displayed && (!next || request <= displayed.lastSuccess)) return false;
-      displayed = next ? { entries: next, lastSuccess: request } : { entries: [], lastSuccess: 0 };
-      redraw();
+      const previous = displayed.peek();
+      if (previous && (!next || request <= previous.lastSuccess)) return false;
+      displayed.value = next
+        ? { entries: next, lastSuccess: request }
+        : { entries: empty, lastSuccess: 0 };
       return next !== undefined;
     }
 
     return {
       apply,
-      redraw,
-      get entries() {
-        return displayed?.entries ?? [];
-      },
+      entries: computed(() => displayed.value?.entries ?? empty),
     };
   }
 
@@ -110,18 +105,13 @@ export function bindDashboard({
     schedule(true);
   }
 
-  function notifyTabsChanged() {
-    onTabsChanged({ openTabs: tabs.entries, closedTabs: sessions.entries });
-  }
-
   async function closeOpenTab(tabId: number) {
     if (await closeTab(tabId)) {
       // Ignore any older read that still includes the closed tab.
       tabs.apply(
         ++nextRequest,
-        tabs.entries.filter((tab) => tab.tabId !== tabId),
+        tabs.entries.value.filter((tab) => tab.tabId !== tabId),
       );
-      notifyTabsChanged();
     }
     scheduleTabsAndSessions();
   }
@@ -133,9 +123,11 @@ export function bindDashboard({
       includeSessions ? fetchClosedTabs(getLanguage).catch(() => undefined) : undefined,
     ]);
     if (document.hidden) return;
-    const tabsChanged = tabs.apply(request, openTabs);
-    const sessionsChanged = includeSessions && sessions.apply(request, closedTabs);
-    if (tabsChanged || sessionsChanged) notifyTabsChanged();
+    // A tab can move between these lists. Search should see the complete update once.
+    batch(() => {
+      tabs.apply(request, openTabs);
+      if (includeSessions) sessions.apply(request, closedTabs);
+    });
   }
 
   async function refreshTopSites() {
@@ -146,7 +138,7 @@ export function bindDashboard({
     if (sites.apply(request, entries)) {
       grid.style.setProperty(
         '--dashboard-rows',
-        String(Math.min(12, Math.max(5, sites.entries.length))),
+        String(Math.min(12, Math.max(5, sites.entries.value.length))),
       );
     }
   }
@@ -162,6 +154,8 @@ export function bindDashboard({
   browser.sessions.onChanged.addListener(scheduleTabsAndSessions);
 
   return {
+    openTabs: tabs.entries,
+    closedTabs: sessions.entries,
     scheduleTabsAndSessions,
     refreshTopSites,
     refresh() {
@@ -169,11 +163,6 @@ export function bindDashboard({
       sessionsPending = false;
       void refreshTabs(true);
       void refreshTopSites();
-    },
-    redraw() {
-      tabs.redraw();
-      sessions.redraw();
-      sites.redraw();
     },
   };
 }
