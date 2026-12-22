@@ -129,18 +129,25 @@ export async function patchRelease(
   const prior = `${major}.${minor}.${Number(patch) - 1}`;
   if (latest !== `v${prior}`)
     throw new Error('Choose the patch immediately after the latest stable release.');
-  const pkg = JSON.parse(manifest);
+  const pkg: unknown = JSON.parse(manifest);
+  if (!pkg || typeof pkg !== 'object' || !('version' in pkg))
+    throw new Error('Missing package version.');
   const existing = await api(`git/ref/tags/${tag}`);
-  let sha = head;
-  let branch = 'main';
-  if (pkg.version === prior && !existing) {
-    branch = candidateBranch(env);
+  const prepareTarget = async () => {
+    if (pkg.version === version && (!existing || existing.object.sha === head)) {
+      return { branch: 'main', sha: head };
+    }
+    if (pkg.version !== prior || existing)
+      throw new Error('package.json or an existing tag conflicts with the requested release.');
+
+    const branch = candidateBranch(env);
     await updateRefs(env, api, [
       { name: `refs/heads/${branch}`, beforeOid: absent, afterOid: head },
     ]);
     output(`candidate_sha=${head}`);
-    pkg.version = version;
-    const contents = Buffer.from(JSON.stringify(pkg, null, 2) + '\n').toString('base64');
+    const contents = Buffer.from(JSON.stringify({ ...pkg, version }, null, 2) + '\n').toString(
+      'base64',
+    );
     const result = await api('graphql', {
       query:
         'mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}',
@@ -153,13 +160,13 @@ export async function patchRelease(
         },
       },
     });
-    sha = result.data.createCommitOnBranch.commit.oid;
-    if (!shaPattern.test(sha) || sha === head || sha === absent)
+    const sha: unknown = result.data.createCommitOnBranch.commit.oid;
+    if (typeof sha !== 'string' || !shaPattern.test(sha) || sha === head || sha === absent)
       throw new Error('Invalid release commit.');
     output(`candidate_sha=${sha}`);
-  } else if (pkg.version !== version || (existing && existing.object.sha !== head)) {
-    throw new Error('package.json or an existing tag conflicts with the requested release.');
-  }
+    return { branch, sha };
+  };
+  const { branch, sha } = await prepareTarget();
 
   // GITHUB_TOKEN pushes do not trigger downstream runs. Follow only the IDs returned by dispatch.
   async function dispatch(file: string, ref: string, inputs: Record<string, string>) {

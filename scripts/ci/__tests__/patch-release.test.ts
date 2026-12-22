@@ -185,8 +185,19 @@ it.each([
   );
   expect(api.mock.calls.every(([, body]) => !body)).toBe(true);
 });
-it('never moves an existing tag', async () => {
-  const { api, start } = fixture('0.2.1', bumped);
+it('rejects an invalid package manifest before writing', async () => {
+  const { api, pause, output } = fixture();
+  await expect(patchRelease(env, api, pause, '{}', output)).rejects.toThrow(
+    'Missing package version.',
+  );
+  expect(api.mock.calls.every(([, body]) => !body)).toBe(true);
+});
+it.each([
+  ['0.2.1', bumped],
+  ['0.2.0', head],
+  ['0.1.9', undefined],
+] as const)('rejects a conflicting manifest or tag (%s, %s)', async (version, existing) => {
+  const { api, start } = fixture(version, existing);
   await expect(start()).rejects.toThrow(/conflicts/);
   expect(api.mock.calls.every(([, body]) => !body)).toBe(true);
 });

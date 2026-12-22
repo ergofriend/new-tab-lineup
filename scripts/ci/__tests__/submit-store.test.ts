@@ -265,6 +265,12 @@ describe('AMO submission', () => {
   });
 });
 
+it('rejects an unknown store before reading the release archives', async () => {
+  vi.stubEnv('RUNNER_TEMP', '');
+  await expect(submitStore('other')).rejects.toThrow('Specify chrome or firefox.');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 it('rejects invalid tags and missing credentials before contacting the store', async () => {
   vi.stubEnv('AMO_SECRET', '');
   await expect(submitStore('firefox')).rejects.toThrow(/AMO_SECRET/);

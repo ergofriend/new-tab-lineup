@@ -205,17 +205,17 @@ async function firefox(version: string, zip: File, source: File) {
 export async function submitStore(store: string) {
   const tag = required('RELEASE_TAG');
   check(/^v\d+\.\d+\.\d+$/.test(tag), 'Expected a release tag vX.Y.Z.');
+  check(store === 'chrome' || store === 'firefox', 'Specify chrome or firefox.');
   const version = tag.slice(1);
   const archive = async (kind: string) => {
     const name = `new-tab-lineup-${version}-${kind}.zip`;
     const bytes = await readFile(join(required('RUNNER_TEMP'), 'store-release', name));
     return new File([new Uint8Array(bytes)], name, { type: 'application/zip' });
   };
-  let result;
-  if (store === 'chrome') result = await chrome(version, await archive('chrome'));
-  else if (store === 'firefox')
-    result = await firefox(version, await archive('firefox'), await archive('sources'));
-  else throw new StoreError('Specify chrome or firefox.');
+  const result =
+    store === 'chrome'
+      ? await chrome(version, await archive('chrome'))
+      : await firefox(version, await archive('firefox'), await archive('sources'));
   if (result === 'skipped') console.log(`Skipped ${store} ${tag}. Already submitted or published.`);
   else console.log(`Submitted ${store} ${tag}. Check the store dashboard for review status.`);
 }
