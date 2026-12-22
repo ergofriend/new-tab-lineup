@@ -22,11 +22,13 @@
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.1",
+    "@preact/signals": "2.12.0",
     "preact": "11.3.0",
     "sonner": "2.0.8"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000",
