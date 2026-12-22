@@ -1,8 +1,9 @@
-import { useSignal } from '@preact/signals';
+import { signal, useSignal } from '@preact/signals';
 import type { TargetedKeyboardEvent, RefObject } from 'preact';
 import { flushSync, memo } from 'preact/compat';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { isFolder, type BookmarkNode, type BookmarkFolder } from '@/shared/browser/bookmarks';
+import { lazy } from '@/shared/scheduling';
 import { formatHost, isNavigableUrl } from '@/shared/urls';
 import type { OpenEntry } from '../../ui/actions';
 import { Favicon } from '../../ui/favicon';
@@ -10,6 +11,7 @@ import { folderName, messages } from '../../ui/language';
 import { watchList } from '../../ui/scroll-shadows';
 import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
+import type { watchRows } from './virtual-rows';
 
 type LinkNode = BookmarkNode & { url: string };
 export type FolderEntry = BookmarkFolder | LinkNode;
@@ -81,25 +83,52 @@ const BookmarkLink = memo(function BookmarkLink({
   );
 });
 
-const batchSize = 48;
-interface RowsProps extends Actions {
-  entries: readonly FolderEntry[];
-  start: number;
-}
-function Rows({ entries, start, open, enter }: RowsProps) {
-  return (
-    <>
-      {entries.slice(start, start + batchSize).map((node) => (
-        <li key={node.id} class="item-row">
-          {isFolder(node) ? (
-            <FolderButton id={node.id} title={node.title} enter={enter} />
-          ) : (
-            <BookmarkLink id={node.id} title={node.title} url={node.url} open={open} />
-          )}
-        </li>
-      ))}
-    </>
+// Render short folders directly. While the chunk loads, fill the largest card (10 rows).
+const inlineLimit = 48;
+const initialRows = Array.from({ length: 10 }, (_, index) => index);
+const virtualRows = signal<typeof watchRows | null>();
+const loadRows = lazy(async () => {
+  virtualRows.value = await import('./virtual-rows').then(
+    (module) => module.watchRows,
+    () => null,
   );
+});
+
+function useRows(list: RefObject<HTMLUListElement | null>, count: number) {
+  const adapter = count > inlineLimit ? virtualRows.value : null;
+  const visible = useSignal<readonly number[]>();
+  useLayoutEffect(() => {
+    if (adapter === undefined) void loadRows();
+    if (!adapter || !list.current) return undefined;
+    return adapter(list.current, count, (indexes) => {
+      visible.value = indexes;
+    });
+  }, [adapter, list, count]);
+  // An extension update can invalidate a chunk. Keep every link reachable.
+  if (adapter === null) return { visible: null, busy: false };
+  const indexes = visible.value?.filter((index) => index < count);
+  return { visible: indexes?.length ? indexes : initialRows, busy: adapter === undefined };
+}
+
+// Native Tab navigation needs the next focusable row in either direction.
+// With focus outside the rows, Tab enters at the start and Shift+Tab at the end.
+function keyboardRows(entries: readonly FolderEntry[], active?: string) {
+  const last = entries.length - 1;
+  const index = active ? entries.findIndex((entry) => entry.id === active) : -1;
+  const pinned = [0, last];
+  if (index >= 0) pinned.push(index);
+  function pin(start: number, step: 1 | -1) {
+    for (let i = start; i >= 0 && i <= last; i += step) {
+      const entry = entries[i];
+      if (isFolder(entry) || isNavigableUrl(entry.url)) {
+        pinned.push(i);
+        return;
+      }
+    }
+  }
+  pin(index < 0 ? 0 : index + 1, 1);
+  pin(index < 0 ? last : index - 1, -1);
+  return pinned;
 }
 
 function jump(event: TargetedKeyboardEvent<HTMLUListElement>) {
@@ -115,31 +144,36 @@ function jump(event: TargetedKeyboardEvent<HTMLUListElement>) {
   if (event.key !== 'Home' && event.key !== 'End') return;
   event.preventDefault();
   const list = event.currentTarget;
-  list.scrollTo({ top: event.key === 'Home' ? 0 : list.scrollHeight, behavior: 'instant' });
+  // Chromium can apply the last scrollbar drag after keydown, before the next frame.
+  const toStart = event.key === 'Home';
+  requestAnimationFrame(() => {
+    if (document.activeElement === list)
+      list.scrollTo({ top: toStart ? 0 : list.scrollHeight, behavior: 'instant' });
+  });
 }
 
 interface MembersProps extends Actions {
   id: string;
   list: RefObject<HTMLUListElement | null>;
   entries: readonly FolderEntry[];
-  onRowsReady: () => void;
+  returnTo?: string;
 }
 
-export function BookmarkMembers({ id, list, entries, open, enter, onRowsReady }: MembersProps) {
+export function BookmarkMembers({ id, list, entries, open, enter, returnTo }: MembersProps) {
   const top = useRef<HTMLButtonElement>(null);
   const showTop = useSignal(false);
   const scrolling = useSignal(false);
   const timer = useRef<number>(0);
-  // Reuse previous batches so that appending rows leaves their DOM and favicons alone.
-  const batches = useMemo(
-    () =>
-      Array.from({ length: Math.ceil(entries.length / batchSize) }, (_, index) => (
-        <Rows key={index} start={index * batchSize} entries={entries} open={open} enter={enter} />
-      )),
-    [entries, open, enter],
+  const { visible, busy } = useRows(list, entries.length);
+  const focused = useSignal(returnTo);
+  const virtual = visible !== null;
+  const active = virtual ? focused.value : undefined;
+  const pinned = useMemo(
+    () => (virtual ? keyboardRows(entries, active) : []),
+    [virtual, active, entries],
   );
-  const [visible, setVisible] = useState(1);
-  const busy = visible < batches.length;
+  const indexes = visible ? [...new Set([...visible, ...pinned])].toSorted((a, b) => a - b) : null;
+
   useLayoutEffect(() => {
     const members = list.current;
     if (!members) return undefined;
@@ -149,14 +183,29 @@ export function BookmarkMembers({ id, list, entries, open, enter, onRowsReady }:
       window.clearTimeout(timer.current);
     };
   }, [list]);
-  useLayoutEffect(() => {
-    if (!busy) {
-      if (batches.length > 1) onRowsReady();
-      return undefined;
-    }
-    const frame = requestAnimationFrame(() => setVisible(visible + 1));
-    return () => cancelAnimationFrame(frame);
-  }, [busy, visible, batches.length, onRowsReady]);
+
+  function row(index: number, position: number) {
+    const node = entries[index];
+    const skipped = indexes && position ? index - indexes[position - 1] - 1 : 0;
+    return (
+      <li
+        key={node.id}
+        class="item-row"
+        aria-posinset={indexes ? index + 1 : undefined}
+        aria-setsize={indexes ? entries.length : undefined}
+        style={skipped ? { '--skipped': skipped } : undefined}
+        onFocusIn={() => {
+          focused.value = node.id;
+        }}
+      >
+        {isFolder(node) ? (
+          <FolderButton id={node.id} title={node.title} enter={enter} />
+        ) : (
+          <BookmarkLink id={node.id} title={node.title} url={node.url} open={open} />
+        )}
+      </li>
+    );
+  }
 
   const label = messages.value.bookmarks.top;
   return (
@@ -192,6 +241,16 @@ export function BookmarkMembers({ id, list, entries, open, enter, onRowsReady }:
         aria-busy={busy || undefined}
         style={{ '--item-count': String(entries.length) }}
         onKeyDown={jump}
+        onFocusOut={({ currentTarget, relatedTarget }) => {
+          // Tab needs the next row to survive the blur of its neighbour.
+          if (
+            relatedTarget instanceof Node &&
+            relatedTarget !== currentTarget &&
+            currentTarget.contains(relatedTarget)
+          )
+            return;
+          focused.value = undefined;
+        }}
         onScroll={(event) => {
           const members = event.currentTarget;
           // A queued scroll may arrive after the user entered another folder.
@@ -210,7 +269,7 @@ export function BookmarkMembers({ id, list, entries, open, enter, onRowsReady }:
         }}
       >
         {entries.length ? (
-          batches.slice(0, visible)
+          Array.from(indexes ?? entries.keys(), row)
         ) : (
           <li class="saved-members-empty">{messages.value.bookmarks.empty}</li>
         )}

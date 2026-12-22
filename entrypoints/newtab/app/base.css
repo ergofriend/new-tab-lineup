@@ -107,6 +107,65 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* The back-to-top button leaves a 14px gutter for the scrollbar. */
+:where(.dashboard-grid .item-list, .saved-members, #url-tooltip) {
+  scrollbar-width: thin;
+}
+
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :root {
+    --scroll-thumb: color-mix(in srgb, var(--text-muted) 85%, transparent);
+  }
+
+  .saved-members.scrolling {
+    --scroll-thumb: var(--text-muted);
+  }
+
+  /* Chromium ignores thumb styles when scrollbar-width is thin. */
+  @supports selector(::-webkit-scrollbar) {
+    :where(.dashboard-grid .item-list, .saved-members, #url-tooltip) {
+      scrollbar-width: auto;
+    }
+
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+
+    ::-webkit-scrollbar-button {
+      display: none;
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      min-height: 30px;
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: var(--scroll-thumb) padding-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      border-width: 2px;
+      background-color: var(--text-muted);
+    }
+
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--text);
+    }
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    html,
+    .saved-members {
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
+  }
+}
+
 html,
 body {
   margin: 0;

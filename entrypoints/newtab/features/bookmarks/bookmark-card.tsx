@@ -43,7 +43,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
   const list = useRef<HTMLUListElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [steps, setSteps] = useState<readonly Step[]>([]);
-  const pending = useRef<{ target?: string; scroll: number } | null>(null);
+  const pending = useRef<{ childId?: string; scroll: number; focus: boolean } | null>(null);
   // A new read can reuse a folder object whose children changed in place.
   const { folders, folder, entries, links } = useMemo(
     () => folderContents(root, steps),
@@ -57,53 +57,35 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
       .join(' / ');
   const path = getPath();
 
-  const enter = useCallback(
-    (childId: string) => {
-      const parentScroll = list.current?.scrollTop ?? 0;
-      pending.current = { target: 'back-' + id, scroll: 0 };
-      setSteps((previous) => [...previous, { childId, parentScroll }]);
-    },
-    [id],
-  );
+  const enter = useCallback((childId: string) => {
+    const parentScroll = list.current?.scrollTop ?? 0;
+    pending.current = { focus: true, scroll: 0 };
+    setSteps((previous) => [...previous, { childId, parentScroll }]);
+  }, []);
 
   function back() {
     const step = steps[depth - 1];
     if (!step) return;
-    pending.current = { target: 'child-' + step.childId, scroll: step.parentScroll };
+    pending.current = { focus: true, childId: step.childId, scroll: step.parentScroll };
     setSteps(steps.slice(0, depth - 1));
   }
-
-  const restore = useCallback(() => {
-    const next = pending.current;
-    const members = list.current;
-    if (!next || !members) return;
-    const target = next.target ? document.getElementById(next.target) : null;
-    if (members.hasAttribute('aria-busy') && (next.scroll || !target)) {
-      // A target near the end may not exist until later animation frames.
-      if (next.target) heading.current?.focus({ preventScroll: true });
-      return;
-    }
-    pending.current = null;
-    members.scrollTop = next.scroll;
-    const focus = target ?? heading.current;
-    if (next.target && focus) revealFocus(focus);
-  }, []);
 
   useLayoutEffect(() => {
     if (depth < steps.length) {
       // A background refresh must not move focus away from another control.
-      pending.current = { scroll: steps[depth].parentScroll };
+      pending.current = { scroll: steps[depth].parentScroll, focus: false };
       setSteps(steps.slice(0, depth));
     }
-    restore();
-  }, [depth, steps, restore]);
-
-  const onRowsReady = useCallback(() => {
-    // Do not take focus back if the user left while the remaining rows loaded.
-    if (pending.current?.target && heading.current !== document.activeElement)
-      pending.current = null;
-    restore();
-  }, [restore]);
+    const next = pending.current;
+    const members = list.current;
+    if (!next || !members) return;
+    pending.current = null;
+    members.scrollTop = next.scroll;
+    if (!next.focus) return;
+    const target = document.getElementById(next.childId ? 'child-' + next.childId : 'back-' + id);
+    const focus = target ?? heading.current;
+    if (focus) revealFocus(focus);
+  }, [depth, steps, id]);
 
   const action = bulkLabel(links.length);
   // Keep focus during a refresh. The action also guards against stale clicks.
@@ -180,7 +162,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
         entries={entries}
         open={open}
         enter={enter}
-        onRowsReady={onRowsReady}
+        returnTo={pending.current?.childId}
       />
     </div>
   );

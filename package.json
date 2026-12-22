@@ -24,6 +24,7 @@
   "dependencies": {
     "@floating-ui/dom": "1.8.1",
     "@preact/signals": "2.12.0",
+    "@tanstack/virtual-core": "3.22.2",
     "preact": "11.3.0",
     "sonner": "2.0.8"
   },

@@ -13,6 +13,7 @@ Manage bookmarks in your browser. The top bar shows individual bookmarks. Each f
 - Select a subfolder to browse it in place. Use the back arrow to return.
 - Hover over or focus the heading to see the full path. On touch screens, tap the information button.
 - Scroll inside a card. After one row, an up arrow appears in the lower right. It returns just that card to the top. With the list focused, press Home or End to jump to the first or last item.
+- Use the new tab search box to find bookmarks in long folders. Cards render a small set of rows at a time, so the browser’s Find command can miss entries outside that set.
 
 ![Three bookmark folders with a back-to-top button on the first card](../store-assets/chrome/en/03-folders.png)
 

@@ -1,7 +1,7 @@
 import { onNextFrame } from '@/shared/scheduling';
 
-// Read every dirty list before changing card backgrounds. A row batch can
-// change the scroll range without resizing the visible part of the list.
+// Read every dirty list before changing card backgrounds. Adding or removing
+// rows can change the scroll range without resizing the visible part of the list.
 const dirtyLists = new Set<Element>();
 function flushShadows() {
   const updates = Array.from(dirtyLists, (list) => {

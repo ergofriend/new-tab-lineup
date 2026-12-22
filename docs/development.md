@@ -28,6 +28,8 @@ WXT starts the page in [entrypoints/newtab](../entrypoints/newtab/). `index.html
 
 ### Dependencies and lifetimes
 
+Bookmark cards render up to 48 entries directly. Larger folders load [TanStack Virtual](../entrypoints/newtab/features/bookmarks/virtual-rows.ts) on demand. Keep the fixed row height and gap in CSS. The virtualizer observes the list size, and the view keeps keyboard destinations mounted. Search and bulk opening use the bookmark tree independently of the rendered rows. If an extension update removes the lazy chunk, the card falls back to rendering every entry.
+
 Block bulk opening as soon as the bookmark tree changes. During a visibility refresh, check the selected links against the latest tree before starting the next batch.
 
 Connect features in `app/`. Pass a read-only signal, a callback or a child component when one feature needs input from another. For example, the settings feature supplies the top-sites selector that the dashboard renders. Keep `ui/` independent of the features.
@@ -64,7 +66,7 @@ PRs and manual CI runs, including [patch release candidates](RELEASE.md#automate
 
 ## Run dashboard E2E tests
 
-Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 83 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 26 and 57 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 87 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 26 and 61 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 

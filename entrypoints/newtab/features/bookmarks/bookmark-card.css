@@ -253,9 +253,8 @@
   }
 }
 .saved-members {
-  height: calc(
-    var(--visible-rows, 5) * (var(--row-height) + var(--row-gap)) - var(--row-gap) + 6px
-  );
+  --row-step: calc(var(--row-height) + var(--row-gap));
+  height: calc(var(--visible-rows, 5) * var(--row-step) - var(--row-gap) + 6px);
   /* Keep a clear path for the floating control without shifting rows on scroll. */
   --top-clearance: clamp(0px, (var(--item-count) - var(--visible-rows, 5)) * 52px, 52px);
   border-top: 1px solid var(--border);
@@ -263,16 +262,6 @@
   gap: var(--row-gap);
   scrollbar-gutter: stable;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-.saved-members:is(:hover, :focus-within, .scrolling) {
-  scrollbar-color: var(--border-strong) transparent;
-}
-@media (forced-colors: active) {
-  .saved-members {
-    scrollbar-color: auto;
-  }
 }
 #saved-section :is(.saved-members, .category-title):focus-visible {
   outline: 2px solid var(--accent);
@@ -298,6 +287,8 @@
 }
 
 .saved-members .item-row {
+  /* First and last stay mounted. Each gap represents the rows skipped between them. */
+  margin-block-start: calc(var(--skipped, 0) * var(--row-step));
   position: relative;
   padding: 0;
   cursor: default;

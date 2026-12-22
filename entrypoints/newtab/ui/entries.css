@@ -18,7 +18,6 @@
   max-width: min(480px, 100% - 16px);
   max-height: calc(100dvh - 16px);
   overflow: auto;
-  scrollbar-width: thin;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;

@@ -820,9 +820,13 @@ for (const engine of engines) {
       await expect(child).toBeFocused();
 
       const end = page.locator('#child-end');
+      const many = page.locator('#members-many');
+      await many.scrollIntoViewIfNeeded();
+      await many.press('End');
+      await expect(end).toBeInViewport({ ratio: 0.98 });
       await end.focus();
-      const previousList = await page.locator('#members-many').evaluateHandle((el) => el);
-      const scroll = () => page.locator('#members-many').evaluate((el) => el.scrollTop);
+      const previousList = await many.evaluateHandle((el) => el);
+      const scroll = () => many.evaluate((el) => el.scrollTop);
       const previous = await scroll();
       expect(previous).toBeGreaterThan(0);
       await end.press('Enter');

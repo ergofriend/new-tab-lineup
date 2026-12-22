@@ -352,6 +352,20 @@ for (const engine of engines) {
           }
         },
       );
+      await t.test('Home wins over a pending scrollbar drag', async () => {
+        await go('n=20');
+        const list = page.locator('#members-a');
+        await list.focus();
+        await list.evaluate((el) => {
+          el.scrollTop = 120;
+          el.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }),
+          );
+          // Chromium can still deliver the last movement from the previous drag.
+          el.scrollTop += 40;
+        });
+        await expect.poll(scroll).toBe(0);
+      });
       await t.test(
         'normal motion fades the overlay while immediately releasing its hit area',
         async () => {
@@ -705,42 +719,108 @@ for (const engine of engines) {
         },
       );
       await t.test(
-        '6. large lists are incremental and unrelated cards keep their DOM',
+        '6. large folders keep a bounded window, focus and search across refreshes',
         async () => {
           await go('n=1284');
-          expect(await page.evaluate(() => window.firstBatch)).toBe(48);
-          await expect(page.locator('#members-a a')).toHaveCount(1284);
-          const first = page.locator('#members-a a').first();
+          const list = page.locator('#members-a');
+          const rows = list.locator('li');
+          const first = page.locator('#link-page-l0');
+          await expect(rows.first()).toHaveAttribute('aria-setsize', '1285');
+          await expect(list).not.toHaveAttribute('aria-busy', 'true');
+          expect(await page.evaluate(() => window.firstBatch)).toBeLessThanOrEqual(20);
+          await expect(page.locator('#link-page-l1234')).toHaveCount(0);
+          const input = page.locator('#search-input');
+          await input.fill('資料 1234');
+          await expect(page.locator('#search-results-list .item-title').first()).toHaveText(
+            '資料 1234',
+          );
+          await input.press('Escape');
           await first.focus();
           await page.evaluate(() => {
-            document.getElementById('members-a')!.scrollTop = 240;
+            document.getElementById('members-a')!.scrollTop = 24000;
             window.other = document.getElementById('heading-card0');
             window.fixture.root.title = '更新';
           });
+          await expect(page.locator('#link-page-l600')).toBeInViewport({ ratio: 0.98 });
           await refresh();
           await expect(page.locator('#heading-a')).toContainText('更新');
           await expect(first).toBeFocused();
-          expect(await scroll()).toBe(240);
+          expect(await scroll()).toBe(24000);
+          expect(await rows.count()).toBeLessThan(25);
           expect(
             await page.evaluate(() => window.other === document.getElementById('heading-card0')),
           ).toBe(true);
-          for (const limit of ['0', '%22all%22']) {
-            await go('n=1284&limit=' + limit);
-            await expect(page.locator('#saved-limit')).toHaveAttribute(
-              'value',
-              limit === '0' ? '5' : '10',
-            );
-            await expect(page.locator('#members-a a')).toHaveCount(1284);
-            await child.focus();
-            await child.press('Enter');
-            await expect(page.locator('#back-a')).toBeFocused();
-            await page.keyboard.press('ArrowLeft');
-            await expect(page.locator('#members-a a')).toHaveCount(1284);
-            await expect(child).toBeFocused();
-            await expect(child).toBeInViewport({ ratio: 0.98 });
-          }
+          await page.keyboard.press('Tab');
+          await expect(page.locator('#link-page-l1')).toBeFocused();
+          await expect(page.locator('#link-page-l1')).toBeInViewport({ ratio: 0.98 });
+          await page.locator('#heading-card0').press('Shift+Tab');
+          await expect(child).toBeFocused();
+          await expect(child).toBeInViewport({ ratio: 0.98 });
         },
       );
+      await t.test('virtual folders restore the last child for each legacy row limit', async () => {
+        const list = page.locator('#members-a');
+        for (const limit of ['0', '%22all%22']) {
+          await go('n=1284&limit=' + limit);
+          await expect(page.locator('#saved-limit')).toHaveAttribute(
+            'value',
+            limit === '0' ? '5' : '10',
+          );
+          await list.scrollIntoViewIfNeeded();
+          await list.press('End');
+          await expect(child).toBeInViewport({ ratio: 0.98 });
+          await expect(list.locator('li').last()).toHaveAttribute('aria-posinset', '1285');
+          const previous = await scroll();
+          await child.press('Enter');
+          await expect(page.locator('#back-a')).toBeFocused();
+          await page.keyboard.press('ArrowLeft');
+          await expect(child).toBeFocused();
+          await expect(child).toBeInViewport({ ratio: 0.98 });
+          expect(await scroll()).toBeCloseTo(previous, 0);
+          expect(await list.locator('li').count()).toBeLessThan(25);
+        }
+      });
+      await t.test(
+        'short lists skip the virtualizer and a missing chunk leaves all links accessible',
+        async () => {
+          await using p = await open();
+          const requests: string[] = [];
+          await p.route('**/chunks/virtual-rows-*.js', (route) => {
+            requests.push(route.request().url());
+            return route.abort();
+          });
+          const rows = p.locator('#members-a li');
+          await go('n=47', 1366, 780, p);
+          await expect(rows).toHaveCount(48);
+          expect(requests).toHaveLength(0);
+          await go('n=48', 1366, 780, p);
+          await expect(rows).toHaveCount(49);
+          expect(requests).toHaveLength(1);
+          await p.locator('#members-a').press('End');
+          await expect(p.locator('#child-child')).toBeInViewport({ ratio: 0.98 });
+        },
+      );
+      await t.test('the virtual window follows URL, touch and row height settings', async () => {
+        await using p = await open(true);
+        await go('n=300', 720, 860, p);
+        const list = p.locator('#members-a');
+        const height = () => list.evaluate((el) => el.scrollHeight);
+        await expect.poll(height).toBe(301 * 46 + 3);
+        await p.locator('#open-settings').click();
+        await p.locator('#show-urls').check();
+        await p.locator('#close-settings').click();
+        await changeSetting(p, 'saved-limit', 3);
+        await expect.poll(height).toBe(301 * 52 + 3);
+        await list.scrollIntoViewIfNeeded();
+        await list.evaluate((el) => {
+          el.scrollTop = 200 * 52;
+        });
+        await expect(p.locator('#link-page-l200')).toBeInViewport({ ratio: 0.98 });
+        await list.press('End');
+        await expect(p.locator('#child-child')).toBeInViewport({ ratio: 0.98 });
+        await list.press('Home');
+        await expect(p.locator('#link-page-l0')).toBeInViewport({ ratio: 0.98 });
+      });
       await t.test(
         '7. failed refresh warns, prevents stale bulk opening and can recover',
         async () => {
