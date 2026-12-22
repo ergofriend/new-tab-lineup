@@ -2,7 +2,11 @@
 import test from 'node:test';
 import { expect } from '@playwright/test';
 import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
-import type { Demo, DemoWindow } from '../../../scripts/store-assets/demo.ts';
+import {
+  sites as demoSites,
+  type Demo,
+  type DemoWindow,
+} from '../../../scripts/store-assets/demo.ts';
 import type { Language } from '../language.ts';
 
 declare const window: DemoWindow & {
@@ -172,6 +176,58 @@ for (const engine of engines) {
       await page.evaluate(() => window.changeRowLimit());
       await expect(list).toHaveCSS('--visible-rows', '5');
       await expect(limit).toHaveAttribute('value', '5');
+      await page.close();
+    });
+    await t.test('favicon contrast follows the theme without replacing icons', async () => {
+      const page = await browser.newPage({ colorScheme: 'light', reducedMotion: 'reduce' });
+      await serveBuild(page, engine);
+      await initDemo(page, mockUpdates);
+      await page.route('**/_favicon/**', (route) => {
+        const url = new URL(route.request().url()).searchParams.get('pageUrl');
+        const index = demoSites.findIndex((site) => site[2] === url);
+        const color = ['white', 'black', 'red'][index];
+        if (!color) return route.abort();
+        return route.fulfill({
+          contentType: 'image/svg+xml',
+          body: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="${color}"/></svg>`,
+        });
+      });
+      await page.goto('http://localhost/newtab.html');
+      const icons = page.locator('#open-tabs-list .favicon');
+      await expect(icons.nth(0)).toHaveAttribute('data-favicon-tone', 'light-mono');
+      await expect(icons.nth(1)).toHaveAttribute('data-favicon-tone', 'dark-mono');
+      await expect(icons.nth(2)).toHaveAttribute('data-favicon-tone', 'normal');
+      await expect(icons.nth(3)).toHaveAttribute('src', /^data:image\/svg\+xml,/);
+      const first = await icons.first().evaluateHandle((icon) => icon);
+      const filters = () =>
+        icons.evaluateAll((nodes) => nodes.map((el) => getComputedStyle(el).filter));
+      expect(await filters()).toEqual(['invert(1)', 'none', 'none', 'none']);
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expect.poll(filters).toEqual(['none', 'invert(1)', 'none', 'none']);
+      expect(await icons.first().evaluate((el, previous) => el === previous, first)).toBe(true);
+      await page.close();
+    });
+    await t.test('the new tab keeps its app and keyed rows across updates', async () => {
+      const page = await open();
+      expect(await page.evaluate(() => Array.from(document.body.children, (el) => el.id))).toEqual([
+        'app',
+      ]);
+      const app = page.locator('#app');
+      await expect(app.locator('#newtab, #notifications, #url-tooltip')).toHaveCount(3);
+      const row = app.locator('#open-tabs-list .item-row').nth(1);
+      const original = await row.evaluateHandle((el) => el);
+      await row.hover();
+      const preview = app.locator('#url-tooltip');
+      await expect(preview).toBeVisible();
+      const title = '<b>New title</b>';
+      await page.evaluate((value) => {
+        window.dashboard.rows[1].title = value;
+        window.updated();
+      }, title);
+      await expect(row.locator('.item-title')).toHaveText(title);
+      await expect(row.locator('b')).toHaveCount(0);
+      await expect(preview).toBeHidden();
+      expect(await row.evaluate((el, previous) => el === previous, original)).toBe(true);
       await page.close();
     });
     await t.test('tab refresh', async () => {

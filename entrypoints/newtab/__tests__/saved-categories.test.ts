@@ -170,7 +170,7 @@ it.each(['1', 'toolbar_____'])(
     ];
     vi.spyOn(fakeBrowser.bookmarks, 'getTree').mockResolvedValue(tree);
     const result = await fetchBookmarks();
-    expect(result.bookmarksBar).toEqual([{ title: 'Bar', url: link.url }]);
+    expect(result.bookmarksBar).toEqual([{ id: 'link', title: 'Bar', url: link.url }]);
     expect(result.folders.map((item) => item.folder.id)).toEqual(['empty', 'work']);
     expect(result.allBookmarks.map((item) => item.title)).toEqual(['Bar', 'Deep']);
   },

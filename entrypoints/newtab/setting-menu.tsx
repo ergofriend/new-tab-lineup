@@ -2,7 +2,7 @@ import type { ReadonlySignal } from '@preact/signals';
 import type { TargetedKeyboardEvent } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Language } from './language';
-import { loadPositioning } from './render';
+import { loadPositioning } from './dom';
 import { isComposing } from './shortcuts';
 
 interface SettingMenuProps<T extends string | number> {

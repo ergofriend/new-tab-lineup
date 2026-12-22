@@ -127,21 +127,11 @@ export function analyzeFaviconPixels(data: Uint8ClampedArray): FaviconTone {
   return 'normal';
 }
 
-export function shouldInvertFavicon(tone: FaviconTone, isDark: boolean): boolean {
-  return isDark ? tone === 'dark-mono' : tone === 'light-mono';
-}
-
-export function isDarkColorScheme(): boolean {
-  return typeof document !== 'undefined' && document.documentElement?.dataset.theme === 'dark';
-}
-
-const getOffscreenContext = lazy(() => {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = SAMPLE_SIZE;
-  canvas.height = SAMPLE_SIZE;
-  return canvas.getContext('2d', { willReadFrequently: true });
-});
+const getOffscreenContext = lazy(() =>
+  typeof OffscreenCanvas === 'undefined'
+    ? null
+    : new OffscreenCanvas(SAMPLE_SIZE, SAMPLE_SIZE).getContext('2d', { willReadFrequently: true }),
+);
 
 function analyzeImageElement(img: HTMLImageElement): FaviconTone {
   try {
@@ -166,58 +156,11 @@ function cacheTone(key: string, tone: FaviconTone): void {
   toneCache.set(key, tone);
 }
 
-function applyTone(img: HTMLImageElement, tone: FaviconTone, isDark: boolean): void {
-  img.dataset.faviconTone = tone;
-  img.classList.toggle('favicon-invert', shouldInvertFavicon(tone, isDark));
-}
-
-export function refreshFaviconContrast(
-  root: ParentNode = document,
-  isDark = isDarkColorScheme(),
-): void {
-  for (const img of root.querySelectorAll<HTMLImageElement>('img.favicon[data-favicon-tone]')) {
-    const tone = img.dataset.faviconTone;
-    if (tone === 'light-mono' || tone === 'dark-mono' || tone === 'normal') {
-      img.classList.toggle('favicon-invert', shouldInvertFavicon(tone, isDark));
-    }
-  }
-}
-
-export function attachFaviconContrast(img: HTMLImageElement, fallbackSrc?: string): void {
-  const srcKey = img.src;
-  if (!srcKey || srcKey === fallbackSrc) {
-    applyTone(img, 'normal', isDarkColorScheme());
-    return;
-  }
-
-  const cached = toneCache.get(srcKey);
-  if (cached !== undefined) {
-    applyTone(img, cached, isDarkColorScheme());
-    return;
-  }
-
-  const evaluate = () => {
-    const activeSrc = img.currentSrc || img.src;
-    if (!activeSrc || activeSrc === fallbackSrc) {
-      applyTone(img, 'normal', isDarkColorScheme());
-      return;
-    }
-    const existing = toneCache.get(activeSrc);
-    const tone = existing ?? analyzeImageElement(img);
-    if (existing === undefined) {
-      cacheTone(activeSrc, tone);
-      if (srcKey !== activeSrc) cacheTone(srcKey, tone);
-    }
-    applyTone(img, tone, isDarkColorScheme());
-  };
-
-  if (img.complete && img.naturalWidth > 0) {
-    evaluate();
-  } else {
-    img.addEventListener('load', evaluate, { once: true });
-  }
-}
-
-export function clearFaviconContrastCache(): void {
-  toneCache.clear();
+export function faviconTone(img: HTMLImageElement): FaviconTone {
+  const src = img.currentSrc || img.src;
+  const cached = toneCache.get(src);
+  if (cached !== undefined) return cached;
+  const tone = analyzeImageElement(img);
+  cacheTone(src, tone);
+  return tone;
 }

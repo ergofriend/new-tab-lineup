@@ -464,6 +464,44 @@ for (const engine of engines) {
           expect(await boxes()).toEqual(before);
         },
       );
+      await t.test('resync keeps focus outside a deleted subfolder', async () => {
+        await go('n=4');
+        await child.click();
+        await expect(page.locator('#back-a')).toBeFocused();
+        const input = page.locator('#search-input');
+        await input.focus();
+        await page.evaluate(() => {
+          window.fixture.root.children.pop();
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await expect(page.locator('#back-a')).toHaveCount(0);
+        await expect(page.locator('#members-a li')).toHaveCount(4);
+        await expect(input).toBeFocused();
+      });
+      await t.test(
+        'resync cancels a confirmation only when its selected links change',
+        async () => {
+          await go('floating&n=4');
+          await child.click();
+          await bulk.click();
+          await expect(dialog).toBeVisible();
+          await page.evaluate(() => {
+            window.fixture.root.title = 'Updated';
+            document.dispatchEvent(new Event('visibilitychange'));
+          });
+          await expect(page.locator('#path-a')).toContainText('Updated');
+          await expect(dialog).toBeVisible();
+          await page.evaluate(() => {
+            const nested = window.fixture.root.children.find((node) => node.children);
+            if (!nested?.children) throw Error('Missing child');
+            nested.children[0].url = 'https://example.org/changed';
+            document.dispatchEvent(new Event('visibilitychange'));
+          });
+          await expect(dialog).toHaveCount(0);
+          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          expect(await calls()).toHaveLength(0);
+        },
+      );
       await t.test(
         '2. confirmation, bounded batches, cancellation, stale jobs and partial failures',
         async () => {
@@ -637,11 +675,17 @@ for (const engine of engines) {
           await go('n=1284');
           expect(await page.evaluate(() => window.firstBatch)).toBe(48);
           await expect(page.locator('#members-a a')).toHaveCount(1284);
+          const first = page.locator('#members-a a').first();
+          await first.focus();
           await page.evaluate(() => {
+            document.getElementById('members-a')!.scrollTop = 240;
             window.other = document.getElementById('heading-card0');
             window.fixture.root.title = '更新';
           });
           await refresh();
+          await expect(page.locator('#heading-a')).toContainText('更新');
+          await expect(first).toBeFocused();
+          expect(await scroll()).toBe(240);
           expect(
             await page.evaluate(() => window.other === document.getElementById('heading-card0')),
           ).toBe(true);

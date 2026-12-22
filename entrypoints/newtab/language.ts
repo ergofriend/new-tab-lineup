@@ -15,3 +15,7 @@ export function t(ja: string, en: string): string {
 export function quantity(n: number, jaUnit: string, enUnit: string): string {
   return t(n + ' ' + jaUnit, n + ' ' + enUnit + (n === 1 ? '' : 's'));
 }
+
+export function folderName(title: string) {
+  return title.trim() ? title : t('名前のないフォルダー', 'Unnamed folder');
+}

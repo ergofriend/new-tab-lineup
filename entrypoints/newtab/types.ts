@@ -42,7 +42,11 @@ export type UnifiedEntry =
 
 export type EntryKind = UnifiedEntry['kind'];
 
-export interface BookmarkBarItem {
+export interface PageLink {
   title: string;
   url: string;
+}
+
+export interface BookmarkBarItem extends PageLink {
+  id: string;
 }

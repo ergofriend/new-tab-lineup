@@ -1,91 +1,38 @@
-import { batch, computed, effect, signal } from '@preact/signals';
+import { batch, computed, signal, type ReadonlySignal } from '@preact/signals';
 import { browser } from 'wxt/browser';
-import { displayLanguage, t } from './language';
-import {
-  getRequiredElement,
-  isInView,
-  renderEntryList,
-  revealFocus,
-  type RowRenderOptions,
-} from './render';
+import { displayLanguage } from './language';
 import { debounce } from './scheduling';
-import { findEntryIndex } from './search';
 import { closeTab, fetchClosedTabs, fetchOpenTabs, fetchTopSites } from './services/browser-data';
 import type { ClosedTabEntry, OpenTabEntry, TopSiteEntry } from './types';
 
-interface DashboardOptions {
-  grid: HTMLElement;
-  searchInput: HTMLInputElement;
-  topLimit: HTMLSelectElement;
-  onOpen: RowRenderOptions['onOpen'];
-}
+export type DashboardEntry = OpenTabEntry | ClosedTabEntry | TopSiteEntry;
+export type Dashboard = ReturnType<typeof createDashboard>;
 
-type DashboardEntry = OpenTabEntry | ClosedTabEntry | TopSiteEntry;
-
-export function bindDashboard({ grid, searchInput, topLimit, onOpen }: DashboardOptions) {
-  let nextRequest = 0;
-
-  function createPanel<T extends DashboardEntry>(id: string, ja: string, en: string) {
-    const list = getRequiredElement(id + '-list', HTMLUListElement);
-    const count = getRequiredElement(id + '-count', HTMLElement);
-    const empty: readonly T[] = [];
-    const displayed = signal<{ readonly entries: readonly T[]; readonly lastSuccess: number }>();
-
-    effect(() => {
-      // Changing the language while the first read is pending is not an error.
-      const panel = displayed.value;
-      if (!panel) return;
-      const { entries, lastSuccess } = panel;
-      // The user may have moved focus while the browser was reading the list.
-      const focused = list.contains(document.activeElement) ? document.activeElement : null;
-      const row = focused?.closest('li');
-      const index = row ? Array.from(list.children).indexOf(row) : -1;
-      // Respect a user who has already scrolled away from the focused item.
-      const keepVisible = focused?.matches(':focus-visible') && isInView(focused, 'any');
-      const emptyMessage = lastSuccess
-        ? t(ja, en)
-        : t('一覧を読み込めませんでした', 'Could not load this list');
-      renderEntryList(list, count, entries, emptyMessage, (entry) => ({
-        onOpen,
-        onClose: entry.kind === 'tab' ? () => void closeOpenTab(entry.tabId) : undefined,
-      }));
-
-      if (!row || index < 0) return;
-      const next = list.children[findEntryIndex(entries, row.dataset.entryId, index)];
-      const target = focused === row ? next : next?.querySelector('.close-btn');
-      const restored = target instanceof HTMLElement ? target : searchInput;
-      if (keepVisible) revealFocus(restored);
-      else restored.focus({ preventScroll: true });
-    });
-
-    // Compare successful reads per panel. A later failure must not invalidate a
-    // good result still waiting for the other half of a tab/session batch.
-    function apply(request: number, next: readonly T[] | undefined) {
-      const previous = displayed.peek();
-      if (previous && (!next || request <= previous.lastSuccess)) return false;
-      displayed.value = next
-        ? { entries: next, lastSuccess: request }
-        : { entries: empty, lastSuccess: 0 };
-      return next !== undefined;
-    }
-
-    return {
-      apply,
-      entries: computed(() => displayed.value?.entries ?? empty),
-    };
+function createPanel<T extends DashboardEntry>() {
+  const empty: readonly T[] = [];
+  const displayed = signal<{ readonly entries: readonly T[]; readonly lastSuccess: number }>();
+  // Compare successful reads per panel. A later failure must not invalidate a
+  // good result still waiting for the other half of a tab/session batch.
+  function apply(request: number, next: readonly T[] | undefined) {
+    const previous = displayed.peek();
+    if (previous && (!next || request <= previous.lastSuccess)) return;
+    displayed.value = next
+      ? { entries: next, lastSuccess: request }
+      : { entries: empty, lastSuccess: 0 };
   }
 
-  const tabs = createPanel<OpenTabEntry>('open-tabs', '開いているタブはありません', 'No open tabs');
-  const sessions = createPanel<ClosedTabEntry>(
-    'closed-tabs',
-    '最近閉じたタブはありません',
-    'No recently closed tabs',
-  );
-  const sites = createPanel<TopSiteEntry>(
-    'top-sites',
-    '履歴がまだありません',
-    'No browsing history yet',
-  );
+  return {
+    apply,
+    displayed,
+    entries: computed(() => displayed.value?.entries ?? empty),
+  };
+}
+
+export function createDashboard(topLimit: ReadonlySignal<number>) {
+  let nextRequest = 0;
+  const tabs = createPanel<OpenTabEntry>();
+  const sessions = createPanel<ClosedTabEntry>();
+  const sites = createPanel<TopSiteEntry>();
 
   let sessionsPending = false;
   const updates = debounce(() => {
@@ -134,15 +81,9 @@ export function bindDashboard({ grid, searchInput, topLimit, onOpen }: Dashboard
 
   async function refreshTopSites() {
     const request = ++nextRequest;
-    const limit = Number(topLimit.value);
+    const limit = topLimit.value;
     const entries = await fetchTopSites(limit).catch(() => undefined);
-    if (limit !== Number(topLimit.value)) return;
-    if (sites.apply(request, entries)) {
-      grid.style.setProperty(
-        '--dashboard-rows',
-        String(Math.min(12, Math.max(5, sites.entries.value.length))),
-      );
-    }
+    if (limit === topLimit.value) sites.apply(request, entries);
   }
 
   browser.tabs.onCreated.addListener(scheduleTabsAndSessions);
@@ -155,11 +96,21 @@ export function bindDashboard({ grid, searchInput, topLimit, onOpen }: Dashboard
   });
   browser.sessions.onChanged.addListener(scheduleTabsAndSessions);
 
+  // The initial subscription reads the saved limit before issuing the first request.
+  topLimit.subscribe(() => {
+    if (!document.hidden) void refreshTopSites();
+  });
+  void refreshTabs(true);
+
   return {
+    tabs: tabs.displayed,
+    sessions: sessions.displayed,
+    sites: sites.displayed,
     openTabs: tabs.entries,
     closedTabs: sessions.entries,
+    rows: computed(() => Math.min(12, Math.max(5, sites.entries.value.length))),
+    close: (id: number) => void closeOpenTab(id),
     scheduleTabsAndSessions,
-    refreshTopSites,
     refresh() {
       updates.cancel();
       sessionsPending = false;

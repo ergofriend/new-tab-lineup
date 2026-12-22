@@ -1,10 +1,7 @@
-import { signal } from '@preact/signals';
-import { refreshFaviconContrast } from './favicon-contrast';
-import { displayLanguage, setLanguage, t } from './language';
+import { signal, type ReadonlySignal } from '@preact/signals';
+import { displayLanguage, setLanguage, t, type Language } from './language';
 import { readSetting, watchSetting } from './local-settings';
-import { getRequiredElement } from './render';
 import { createRequestGuard } from './scheduling';
-import { mountSettings } from './settings-panel';
 import {
   getDisplayLanguage,
   loadPageLimit,
@@ -13,55 +10,26 @@ import {
   supportsTopSitesLimit,
   type PageLimit,
 } from './services/browser-data';
-import { applyTheme, readTheme, themeKey } from './theme';
+import { applyTheme, readTheme, themeKey, type Theme } from './theme';
 import type { Toaster } from './toaster';
 
-interface SettingsOptions {
-  dashboardGrid: HTMLElement;
-  topLimit: HTMLSelectElement;
-  savedList: HTMLElement;
-  onTopLimitChange: () => void;
-  onUrlVisibilityChange: () => void;
-  showStatus: Toaster['showStatus'];
+export const topSiteLimits = [5, 12, 25, 50, 100];
+type SwitchId = 'show-open-tabs' | 'card-scroll' | 'show-urls';
+
+export interface Settings {
+  theme: ReadonlySignal<Theme>;
+  limit: ReadonlySignal<PageLimit>;
+  topLimit: ReadonlySignal<number>;
+  switches: Record<SwitchId, ReadonlySignal<boolean>>;
+  chooseLanguage: (value: Language) => void;
+  chooseTheme: (value: Theme) => void;
+  chooseLimit: (value: PageLimit) => void;
+  chooseTopLimit: (value: number) => boolean;
+  toggle: (id: SwitchId, enabled: boolean) => boolean;
 }
 
-// Capture the Japanese text once, before rendering any titles or folder names.
-function bindTemplateLabels() {
-  const localizedLabels = Array.from(
-    document.querySelectorAll<HTMLElement>('[data-en]'),
-    (element) => ({
-      element,
-      ja: element.textContent,
-      en: element.dataset.en ?? '',
-    }),
-  );
-  const localizedPlaceholders = Array.from(
-    document.querySelectorAll<HTMLInputElement>('[data-en-placeholder]'),
-    (element) => ({
-      element,
-      ja: element.placeholder,
-      en: element.dataset.enPlaceholder ?? '',
-    }),
-  );
-  const accessibleLabels = Array.from(
-    document.querySelectorAll<HTMLElement>('[data-en-label]'),
-    (element) => ({
-      element,
-      ja: element.getAttribute('aria-label') ?? '',
-      en: element.dataset.enLabel ?? '',
-    }),
-  );
-  return () => {
-    for (const { element, ja, en } of localizedLabels) element.textContent = t(ja, en);
-    for (const { element, ja, en } of accessibleLabels)
-      element.setAttribute('aria-label', t(ja, en));
-    for (const { element, ja, en } of localizedPlaceholders) element.placeholder = t(ja, en);
-  };
-}
-
-function bindPageLimit(savedList: HTMLElement, onError: () => void) {
+function bindPageLimit(onError: () => void) {
   const pageLimit = signal<PageLimit>(5);
-  pageLimit.subscribe((value) => savedList.style.setProperty('--visible-rows', String(value)));
   const requests = createRequestGuard();
   // A second choice can restore the displayed limit while the first write is pending.
   let pendingLimit: Promise<void> | undefined;
@@ -101,22 +69,7 @@ function bindPageLimit(savedList: HTMLElement, onError: () => void) {
   return { limit: pageLimit, chooseLimit };
 }
 
-export function bindSettings({
-  dashboardGrid,
-  topLimit,
-  savedList,
-  onTopLimitChange,
-  onUrlVisibilityChange,
-  showStatus,
-}: SettingsOptions) {
-  const translateLabels = bindTemplateLabels();
-  const settingsDialog = getRequiredElement('settings-dialog', HTMLDialogElement);
-  const openSettings = getRequiredElement('open-settings', HTMLButtonElement);
-  openSettings.addEventListener('click', () => settingsDialog.showModal());
-  settingsDialog.addEventListener('close', () => {
-    if (!settingsDialog.open && document.activeElement === document.body) openSettings.focus();
-  });
-
+export function createSettings(showStatus: Toaster['showStatus']): Settings {
   function settingsFailed() {
     showStatus('表示設定を保存できませんでした', 'Could not save view settings', 'error');
   }
@@ -131,32 +84,15 @@ export function bindSettings({
     }
   }
 
-  function bindTopSitesLimit() {
-    if (!supportsTopSitesLimit()) return;
-    const topLimitKey = 'clean-new-tab:top-sites-limit';
-    let appliedTopLimit = topLimit.value;
-    function restoreTopLimit() {
-      const stored = readSetting(topLimitKey, appliedTopLimit);
-      appliedTopLimit = Array.from(topLimit.options).some((option) => option.value === stored)
-        ? String(stored)
-        : '12';
-      topLimit.value = appliedTopLimit;
-    }
-    restoreTopLimit();
-    topLimit.hidden = false;
-    topLimit.addEventListener('change', () => {
-      if (!saveSetting(topLimitKey, topLimit.value)) {
-        topLimit.value = appliedTopLimit;
-        return;
-      }
-      appliedTopLimit = topLimit.value;
-      onTopLimitChange();
-    });
-    watchSetting(topLimitKey, () => {
-      const previous = topLimit.value;
-      restoreTopLimit();
-      if (previous !== topLimit.value && !document.hidden) onTopLimitChange();
-    });
+  const topLimitKey = 'clean-new-tab:top-sites-limit';
+  const topLimit = signal(12);
+  if (supportsTopSitesLimit()) {
+    const restore = () => {
+      const saved = readSetting(topLimitKey, String(topLimit.value));
+      topLimit.value = topSiteLimits.find((limit) => String(limit) === saved) ?? 12;
+    };
+    restore();
+    watchSetting(topLimitKey, restore);
   }
 
   const languageKey = 'clean-new-tab:language';
@@ -166,7 +102,6 @@ export function bindSettings({
     'card-scroll': signal(true),
     'show-urls': signal(false),
   };
-  const openTabsPanel = getRequiredElement('open-tabs-panel', HTMLElement);
 
   for (const [id, enabled] of Object.entries(switches)) {
     const key = 'clean-new-tab:' + id;
@@ -178,24 +113,13 @@ export function bindSettings({
     restore();
     watchSetting(key, restore);
   }
-  switches['show-open-tabs'].subscribe((enabled) => {
-    openTabsPanel.hidden = !enabled;
-  });
-  switches['card-scroll'].subscribe((enabled) => {
-    dashboardGrid.classList.toggle('expand-cards', !enabled);
-  });
   switches['show-urls'].subscribe((enabled) => {
-    onUrlVisibilityChange();
     document.documentElement.classList.toggle('show-urls', enabled);
   });
 
-  function syncTheme() {
-    applyTheme(theme.value);
-    refreshFaviconContrast();
-  }
-  theme.subscribe(syncTheme);
+  theme.subscribe(applyTheme);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (theme.value === 'system') syncTheme();
+    if (theme.value === 'system') applyTheme('system');
   });
   watchSetting(themeKey, () => {
     theme.value = readTheme();
@@ -205,13 +129,18 @@ export function bindSettings({
   displayLanguage.subscribe((language) => {
     document.documentElement.lang = language;
     document.title = t('新しいタブ', 'New Tab');
-    translateLabels();
   });
 
-  mountSettings(settingsDialog, {
-    ...bindPageLimit(savedList, settingsFailed),
+  return {
+    ...bindPageLimit(settingsFailed),
+    topLimit,
     theme,
     switches,
+    chooseTopLimit(value) {
+      if (!topSiteLimits.includes(value) || !saveSetting(topLimitKey, String(value))) return false;
+      topLimit.value = value;
+      return true;
+    },
     chooseLanguage(value) {
       // An explicit choice overrides future browser locale changes, even if it matches today.
       if (saveSetting(languageKey, value)) setLanguage(value);
@@ -224,6 +153,5 @@ export function bindSettings({
       switches[id].value = enabled;
       return true;
     },
-  });
-  bindTopSitesLimit();
+  };
 }

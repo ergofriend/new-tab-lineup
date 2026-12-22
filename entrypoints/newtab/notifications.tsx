@@ -1,4 +1,5 @@
-import { render, type VNode } from 'preact';
+import { signal } from '@preact/signals';
+import type { DOMAttributes, RefObject, VNode } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { toast, Toaster } from 'sonner';
 import { t } from './language';
@@ -18,29 +19,33 @@ function Message({
   return previous.current;
 }
 
-export function mountNotifications(
-  root: HTMLElement,
+export function createNotifications(
+  root: RefObject<HTMLDivElement | null>,
   forget: (id: number) => void,
   refresh: () => void,
 ) {
   // Sonner pauses on hover and pointer presses, but a keyboard user may need longer.
-  let focused = false;
+  const focused = signal(false);
   function updateFocus() {
     // A blur can fire during unmount. Let Preact finish removing the old item first.
     queueMicrotask(() => {
-      const next = !!root.querySelector(':focus-visible, button:focus, textarea:focus');
-      if (focused === next) return;
-      focused = next;
+      const next = !!root.current?.querySelector(':focus-visible, button:focus, textarea:focus');
+      if (focused.peek() === next) return;
+      focused.value = next;
       refresh();
     });
   }
-  root.addEventListener('focusin', updateFocus);
-  root.addEventListener('focusout', updateFocus);
 
-  function redraw() {
-    render(
+  const events: DOMAttributes<HTMLDivElement> = {
+    onFocusIn: updateFocus,
+    onFocusOut: updateFocus,
+    onPointerCancel: cancelPointer,
+  };
+
+  function View() {
+    return (
       <Toaster
-        expand={focused}
+        expand={focused.value}
         hotkey={[]}
         swipeDirections={['bottom']}
         gap={14}
@@ -50,14 +55,14 @@ export function mountNotifications(
           closeButtonAriaLabel: t('通知を閉じる', 'Dismiss notification'),
           classNames: { toast: 'toast', closeButton: 'toast-close-btn' },
         }}
-      />,
-      root,
+      />
     );
   }
-  redraw();
 
   function cancelSwipe() {
-    const item = root.querySelector<HTMLElement>('[data-swiping="true"][data-removed="false"]');
+    const item = root.current?.querySelector<HTMLElement>(
+      '[data-swiping="true"][data-removed="false"]',
+    );
     if (!item) return false;
     // End Sonner's drag without releasing its pause until the real pointerup.
     item.style.removeProperty('--swipe-amount-y');
@@ -65,24 +70,25 @@ export function mountNotifications(
     return true;
   }
 
-  root.addEventListener('pointercancel', (event) => {
+  function cancelPointer(event: PointerEvent) {
     // Sonner resumes timers on pointerup, which a cancelled pointer never sends.
     if (!(event.target instanceof Element)) return;
     cancelSwipe();
     event.target.dispatchEvent(
       new PointerEvent('pointerup', { bubbles: true, pointerId: event.pointerId }),
     );
-  });
+  }
 
   return {
-    redraw,
+    View,
+    events,
     cancelSwipe,
     show(id: number, content: () => VNode | null, error: boolean, duration: number) {
       const remove = () => forget(id);
       const notify = error ? toast.error : toast;
       notify(() => <Message content={content} updateFocus={updateFocus} />, {
         id,
-        duration: focused ? Infinity : duration,
+        duration: focused.peek() ? Infinity : duration,
         onDismiss: remove,
         onAutoClose: remove,
       });

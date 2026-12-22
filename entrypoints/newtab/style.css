@@ -603,7 +603,8 @@ kbd {
   object-fit: contain;
 }
 
-.favicon-invert {
+:root[data-theme='light'] .favicon[data-favicon-tone='light-mono'],
+:root[data-theme='dark'] .favicon[data-favicon-tone='dark-mono'] {
   filter: invert(1);
 }
 

@@ -1,9 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  analyzeFaviconPixels,
-  clearFaviconContrastCache,
-  shouldInvertFavicon,
-} from '../favicon-contrast';
+import { describe, expect, it } from 'vitest';
+import { analyzeFaviconPixels } from '../favicon-contrast';
 
 type Rgba = readonly [number, number, number, number];
 
@@ -45,49 +41,35 @@ function makeIconBuffer(
 }
 
 describe('favicon-contrast', () => {
-  beforeEach(() => {
-    clearFaviconContrastCache();
-  });
-
-  it('inverts pure white icons in light mode only', () => {
+  it('recognizes pure white icons', () => {
     const data = makeIconBuffer([{ count: 120, color: parseHex('#fff') }]);
     const tone = analyzeFaviconPixels(data);
     expect(tone).toBe('light-mono');
-    expect(shouldInvertFavicon(tone, false)).toBe(true);
-    expect(shouldInvertFavicon(tone, true)).toBe(false);
   });
 
-  it('inverts very light gray (#e4e4e7) icons in light mode only', () => {
+  it('recognizes very light gray (#e4e4e7) icons', () => {
     const data = makeIconBuffer([{ count: 120, color: parseHex('#e4e4e7') }]);
     const tone = analyzeFaviconPixels(data);
     expect(tone).toBe('light-mono');
-    expect(shouldInvertFavicon(tone, false)).toBe(true);
-    expect(shouldInvertFavicon(tone, true)).toBe(false);
   });
 
-  it('does not invert mid-gray (#71717a) icons in either mode', () => {
+  it('keeps mid-gray (#71717a) icons neutral', () => {
     const data = makeIconBuffer([{ count: 120, color: parseHex('#71717a') }]);
     const tone = analyzeFaviconPixels(data);
     expect(tone).toBe('normal');
-    expect(shouldInvertFavicon(tone, false)).toBe(false);
-    expect(shouldInvertFavicon(tone, true)).toBe(false);
   });
 
-  it('inverts dark gray (#27272a) icons in dark mode only', () => {
+  it('recognizes dark gray (#27272a) icons', () => {
     const data = makeIconBuffer([{ count: 120, color: parseHex('#27272a') }]);
     const tone = analyzeFaviconPixels(data);
     expect(tone).toBe('dark-mono');
-    expect(shouldInvertFavicon(tone, false)).toBe(false);
-    expect(shouldInvertFavicon(tone, true)).toBe(true);
   });
 
-  it('inverts black (#000 / #18181b) icons in dark mode only', () => {
+  it('recognizes black (#000 / #18181b) icons', () => {
     for (const hex of ['#000', '#18181b']) {
       const data = makeIconBuffer([{ count: 120, color: parseHex(hex) }]);
       const tone = analyzeFaviconPixels(data);
       expect(tone).toBe('dark-mono');
-      expect(shouldInvertFavicon(tone, false)).toBe(false);
-      expect(shouldInvertFavicon(tone, true)).toBe(true);
     }
   });
 
@@ -100,8 +82,6 @@ describe('favicon-contrast', () => {
     ]);
     const tone = analyzeFaviconPixels(vibrant);
     expect(tone).toBe('normal');
-    expect(shouldInvertFavicon(tone, false)).toBe(false);
-    expect(shouldInvertFavicon(tone, true)).toBe(false);
   });
 
   it('excludes pastel and lightly tinted icons in both modes', () => {
@@ -109,8 +89,6 @@ describe('favicon-contrast', () => {
       const data = makeIconBuffer([{ count: 120, color: parseHex(pastel) }]);
       const tone = analyzeFaviconPixels(data);
       expect(tone).toBe('normal');
-      expect(shouldInvertFavicon(tone, false)).toBe(false);
-      expect(shouldInvertFavicon(tone, true)).toBe(false);
     }
   });
 
@@ -121,8 +99,6 @@ describe('favicon-contrast', () => {
     ]);
     const toneDarkBg = analyzeFaviconPixels(darkBgWhiteText);
     expect(toneDarkBg).toBe('normal');
-    expect(shouldInvertFavicon(toneDarkBg, false)).toBe(false);
-    expect(shouldInvertFavicon(toneDarkBg, true)).toBe(false);
 
     const lightBgBlackText = makeIconBuffer([
       { count: 220, color: parseHex('#ffffff') },
@@ -130,8 +106,6 @@ describe('favicon-contrast', () => {
     ]);
     const toneLightBg = analyzeFaviconPixels(lightBgBlackText);
     expect(toneLightBg).toBe('normal');
-    expect(shouldInvertFavicon(toneLightBg, false)).toBe(false);
-    expect(shouldInvertFavicon(toneLightBg, true)).toBe(false);
   });
 
   it('returns normal for fully transparent images', () => {

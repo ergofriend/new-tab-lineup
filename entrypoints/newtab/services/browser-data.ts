@@ -7,6 +7,7 @@ import type {
   ClosedTabEntry,
   HistoryEntry,
   OpenTabEntry,
+  PageLink,
   TopSiteEntry,
   UnifiedEntry,
 } from '../types';
@@ -117,6 +118,18 @@ export function isFolder(node: BookmarkNode): node is BookmarkFolder {
   return !node.url && Array.isArray(node.children);
 }
 
+// A moved or removed folder leaves the path at its closest surviving parent.
+export function resolveFolderPath(root: BookmarkFolder, childIds: readonly string[]) {
+  const folders = [root];
+  for (const id of childIds) {
+    const parent = folders[folders.length - 1];
+    const next = parent.children.find((child) => child.id === id);
+    if (!next || !isFolder(next)) break;
+    folders.push(next);
+  }
+  return folders;
+}
+
 // Each browser supplies its own permanent roots (toolbar, menu, other, mobile…).
 export function bookmarkFolders(tree: readonly BookmarkNode[]): BookmarkRoot[] {
   return (tree[0]?.children ?? []).flatMap((root) =>
@@ -166,6 +179,7 @@ export function extractBookmarksBar(
   for (const child of children) {
     if (!child.url) continue;
     items.push({
+      id: child.id,
       title: child.title || formatHost(child.url),
       url: child.url,
     });
@@ -395,7 +409,7 @@ export interface LegacyFolder {
   source: 'extension' | 'web';
   id: string;
   name: string;
-  tabs: BookmarkBarItem[];
+  tabs: PageLink[];
   incomplete: boolean;
   snapshot: string;
 }
@@ -451,7 +465,7 @@ async function readLegacySource(source: LegacyFolder['source']) {
     const id = key.slice(legacyFolderPrefix.length);
     const value = decode(raw);
     const record: Record<string, unknown> = isLegacyRecord(value) ? value : {};
-    const tabs: BookmarkBarItem[] = [];
+    const tabs: PageLink[] = [];
     if (Array.isArray(record.tabs))
       for (const tab of record.tabs) {
         if (isLegacyRecord(tab) && typeof tab.url === 'string' && tab.url.trim())

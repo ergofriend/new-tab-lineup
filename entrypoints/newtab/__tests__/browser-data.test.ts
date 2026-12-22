@@ -14,6 +14,7 @@ import {
   isNewTabUrl,
   isNavigableUrl,
   openEntry,
+  resolveFolderPath,
   searchHistory,
 } from '../services/browser-data';
 
@@ -162,6 +163,16 @@ describe('browser-data', () => {
     expect(isNewTabUrl('https://example.com')).toBe(false);
   });
 
+  it('stops at the nearest surviving parent if a folder moved or became a link', () => {
+    const link = makeBookmarkNode({ id: 'link', title: 'Site', url: 'https://example.org' });
+    const nested = { id: 'nested', title: 'Nested', syncing: false, children: [link] };
+    const root = { id: 'root', title: 'Root', syncing: false, children: [nested] };
+    expect(resolveFolderPath(root, [])).toEqual([root]);
+    expect(resolveFolderPath(root, ['nested'])).toEqual([root, nested]);
+    expect(resolveFolderPath(root, ['lost', 'nested'])).toEqual([root]);
+    expect(resolveFolderPath(root, ['nested', 'link'])).toEqual([root, nested]);
+  });
+
   it('flattens nested bookmarks and falls back to host for untitled entries', () => {
     const tree: Browser.bookmarks.BookmarkTreeNode[] = [
       makeBookmarkNode({
@@ -210,7 +221,7 @@ describe('browser-data', () => {
     ];
 
     expect(extractBookmarksBar(firefoxTree)).toEqual([
-      { title: 'MDN', url: 'https://developer.mozilla.org/' },
+      { id: 'b1', title: 'MDN', url: 'https://developer.mozilla.org/' },
     ]);
   });
 

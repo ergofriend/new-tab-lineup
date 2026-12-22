@@ -1,14 +1,15 @@
-import { render } from 'preact';
+import { signal } from '@preact/signals';
+import { createRef } from 'preact';
 import { t } from './language';
 import { lazy } from './scheduling';
-import type { mountNotifications } from './notifications';
+import type { createNotifications } from './notifications';
 
 type Notice = Readonly<
   | { kind: 'status'; ja: string; en: string; tone: 'default' | 'error' }
   | { kind: 'file'; urls: readonly string[]; copied?: boolean }
 >;
 
-export type Toaster = ReturnType<typeof bindToaster>;
+export type Toaster = ReturnType<typeof createToaster>;
 
 async function writeUrls(urls: readonly string[]) {
   try {
@@ -41,14 +42,16 @@ function noticeDuration(notice: Notice) {
   return notice.tone === 'error' ? 6000 : 4000;
 }
 
-export function bindToaster(root: HTMLElement, status: HTMLElement) {
+export function createToaster() {
+  const root = createRef<HTMLDivElement>();
+  const status = signal('');
   const active = new Map<number, Notice>();
   let sequence = 0;
-  let view: ReturnType<typeof mountNotifications> | undefined;
+  const view = signal<ReturnType<typeof createNotifications>>();
 
   function dismiss(id: number) {
     active.delete(id);
-    view?.dismiss(id);
+    view.peek()?.dismiss(id);
   }
 
   async function copy(id: number) {
@@ -118,26 +121,30 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
 
   function publish(id: number) {
     const notice = active.get(id);
-    if (!notice || !view) return;
+    const notifications = view.peek();
+    if (!notice || !notifications) return;
     const error = notice.kind === 'status' && notice.tone === 'error';
-    view.show(id, () => content(id), error, noticeDuration(notice));
+    notifications.show(id, () => content(id), error, noticeDuration(notice));
   }
 
   function redraw() {
-    view?.redraw();
     for (const id of active.keys()) publish(id);
   }
 
   const load = lazy(async () => {
     try {
-      const { mountNotifications } = await import('./notifications');
-      view = mountNotifications(root, (id) => active.delete(id), redraw);
+      const { createNotifications } = await import('./notifications');
+      view.value = createNotifications(root, (id) => active.delete(id), redraw);
     } catch {
       // An extension update can remove this page's lazy chunk. Keep copy and dismiss usable.
-      function fallback() {
-        render(
+      const ids = signal<number[]>([]);
+      const update = () => {
+        ids.value = Array.from(active.keys());
+      };
+      function View() {
+        return (
           <div class="notice-fallback">
-            {Array.from(active.keys(), (id) => (
+            {ids.value.map((id) => (
               <div key={id} role="status">
                 {content(id)}
                 <button type="button" onClick={() => dismiss(id)}>
@@ -145,11 +152,10 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
                 </button>
               </div>
             ))}
-          </div>,
-          root,
+          </div>
         );
       }
-      view = { show: fallback, dismiss: fallback, redraw: fallback, cancelSwipe: () => false };
+      view.value = { View, events: {}, show: update, dismiss: update, cancelSwipe: () => false };
     }
     for (const id of active.keys()) publish(id);
   });
@@ -176,13 +182,24 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
     if (active.size >= 3 && oldest !== undefined) dismiss(oldest);
     const id = ++sequence;
     active.set(id, notice);
-    if (view) publish(id);
+    if (view.peek()) publish(id);
     else void load();
   }
 
+  function Notifications() {
+    const current = view.value;
+    return (
+      <div ref={root} id="notifications" {...current?.events}>
+        {current && <current.View />}
+      </div>
+    );
+  }
+
   return {
+    Notifications,
+    status,
     showStatus: (ja: string, en: string, tone: 'default' | 'error' = 'default') => {
-      status.textContent = '';
+      status.value = '';
       show({ kind: 'status', ja, en, tone });
     },
     showFileUrls(urls: readonly string[]) {
@@ -192,8 +209,8 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
       for (const [id, notice] of active) if (notice.kind === 'file') dismiss(id);
     },
     redraw,
-    hasFocus: () => active.size > 0 && root.contains(document.activeElement),
-    cancelSwipe: () => view?.cancelSwipe() ?? false,
+    hasFocus: () => active.size > 0 && !!root.current?.contains(document.activeElement),
+    cancelSwipe: () => view.peek()?.cancelSwipe() ?? false,
     dismissFirst() {
       const id = Array.from(active.keys()).at(-1);
       if (id === undefined) return false;
