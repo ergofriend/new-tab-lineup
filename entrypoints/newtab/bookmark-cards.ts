@@ -127,6 +127,7 @@ export function bindBookmarkCards({
       restoreCardFocus(card, focusId);
     }
     const members = renderFolder(card, signature, current.folder, {
+      rootId: id,
       path: [state.source, ...levels.map((level) => folderName(level.folder))]
         .filter((part) => part?.trim())
         .join(' / '),
@@ -168,12 +169,9 @@ export function bindBookmarkCards({
 
   function updateCard(root: BookmarkRoot) {
     const { id } = root.folder;
-    let state = cards.get(id);
-    if (state) updatePath(state, root);
-    else {
-      state = createCard(root);
-      cards.set(id, state);
-    }
+    const state = cards.get(id) ?? createCard(root);
+    if (state.view) updatePath(state, root);
+    else cards.set(id, state);
     const signature = cardSignature(state);
     if (signature !== state.view?.signature) {
       if (bulk.activeFolderId === id) bulk.invalidate();

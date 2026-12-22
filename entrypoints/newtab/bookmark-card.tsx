@@ -13,19 +13,23 @@ import {
 } from './services/browser-data';
 import type { BookmarkBarItem } from './types';
 
+type LinkNode = BookmarkNode & { url: string };
+type FolderEntry = BookmarkFolder | LinkNode;
+
 interface Actions {
   enter: (child: BookmarkFolder) => void;
   open: RowRenderOptions['onOpen'];
 }
 
 interface CardProps extends Actions {
+  rootId: string;
   path: string;
   nested: boolean;
   back: () => void;
   busy: boolean;
   unavailable: boolean;
   showPath: (path: string) => void;
-  openAll: (links: BookmarkBarItem[], path: string) => void;
+  openAll: (links: readonly BookmarkBarItem[], path: string) => void;
   onRowsReady: () => void;
 }
 
@@ -92,8 +96,8 @@ function FolderButton({ folder, enter }: { folder: BookmarkFolder; enter: Action
   );
 }
 
-function BookmarkLink({ node, open }: { node: BookmarkNode; open: Actions['open'] }) {
-  const url = node.url!;
+function BookmarkLink({ node, open }: { node: LinkNode; open: Actions['open'] }) {
+  const { url } = node;
   const title = node.title || formatHost(url);
   const entry = { kind: 'bookmark', title, url } as const;
   const enabled = isNavigableUrl(url);
@@ -130,7 +134,7 @@ function BookmarkLink({ node, open }: { node: BookmarkNode; open: Actions['open'
 
 const batchSize = 48;
 interface RowsProps extends Actions {
-  entries: BookmarkNode[];
+  entries: readonly FolderEntry[];
   start: number;
 }
 function Rows({ entries, start, open, enter }: RowsProps) {
@@ -168,8 +172,18 @@ function jump(event: TargetedKeyboardEvent<HTMLUListElement>) {
 interface MembersProps extends Actions {
   id: string;
   list: RefObject<HTMLUListElement | null>;
-  entries: BookmarkNode[];
+  entries: readonly FolderEntry[];
   onRowsReady: () => void;
+}
+
+function updateTop(members: HTMLUListElement, button: HTMLButtonElement) {
+  const hide = button.hidden
+    ? members.scrollTop < (members.firstElementChild?.clientHeight || 1)
+    : members.scrollTop <= 0;
+  if (hide === button.hidden) return;
+  if (hide && document.activeElement === button) members.focus({ preventScroll: true });
+  button.inert = hide;
+  button.hidden = hide;
 }
 
 function Members({ id, list, entries, open, enter, onRowsReady }: MembersProps) {
@@ -186,7 +200,9 @@ function Members({ id, list, entries, open, enter, onRowsReady }: MembersProps) 
   const [visible, setVisible] = useState(1);
   const busy = visible < batches.length;
   useLayoutEffect(() => {
-    const stopWatching = watchList(list.current!);
+    const members = list.current;
+    if (!members) return undefined;
+    const stopWatching = watchList(members);
     return () => {
       stopWatching();
       window.clearTimeout(timer.current);
@@ -201,18 +217,6 @@ function Members({ id, list, entries, open, enter, onRowsReady }: MembersProps) 
     return () => cancelAnimationFrame(frame);
   }, [busy, visible, batches.length, onRowsReady]);
 
-  function updateTop() {
-    const members = list.current!;
-    const button = top.current!;
-    const hide = button.hidden
-      ? members.scrollTop < (members.firstElementChild?.clientHeight || 1)
-      : members.scrollTop <= 0;
-    if (hide === button.hidden) return;
-    if (hide && document.activeElement === button) members.focus({ preventScroll: true });
-    button.inert = hide;
-    button.hidden = hide;
-  }
-
   const label = t('先頭に戻る', 'Back to top');
   return (
     <div class="folder-body">
@@ -225,10 +229,12 @@ function Members({ id, list, entries, open, enter, onRowsReady }: MembersProps) 
         aria-controls={'members-' + id}
         hidden
         inert
-        onClick={() => {
-          list.current!.scrollTo({ top: 0, behavior: 'instant' });
-          list.current!.focus({ preventScroll: true });
-          updateTop();
+        onClick={(event) => {
+          const members = list.current;
+          if (!members) return;
+          members.scrollTo({ top: 0, behavior: 'instant' });
+          members.focus({ preventScroll: true });
+          updateTop(members, event.currentTarget);
         }}
       >
         <Icon d="M12 20V4m-7 7 7-7 7 7" />
@@ -243,8 +249,10 @@ function Members({ id, list, entries, open, enter, onRowsReady }: MembersProps) 
         style={{ '--item-count': String(entries.length) }}
         onKeyDown={jump}
         onScroll={(event) => {
-          updateTop();
           const members = event.currentTarget;
+          // A queued scroll may arrive after the user entered another folder.
+          if (!top.current || members !== list.current) return;
+          updateTop(members, top.current);
           members.classList.add('scrolling');
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => members.classList.remove('scrolling'), 800);
@@ -275,9 +283,11 @@ export function renderFolder(
   folder: BookmarkFolder,
   options: CardProps,
 ) {
-  const id = card.dataset.folderId!;
+  const { rootId: id } = options;
   const name = folderName(folder);
-  const entries = folder.children.filter((node) => node.url || isFolder(node));
+  const entries = folder.children.filter(
+    (node): node is FolderEntry => !!node.url || isFolder(node),
+  );
   const links = entries.flatMap(({ title, url }) =>
     url && isNavigableUrl(url) ? [{ title, url }] : [],
   );
@@ -354,7 +364,8 @@ export function renderFolder(
     </>,
     card,
   );
-  return list.current!;
+  if (!list.current) throw new Error('Bookmark list did not mount');
+  return list.current;
 }
 
 export function renderFolderPlaceholder(unavailable: boolean) {

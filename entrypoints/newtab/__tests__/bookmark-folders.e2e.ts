@@ -776,10 +776,14 @@ for (const engine of engines) {
 
       const end = page.locator('#child-end');
       await end.focus();
+      const previousList = await page.locator('#members-many').evaluateHandle((el) => el);
       const scroll = () => page.locator('#members-many').evaluate((el) => el.scrollTop);
       const previous = await scroll();
       expect(previous).toBeGreaterThan(0);
       await end.press('Enter');
+      // Focus scrolling can be delivered after navigation has unmounted the old list.
+      await previousList.evaluate((el) => el.dispatchEvent(new Event('scroll')));
+      await previousList.dispose();
       await page.locator('#back-many').press('Enter');
       await expect(end).toBeFocused();
       expect(await scroll()).toBe(previous);
