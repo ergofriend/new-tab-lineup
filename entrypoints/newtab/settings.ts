@@ -2,6 +2,7 @@ import { refreshFaviconContrast } from './favicon-contrast';
 import { setLanguage, t } from './language';
 import { readSetting, watchSetting } from './local-settings';
 import { getRequiredElement } from './render';
+import { createRequestGuard } from './scheduling';
 import { renderSettings, switchDefaults, type SwitchId } from './settings-panel';
 import {
   getDisplayLanguage,
@@ -60,7 +61,7 @@ function bindTemplateLabels() {
 
 function bindPageLimit(apply: (value: PageLimit) => void, onError: () => void) {
   let pageLimit: PageLimit = 5;
-  let limitRequest = 0;
+  const requests = createRequestGuard();
   // A second choice can restore the displayed limit while the first write is pending.
   let pendingLimit: Promise<void> | undefined;
   function chooseLimit(value: string) {
@@ -77,10 +78,10 @@ function bindPageLimit(apply: (value: PageLimit) => void, onError: () => void) {
 
   async function persistLimit(limit: PageLimit) {
     if (pendingLimit) await pendingLimit;
-    const request = ++limitRequest;
+    const isCurrent = requests.begin();
     await savePageLimit(limit);
     // Extension storage may already have notified us. Local storage skips this tab.
-    if (request === limitRequest) applyLimit(limit);
+    if (isCurrent()) applyLimit(limit);
   }
 
   function applyLimit(value: PageLimit) {
@@ -89,10 +90,10 @@ function bindPageLimit(apply: (value: PageLimit) => void, onError: () => void) {
   }
 
   async function refreshLimit() {
-    const request = ++limitRequest;
+    const isCurrent = requests.begin();
     try {
       const value = await loadPageLimit();
-      if (request === limitRequest) applyLimit(value);
+      if (isCurrent()) applyLimit(value);
     } catch {
       // Keep the last committed selection on read failures.
     }

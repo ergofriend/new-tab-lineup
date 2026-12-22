@@ -11,6 +11,7 @@ import {
   renderBookmarksBar,
   type RowRenderOptions,
 } from './render';
+import { createRequestGuard, debounce } from './scheduling';
 import { watchList } from './scroll-shadows';
 import { bindSearchBox } from './search-box';
 import { bookmarkShortcut, fetchBookmarks, openEntry } from './services/browser-data';
@@ -91,35 +92,32 @@ const refreshLegacy = bindLegacyFolders(
   import.meta.env.FIREFOX ? getRequiredElement('open-settings', HTMLButtonElement) : manage,
 );
 
-let bookmarksRefreshTimer: number | undefined;
+const bookmarkReads = createRequestGuard();
+const bookmarkUpdates = debounce(() => {
+  if (!document.hidden) void refreshBookmarks();
+}, 120);
+
 function scheduleBookmarksRefresh(): void {
   cards.invalidateBulk();
-
-  if (document.visibilityState !== 'visible') return;
-  window.clearTimeout(bookmarksRefreshTimer);
-  bookmarksRefreshTimer = window.setTimeout(() => {
-    void refreshBookmarks();
-  }, 120);
+  bookmarkReads.invalidate();
+  if (!document.hidden) bookmarkUpdates.schedule();
 }
 
-let bookmarkRequest = 0;
 async function refreshBookmarks() {
-  const request = ++bookmarkRequest;
-  let result: Awaited<ReturnType<typeof fetchBookmarks>>;
-  try {
-    result = await fetchBookmarks();
-  } catch {
-    if (request === bookmarkRequest) cards.showError();
+  bookmarkUpdates.cancel();
+  const isCurrent = bookmarkReads.begin();
+  const result = await fetchBookmarks().catch(() => undefined);
+  if (!isCurrent()) return;
+  if (!result) {
+    cards.showError();
     return;
   }
-  if (request !== bookmarkRequest) return;
   cards.update(result.folders);
   renderBookmarksBar(bookmarksBarEl, result.bookmarksBar, handleOpenEntry);
   search.updateSources({ allBookmarks: result.allBookmarks });
 }
 
 function refreshAll() {
-  window.clearTimeout(bookmarksRefreshTimer);
   void refreshBookmarks();
   dashboard.refresh();
 }
@@ -180,19 +178,12 @@ document.addEventListener('keydown', (event) => {
   search.handleKeydown(event);
 });
 
-const shortcut = getRequiredElement('bookmark-shortcut', HTMLElement);
-let keys = '';
-function showManager() {
-  if (!import.meta.env.FIREFOX) return;
-  manage.hidden = true;
-  shortcut.hidden = false;
-  shortcut.textContent = t('ブックマークを管理', 'Manage bookmarks') + ' · ' + keys;
-}
 async function bindBookmarkManager() {
   if (import.meta.env.FIREFOX) {
-    showManager();
-    keys = await bookmarkShortcut();
-    showManager();
+    const shortcut = getRequiredElement('bookmark-shortcut', HTMLElement);
+    manage.hidden = true;
+    shortcut.hidden = false;
+    shortcut.append(' · ', await bookmarkShortcut());
   } else {
     manage.addEventListener('click', () =>
       openSavedEntry(
@@ -214,7 +205,6 @@ function start() {
     onTopLimitChange: () => void dashboard.refreshTopSites(),
     onUrlVisibilityChange: bindUrlTooltip(),
     onLanguageChange() {
-      showManager();
       void refreshLegacy();
       savedStatus.textContent = '';
       toasts.redraw();

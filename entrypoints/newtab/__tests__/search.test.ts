@@ -98,6 +98,40 @@ describe('search', () => {
     ).toHaveLength(3);
   });
 
+  it('stops reading lower-priority sources once enough unique matches are found', () => {
+    const first = { kind: 'tab', title: 'Docs', url: 'https://example.com', tabId: 1 } as const;
+    const sources = {
+      query: 'docs',
+      openTabs: [first],
+      closedTabs: [],
+      allBookmarks: [
+        {
+          kind: 'bookmark' as const,
+          url: 'https://example.org',
+          get title(): string {
+            throw new Error('Unexpected bookmark scan');
+          },
+        },
+      ],
+      historyEntries: [],
+    };
+    expect(buildUnifiedSearchResults({ ...sources, limit: 1 })).toEqual([first]);
+    expect(buildUnifiedSearchResults({ ...sources, limit: 0 })).toEqual([]);
+  });
+
+  it('preserves history matches supplied by the browser even when the title has changed', () => {
+    const entry = { kind: 'history', title: 'New title', url: 'https://example.org' } as const;
+    expect(
+      buildUnifiedSearchResults({
+        query: 'previous',
+        openTabs: [],
+        closedTabs: [],
+        allBookmarks: [],
+        historyEntries: [entry],
+      }),
+    ).toEqual([entry]);
+  });
+
   it('builds stable identities for preserving selection across refreshes', () => {
     expect(getEntryIdentity({ kind: 'tab', title: 'A', url: 'https://a.test', tabId: 42 })).toBe(
       'tab:42',

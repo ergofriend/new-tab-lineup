@@ -12,3 +12,15 @@ export function createRequestGuard() {
     },
   };
 }
+
+export function debounce(callback: () => void, delay: number) {
+  let timer: number | undefined;
+  const cancel = () => window.clearTimeout(timer);
+  return {
+    schedule() {
+      cancel();
+      timer = window.setTimeout(callback, delay);
+    },
+    cancel,
+  };
+}

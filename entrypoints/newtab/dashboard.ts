@@ -7,6 +7,7 @@ import {
   revealFocus,
   type RowRenderOptions,
 } from './render';
+import { debounce } from './scheduling';
 import { findEntryIndex, type SearchSources } from './search';
 import { closeTab, fetchClosedTabs, fetchOpenTabs, fetchTopSites } from './services/browser-data';
 import type { ClosedTabEntry, OpenTabEntry, TopSiteEntry } from './types';
@@ -33,19 +34,19 @@ export function bindDashboard({
   function createPanel<T extends DashboardEntry>(id: string, ja: string, en: string) {
     const list = getRequiredElement(id + '-list', HTMLUListElement);
     const count = getRequiredElement(id + '-count', HTMLElement);
-    let entries: readonly T[] | undefined;
-    let applied = 0;
+    let displayed: { readonly entries: readonly T[]; readonly lastSuccess: number } | undefined;
 
     function redraw() {
       // Changing the language while the first read is pending is not an error.
-      if (!entries) return;
+      if (!displayed) return;
+      const { entries, lastSuccess } = displayed;
       // The user may have moved focus while the browser was reading the list.
       const focused = list.contains(document.activeElement) ? document.activeElement : null;
       const row = focused?.closest('li');
       const index = row ? Array.from(list.children).indexOf(row) : -1;
       // Respect a user who has already scrolled away from the focused item.
       const keepVisible = focused?.matches(':focus-visible') && isInView(focused, 'any');
-      const emptyMessage = applied
+      const emptyMessage = lastSuccess
         ? t(ja, en)
         : t('一覧を読み込めませんでした', 'Could not load this list');
       renderEntryList(list, count, entries, emptyMessage, (entry) => ({
@@ -64,10 +65,8 @@ export function bindDashboard({
     // Compare successful reads per panel. A later failure must not invalidate a
     // good result still waiting for the other half of a tab/session batch.
     function apply(request: number, next: readonly T[] | undefined) {
-      if (request <= applied) return false;
-      if (!next && entries) return false;
-      if (next) applied = request;
-      entries = next ?? [];
+      if (displayed && (!next || request <= displayed.lastSuccess)) return false;
+      displayed = next ? { entries: next, lastSuccess: request } : { entries: [], lastSuccess: 0 };
       redraw();
       return next !== undefined;
     }
@@ -76,7 +75,7 @@ export function bindDashboard({
       apply,
       redraw,
       get entries() {
-        return entries ?? [];
+        return displayed?.entries ?? [];
       },
     };
   }
@@ -93,18 +92,18 @@ export function bindDashboard({
     'No browsing history yet',
   );
 
-  let timer: number | undefined;
   let sessionsPending = false;
+  const updates = debounce(() => {
+    const withSessions = sessionsPending;
+    sessionsPending = false;
+    if (!document.hidden) void refreshTabs(withSessions);
+  }, 120);
+
   function schedule(includeSessions: boolean) {
-    if (document.visibilityState !== 'visible') return;
+    if (document.hidden) return;
     // A title update must not narrow an already queued session refresh.
     sessionsPending ||= includeSessions;
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      const withSessions = sessionsPending;
-      sessionsPending = false;
-      if (document.visibilityState === 'visible') void refreshTabs(withSessions);
-    }, 120);
+    updates.schedule();
   }
 
   function scheduleTabsAndSessions() {
@@ -133,7 +132,7 @@ export function bindDashboard({
       fetchOpenTabs().catch(() => undefined),
       includeSessions ? fetchClosedTabs().catch(() => undefined) : undefined,
     ]);
-    if (document.visibilityState !== 'visible') return;
+    if (document.hidden) return;
     const tabsChanged = tabs.apply(request, openTabs);
     const sessionsChanged = includeSessions && sessions.apply(request, closedTabs);
     if (tabsChanged || sessionsChanged) notifyTabsChanged();
@@ -166,7 +165,7 @@ export function bindDashboard({
     scheduleTabsAndSessions,
     refreshTopSites,
     refresh() {
-      window.clearTimeout(timer);
+      updates.cancel();
       sessionsPending = false;
       void refreshTabs(true);
       void refreshTopSites();

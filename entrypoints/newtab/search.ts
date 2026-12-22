@@ -7,9 +7,9 @@ import type {
 } from './types';
 
 export interface SearchSources {
-  openTabs: readonly OpenTabEntry[];
-  closedTabs: readonly ClosedTabEntry[];
-  allBookmarks: readonly BookmarkEntry[];
+  readonly openTabs: readonly OpenTabEntry[];
+  readonly closedTabs: readonly ClosedTabEntry[];
+  readonly allBookmarks: readonly BookmarkEntry[];
 }
 
 export interface UnifiedSearchParams extends SearchSources {
@@ -64,25 +64,21 @@ export function buildUnifiedSearchResults({
   limit = 20,
 }: UnifiedSearchParams): UnifiedEntry[] {
   const tokens = tokenizeQuery(query);
-  if (tokens.length === 0) return [];
+  if (!tokens.length || limit <= 0) return [];
 
-  const combined: UnifiedEntry[] = [
-    ...openTabs.filter((entry) => matchesQuery(entry, tokens)),
-    ...closedTabs.filter((entry) => matchesQuery(entry, tokens)),
-    ...allBookmarks.filter((entry) => matchesQuery(entry, tokens)),
-    ...historyEntries,
-  ];
-
-  // Deduplicate by normalized URL while preserving priority: open tabs -> closed -> bookmarks -> history
   const seenUrls = new Set<string>();
   const results: UnifiedEntry[] = [];
 
-  for (const item of combined) {
-    const key = normalizeDedupUrl(item.url);
-    if (seenUrls.has(key)) continue;
-    seenUrls.add(key);
-    results.push(item);
-    if (results.length >= limit) break;
+  // Visit sources in priority order. The browser already filtered history.
+  for (const source of [openTabs, closedTabs, allBookmarks, historyEntries]) {
+    for (const item of source) {
+      if (item.kind !== 'history' && !matchesQuery(item, tokens)) continue;
+      const key = normalizeDedupUrl(item.url);
+      if (seenUrls.has(key)) continue;
+      seenUrls.add(key);
+      results.push(item);
+      if (results.length >= limit) return results;
+    }
   }
 
   return results;

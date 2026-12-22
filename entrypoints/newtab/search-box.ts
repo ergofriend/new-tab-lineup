@@ -6,6 +6,7 @@ import {
   updateActiveSearchResult,
   type RowRenderOptions,
 } from './render';
+import { createRequestGuard, debounce } from './scheduling';
 import {
   buildUnifiedSearchResults,
   findEntryIndex,
@@ -22,15 +23,19 @@ interface SearchBoxOptions {
   onOpen: RowRenderOptions['onOpen'];
 }
 
+interface SearchView {
+  readonly query: string;
+  readonly results: readonly UnifiedEntry[];
+  readonly activeIndex: number;
+}
+
 export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOptions) {
   const section = getRequiredElement('search-results-section', HTMLElement);
   const list = getRequiredElement('search-results-list', HTMLUListElement);
-  const sources: SearchSources = { openTabs: [], closedTabs: [], allBookmarks: [] };
-  let query = '';
-  let results: UnifiedEntry[] = [];
-  let activeIndex = 0;
-  let request = 0;
-  let timer: number | undefined;
+  const historyReads = createRequestGuard();
+  const typing = debounce(refresh, 60);
+  let sources: SearchSources = { openTabs: [], closedTabs: [], allBookmarks: [] };
+  let view: SearchView | undefined;
 
   function showResults(visible: boolean) {
     section.classList.toggle('hidden', !visible);
@@ -40,21 +45,24 @@ export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOp
   }
 
   function clear() {
-    window.clearTimeout(timer);
-    ++request;
+    typing.cancel();
+    historyReads.invalidate();
     input.value = '';
-    query = '';
-    results = [];
-    activeIndex = 0;
+    view = undefined;
     showResults(false);
     list.replaceChildren();
     input.removeAttribute('aria-activedescendant');
   }
 
-  function render(historyEntries: readonly HistoryEntry[]) {
-    const selected = results[activeIndex];
-    results = buildUnifiedSearchResults({ ...sources, query, historyEntries });
-    activeIndex = selected ? findEntryIndex(results, getEntryIdentity(selected), activeIndex) : 0;
+  function render(query: string, historyEntries: readonly HistoryEntry[]) {
+    const previous = view?.query === query ? view : undefined;
+    const previousIndex = previous?.activeIndex ?? 0;
+    const selected = previous?.results[previousIndex];
+    const results = buildUnifiedSearchResults({ ...sources, query, historyEntries });
+    const activeIndex = selected
+      ? findEntryIndex(results, getEntryIdentity(selected), previousIndex)
+      : 0;
+    view = { query, results, activeIndex };
     renderEntryList(
       list,
       null,
@@ -74,25 +82,32 @@ export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOp
   function redraw() {
     // Keep visible history matches while refreshing. A hidden duplicate of a
     // renamed tab must not become a selectable match for its old title.
-    if (query) render(results.filter((entry) => entry.kind === 'history'));
+    if (view)
+      render(
+        view.query,
+        view.results.filter((entry) => entry.kind === 'history'),
+      );
   }
 
-  async function refresh() {
-    window.clearTimeout(timer);
-    const value = input.value.trim();
-    if (!value) {
+  async function refreshHistory(query: string) {
+    const isCurrent = historyReads.begin();
+    const history = await searchHistory(query);
+    if (isCurrent() && query === input.value.trim()) render(query, history);
+  }
+
+  function refresh() {
+    typing.cancel();
+    const query = input.value.trim();
+    if (!query) {
       clear();
       return;
     }
-    const pending = ++request;
-    if (value !== query) {
-      query = value;
-      results = [];
+    if (query === view?.query) redraw();
+    else {
       showResults(true);
+      render(query, []);
     }
-    redraw();
-    const history = await searchHistory(value);
-    if (pending === request && value === input.value.trim()) render(history);
+    void refreshHistory(query);
   }
 
   input.closest('.search-box')?.addEventListener('mousedown', (event) => {
@@ -105,12 +120,8 @@ export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOp
     input.focus();
   });
   input.addEventListener('input', () => {
-    window.clearTimeout(timer);
-    if (!input.value.trim()) {
-      clear();
-      return;
-    }
-    timer = window.setTimeout(() => void refresh(), 60);
+    if (input.value.trim()) typing.schedule();
+    else clear();
   });
 
   function handleKeydown(event: KeyboardEvent) {
@@ -119,22 +130,23 @@ export function bindSearchBox({ input, grid, savedSection, onOpen }: SearchBoxOp
       if (!value) return;
       event.preventDefault();
       // Flush debounced input synchronously before reading the selected row.
-      if (value !== query) void refresh();
-      const target = results[activeIndex];
+      if (value !== view?.query) refresh();
+      const target = view?.results[view.activeIndex];
       if (target) onOpen(target, { openInNewTab: event.ctrlKey || event.metaKey });
       return;
     }
-    if (!results.length || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+    if (!view?.results.length || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
     event.preventDefault();
-    const previous = activeIndex;
+    const { activeIndex: previous, results } = view;
     const step = event.key === 'ArrowDown' ? 1 : -1;
-    activeIndex = (previous + step + results.length) % results.length;
+    const activeIndex = (previous + step + results.length) % results.length;
+    view = { ...view, activeIndex };
     updateActiveSearchResult(list, input, previous, activeIndex);
   }
 
   function updateSources(changes: Partial<SearchSources>) {
-    Object.assign(sources, changes);
-    if (input.value.trim()) void refresh();
+    sources = { ...sources, ...changes };
+    if (input.value.trim()) refresh();
   }
 
   return { clear, handleKeydown, redraw, updateSources };

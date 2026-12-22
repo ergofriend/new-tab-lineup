@@ -145,6 +145,11 @@ for (const engine of engines) {
         await page.keyboard.press('Home');
         await page.keyboard.press('Enter');
         expect(await savedLanguage()).toBe('en');
+        if (engine.name() === 'firefox') {
+          await expect(page.locator('#bookmark-shortcut')).toHaveText(
+            'Manage bookmarks · Ctrl + Shift + O',
+          );
+        }
         await open('ja-JP', 'en');
         await checkLanguageMenu('en');
         await show.press('Space');

@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { confirmDialog } from './dialogs';
 import { t } from './language';
 import { getRequiredElement, legacyLabel, renderLegacyFolders } from './render';
+import { createRequestGuard } from './scheduling';
 import { deleteLegacyFolder, loadLegacyFolders, type LegacyFolder } from './services/browser-data';
 import type { Toaster } from './toaster';
 
@@ -9,13 +10,13 @@ export function bindLegacyFolders(showStatus: Toaster['showStatus'], fallback: H
   const legacyNotice = getRequiredElement('legacy-notice', HTMLElement);
   const legacyList = getRequiredElement('legacy-list', HTMLElement);
   const legacyDialog = getRequiredElement('legacy-dialog', HTMLDialogElement);
-  let legacyRequest = 0;
+  const reads = createRequestGuard();
   let phase: 'confirming' | 'deleting' | undefined;
 
   async function refreshLegacy() {
-    const request = ++legacyRequest;
+    const isCurrent = reads.begin();
     const { folders, failed } = await loadLegacyFolders();
-    if (request !== legacyRequest) return;
+    if (!isCurrent()) return;
     if (failed)
       showStatus(
         '一部の旧フォルダーを読み込めませんでした。再読み込みしてください。',
