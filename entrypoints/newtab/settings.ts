@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { refreshFaviconContrast } from './favicon-contrast';
-import { getLanguage, setLanguage, t, type Language } from './language';
+import { displayLanguage, setLanguage, t } from './language';
 import { readSetting, watchSetting } from './local-settings';
 import { getRequiredElement } from './render';
 import { createRequestGuard } from './scheduling';
@@ -22,7 +22,6 @@ interface SettingsOptions {
   savedList: HTMLElement;
   onTopLimitChange: () => void;
   onUrlVisibilityChange: () => void;
-  onLanguageChange: () => void;
   showStatus: Toaster['showStatus'];
 }
 
@@ -110,7 +109,6 @@ export function bindSettings({
   savedList,
   onTopLimitChange,
   onUrlVisibilityChange,
-  onLanguageChange,
   showStatus,
 }: SettingsOptions) {
   const translateLabels = bindTemplateLabels();
@@ -205,23 +203,20 @@ export function bindSettings({
     theme.value = readTheme();
   });
 
-  function applyLanguage(language: Language) {
-    setLanguage(language);
+  setLanguage(getDisplayLanguage(readSetting(languageKey)));
+  displayLanguage.subscribe((language) => {
     document.documentElement.lang = language;
     document.title = t('新しいタブ', 'New Tab');
     translateLabels();
-  }
+  });
 
-  applyLanguage(getDisplayLanguage(readSetting(languageKey)));
   mountSettings(settingsDialog, {
     ...bindPageLimit(savedList, settingsFailed),
     theme,
     switches,
     chooseLanguage(value) {
       // An explicit choice overrides future browser locale changes, even if it matches today.
-      if (!saveSetting(languageKey, value) || value === getLanguage()) return;
-      applyLanguage(getDisplayLanguage(value));
-      onLanguageChange();
+      if (saveSetting(languageKey, value)) setLanguage(getDisplayLanguage(value));
     },
     chooseTheme(value) {
       if (saveSetting(themeKey, value)) theme.value = readTheme();

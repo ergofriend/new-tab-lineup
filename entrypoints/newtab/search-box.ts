@@ -1,5 +1,5 @@
 import type { ReadonlySignal } from '@preact/signals';
-import { t } from './language';
+import { displayLanguage, t } from './language';
 import {
   getRequiredElement,
   getSearchOptionId,
@@ -145,9 +145,11 @@ export function bindSearchBox({ input, grid, savedSection, onOpen, sources }: Se
     updateActiveSearchResult(list, input, previous, activeIndex);
   }
 
+  // A translation should keep the selection and never start another history read.
+  displayLanguage.subscribe(redraw);
   sources.subscribe(() => {
     if (input.value.trim()) refresh();
   });
 
-  return { clear, handleKeydown, redraw };
+  return { clear, handleKeydown };
 }

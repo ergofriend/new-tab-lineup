@@ -1,6 +1,6 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import { browser } from 'wxt/browser';
-import { getLanguage, t } from './language';
+import { displayLanguage, t } from './language';
 import {
   getRequiredElement,
   isInView,
@@ -120,7 +120,9 @@ export function bindDashboard({ grid, searchInput, topLimit, onOpen }: Dashboard
     const request = ++nextRequest;
     const [openTabs, closedTabs] = await Promise.all([
       fetchOpenTabs().catch(() => undefined),
-      includeSessions ? fetchClosedTabs(getLanguage).catch(() => undefined) : undefined,
+      includeSessions
+        ? fetchClosedTabs(() => displayLanguage.value).catch(() => undefined)
+        : undefined,
     ]);
     if (document.hidden) return;
     // A tab can move between these lists. Search should see the complete update once.

@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser';
 import { bindBookmarkCards } from './bookmark-cards';
 import { bindDashboard } from './dashboard';
 import { enableBackdropDismiss } from './dialogs';
-import { t } from './language';
+import { displayLanguage, t } from './language';
 import { bindLegacyFolders } from './legacy-folders';
 import {
   getRequiredElement,
@@ -209,12 +209,10 @@ function start() {
     showStatus: toasts.showStatus,
     onTopLimitChange: () => void dashboard.refreshTopSites(),
     onUrlVisibilityChange: bindUrlTooltip(),
-    onLanguageChange() {
-      savedStatus.textContent = '';
-      toasts.redraw();
-      cards.redraw();
-      search.redraw();
-    },
+  });
+  displayLanguage.subscribe(() => {
+    savedStatus.textContent = '';
+    toasts.redraw();
   });
   void bindBookmarkManager();
   observeDashboardLayout(dashboardGrid);

@@ -1,18 +1,15 @@
-import { signal } from '@preact/signals';
+import { signal, type ReadonlySignal } from '@preact/signals';
 
 export type Language = 'ja' | 'en';
-const language = signal<Language>('ja');
-
-export function getLanguage(): Language {
-  return language.value;
-}
+const current = signal<Language>('ja');
+export const displayLanguage: ReadonlySignal<Language> = current;
 
 export function setLanguage(value: Language): void {
-  language.value = value;
+  current.value = value;
 }
 
 export function t(ja: string, en: string): string {
-  return language.value === 'ja' ? ja : en;
+  return current.value === 'ja' ? ja : en;
 }
 
 export function quantity(n: number, jaUnit: string, enUnit: string): string {

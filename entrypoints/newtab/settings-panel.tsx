@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { render } from 'preact';
-import { getLanguage, t } from './language';
+import { displayLanguage, t } from './language';
 import { SettingMenu } from './setting-menu';
 import type { PageLimit } from './services/browser-data';
 import type { Theme } from './theme';
@@ -74,7 +74,7 @@ function SettingsPanel(options: PanelOptions & { close: () => void }) {
         <SettingMenu
           id="ui-language"
           label={t('表示言語', 'Display language')}
-          value={getLanguage()}
+          value={displayLanguage.value}
           choose={options.chooseLanguage}
           choices={[
             ['en', 'English', 'en'],

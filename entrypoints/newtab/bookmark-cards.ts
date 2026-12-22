@@ -1,7 +1,8 @@
+import { effect, signal } from '@preact/signals';
 import { render } from 'preact';
 import { folderName, renderFolder, renderFolderPlaceholder } from './bookmark-card';
 import { bindBulkOpen } from './bulk-open';
-import { quantity } from './language';
+import { displayLanguage, quantity } from './language';
 import { getRequiredElement, revealFocus, type RowRenderOptions } from './render';
 import { isFolder, type BookmarkFolder, type BookmarkRoot } from './services/browser-data';
 import type { Toaster } from './toaster';
@@ -69,7 +70,7 @@ function restoreCardFocus(card: HTMLElement, targetId: string) {
 function cardSignature(state: CardState) {
   const current = state.levels[state.levels.length - 1];
   return JSON.stringify([
-    document.documentElement.lang,
+    displayLanguage.value,
     state.source,
     state.levels.map((level) => [level.folder.id, level.folder.title]),
     current.folder.children.map((node) => [node.id, node.title, node.url, isFolder(node)]),
@@ -87,7 +88,7 @@ export function bindBookmarkCards({
   const warning = getRequiredElement('bookmark-warning', HTMLElement);
   const retry = getRequiredElement('retry-bookmarks', HTMLButtonElement);
   const bulk = bindBulkOpen(toasts, syncFolderActions);
-  let roots: readonly BookmarkRoot[] = [];
+  const folders = signal<readonly BookmarkRoot[]>();
   let unavailable = false;
   const cards = new Map<string, CardState>();
 
@@ -181,7 +182,9 @@ export function bindBookmarkCards({
     return state.element;
   }
 
-  function drawSaved() {
+  effect(() => {
+    const roots = folders.value;
+    if (!roots) return;
     getRequiredElement('saved-count', HTMLElement).textContent = quantity(
       roots.length,
       '件',
@@ -217,10 +220,9 @@ export function bindBookmarkCards({
       if (card) restoreCardFocus(card, focus.id);
       else revealFocus(savedList.querySelector<HTMLElement>('.category-title') ?? searchInput);
     }
-  }
+  });
 
   return {
-    redraw: drawSaved,
     invalidateBulk: bulk.invalidate,
     goBack(target: Element) {
       const back = target
@@ -229,17 +231,16 @@ export function bindBookmarkCards({
       back?.click();
       return !!back;
     },
-    update(folders: readonly BookmarkRoot[]) {
+    update(roots: readonly BookmarkRoot[]) {
       unavailable = false;
-      roots = folders;
-      drawSaved();
+      folders.value = roots;
       syncFolderActions();
     },
     showError() {
       unavailable = true;
       bulk.invalidate();
       // Keep the last readable folders, but don't open a batch from a stale tree.
-      if (!roots.length) drawSaved();
+      if (!folders.value?.length) folders.value = [];
       syncFolderActions();
     },
   };

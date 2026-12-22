@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Browser } from 'wxt/browser';
 import { fakeBrowser, tabDefaults } from './fake-browser';
-import { getLanguage, setLanguage } from '../language';
+import { displayLanguage, setLanguage } from '../language';
 import {
   extractBookmarksBar,
   fetchClosedTabs,
@@ -73,7 +73,7 @@ describe('browser-data', () => {
 
   it('requests enough recent sessions for the largest dashboard limit', async () => {
     const getSessions = vi.spyOn(fakeBrowser.sessions, 'getRecentlyClosed').mockResolvedValue([]);
-    await fetchClosedTabs(getLanguage);
+    await fetchClosedTabs(() => displayLanguage.value);
     expect(getSessions).toHaveBeenCalledWith({ maxResults: 25 });
   });
 
@@ -284,7 +284,7 @@ describe('browser-data', () => {
       },
     ]);
 
-    const closed = await fetchClosedTabs(getLanguage);
+    const closed = await fetchClosedTabs(() => displayLanguage.value);
     expect(closed).toEqual([
       {
         kind: 'closed',
