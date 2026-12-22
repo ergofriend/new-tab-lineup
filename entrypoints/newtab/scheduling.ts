@@ -44,11 +44,11 @@ export function onNextFrame(callback: () => void) {
   };
 }
 
-// Share the first result, including an in-flight import or a null fallback.
+// Share the first result, including an in-flight import or an unavailable resource.
 export function lazy<T>(initialize: () => T) {
-  let value: T | undefined;
+  let cached: { readonly value: T } | undefined;
   return () => {
-    if (value === undefined) value = initialize();
-    return value;
+    cached ??= { value: initialize() };
+    return cached.value;
   };
 }

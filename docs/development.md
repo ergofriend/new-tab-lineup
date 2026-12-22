@@ -19,6 +19,7 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 - `bulk-open.ts` confirms and opens links in batches. `legacy-folders.ts` handles folders saved by older versions. Both use `dialogs.ts` to reset the confirmation before each operation.
 - `toaster.tsx` manages active messages, translation and clipboard actions. `notifications.tsx` loads Sonner on first use. Pass a lookup by ID to Sonner so dismissed file paths stay out of its history.
 - `floating.ts` uses Floating UI to position settings menus and URL previews. Load it through `loadPositioning()` so opening a new tab does not load the positioning library.
+- `scheduling.ts` groups rapid events with `debounce` and layout updates with `onNextFrame`. Give independent data sources separate request guards. Check `isCurrent()` after awaiting a read and invalidate it when the user clears or cancels the operation. Dashboard panels keep the most recent successful read so a failed refresh can leave useful results in place.
 
 ## Dependency updates
 
