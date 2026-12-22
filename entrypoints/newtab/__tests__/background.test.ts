@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import background from '../../background';
-import * as omnibox from '../services/omnibox';
+import background from '../../background/index';
+import * as omnibox from '../../background/omnibox';
 import { fakeBrowser } from './fake-browser';
 
 beforeEach(() => {

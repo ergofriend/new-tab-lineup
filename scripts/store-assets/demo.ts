@@ -1,4 +1,4 @@
-import type { Language } from '../../entrypoints/newtab/language.ts';
+import type { Language } from '../../shared/browser/runtime.ts';
 
 export type DemoSite = [ja: string, en: string, url: string];
 type FolderSpec = [id: string, ja: string, en: string, indices: number[]];

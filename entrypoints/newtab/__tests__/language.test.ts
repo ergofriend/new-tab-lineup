@@ -1,6 +1,6 @@
 import { effect } from '@preact/signals';
 import { afterEach, expect, it } from 'vitest';
-import { displayLanguage, setLanguage, t, quantity } from '../language';
+import { displayLanguage, setLanguage, t, quantity } from '../ui/language';
 
 afterEach(() => {
   setLanguage('ja');

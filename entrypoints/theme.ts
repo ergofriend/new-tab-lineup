@@ -1,4 +1,4 @@
-import { applyTheme, readTheme } from './newtab/theme';
+import { applyTheme, readTheme } from '@/shared/theme';
 
 // A classic script in <head> applies the saved palette before the first paint.
 export default defineUnlistedScript(() => {

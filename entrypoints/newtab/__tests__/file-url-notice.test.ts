@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createNotifications } from '../notifications';
-import { createToaster } from '../toaster';
+import { createNotifications } from '../features/notifications/notifications';
+import { createToaster } from '../features/notifications/toaster';
 
-vi.mock('../notifications', () => ({ createNotifications: vi.fn<typeof createNotifications>() }));
+vi.mock('../features/notifications/notifications', () => ({
+  createNotifications: vi.fn<typeof createNotifications>(),
+}));
 
 const ready = () => vi.waitFor(() => expect(createNotifications).toHaveBeenCalledTimes(1));
 

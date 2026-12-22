@@ -1,22 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Browser } from 'wxt/browser';
-import { fakeBrowser, tabDefaults } from './fake-browser';
-import { displayLanguage, setLanguage } from '../language';
 import {
   extractBookmarksBar,
-  fetchClosedTabs,
-  fetchTopSites,
   flattenBookmarks,
-  formatHost,
-  getDisplayLanguage,
-  isFileUrl,
-  isHttpUrl,
-  isNewTabUrl,
-  isNavigableUrl,
-  openEntry,
   resolveFolderPath,
-  searchHistory,
-} from '../services/browser-data';
+} from '@/shared/browser/bookmarks';
+import { fetchTopSites, searchHistory } from '@/shared/browser/history';
+import { openEntry } from '@/shared/browser/navigation';
+import { getDisplayLanguage, isNewTabUrl } from '@/shared/browser/runtime';
+import { fetchClosedTabs, onTabActivity } from '@/shared/browser/tabs';
+import { formatHost, isFileUrl, isHttpUrl, isNavigableUrl } from '@/shared/urls';
+import { displayLanguage, setLanguage } from '../ui/language';
+import { fakeBrowser, tabDefaults } from './fake-browser';
 
 function makeBookmarkNode(
   node: Omit<Browser.bookmarks.BookmarkTreeNode, 'syncing' | 'children'> & {
@@ -30,6 +25,22 @@ describe('browser-data', () => {
   beforeEach(() => {
     fakeBrowser.reset();
   });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const mockTab = {
+    ...tabDefaults,
+    id: 1,
+    index: 0,
+    windowId: 1,
+    highlighted: false,
+    active: true,
+    pinned: false,
+    incognito: false,
+  };
 
   it.each([
     ['ja', 'ja'],
@@ -161,6 +172,32 @@ describe('browser-data', () => {
     expect(isNewTabUrl('about:newtab')).toBe(true);
     expect(isNewTabUrl(fakeBrowser.runtime.getURL('/newtab.html'))).toBe(true);
     expect(isNewTabUrl('https://example.com')).toBe(false);
+  });
+
+  it('ignores this page finishing its own load and treats a title change as a tabs-only update', () => {
+    const url = fakeBrowser.runtime.getURL('/newtab.html');
+    vi.stubGlobal('location', { href: url });
+    const updated = vi.spyOn(fakeBrowser.tabs.onUpdated, 'addListener');
+    const sessions = vi
+      .spyOn(fakeBrowser.sessions.onChanged, 'addListener')
+      .mockImplementation(() => {});
+    const refresh = vi.fn<() => void>();
+    const titles = vi.fn<() => void>();
+    onTabActivity(refresh, titles);
+    const notify = updated.mock.calls[0][0];
+
+    notify(1, { status: 'complete' }, { ...mockTab, url });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(titles).not.toHaveBeenCalled();
+
+    notify(1, { title: 'Renamed' }, { ...mockTab, url: 'https://example.org/' });
+    expect(titles).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+
+    notify(1, { url }, { ...mockTab, url });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    sessions.mock.calls[0][0]();
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it('stops at the nearest surviving parent if a folder moved or became a link', () => {
@@ -315,22 +352,6 @@ describe('browser-data', () => {
   });
 
   describe('openEntry', () => {
-    const mockTab = {
-      id: 1,
-      index: 0,
-      windowId: 1,
-      highlighted: false,
-      active: true,
-      pinned: false,
-      incognito: false,
-      frozen: false,
-      autoDiscardable: true,
-      discarded: false,
-      groupId: -1,
-      selected: false,
-      lastAccessed: 0,
-    };
-
     const mockWindow = {
       id: 1,
       focused: true,

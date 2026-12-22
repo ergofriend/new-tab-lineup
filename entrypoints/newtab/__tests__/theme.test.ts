@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { readTheme, themeKey } from '../theme';
+import { readTheme, themeKey } from '@/shared/theme';
 
 afterEach(() => vi.unstubAllGlobals());
 

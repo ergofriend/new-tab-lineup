@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRequestGuard, debounce, lazy, onNextFrame } from '../scheduling';
+import { createRequestGuard, debounce, lazy, onNextFrame } from '@/shared/scheduling';
 
 afterEach(() => {
   vi.useRealTimers();

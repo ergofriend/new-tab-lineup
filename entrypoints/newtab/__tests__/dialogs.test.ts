@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createConfirmation } from '../dialogs';
+import { createConfirmation } from '../ui/dialogs';
 
 it('ignores a late close from a canceled dialog after the next confirmation opens', async () => {
   const dialog = createConfirmation();

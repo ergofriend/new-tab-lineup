@@ -1,13 +1,13 @@
 /* oxlint-disable no-await-in-loop -- Browser interactions and subtests share a session and run in order. */
 import test from 'node:test';
 import { expect } from '@playwright/test';
-import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
 import {
   sites as demoSites,
   type Demo,
   type DemoWindow,
 } from '../../../scripts/store-assets/demo.ts';
-import type { Language } from '../language.ts';
+import type { Language } from '../../../shared/browser/runtime.ts';
+import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
 
 declare const window: DemoWindow & {
   dashboard: Pick<Demo, 'rows' | 'closed'> & {

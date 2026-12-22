@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeFaviconPixels } from '../favicon-contrast';
+import { analyzeFaviconPixels } from '../ui/favicon-contrast';
 
 type Rgba = readonly [number, number, number, number];
 

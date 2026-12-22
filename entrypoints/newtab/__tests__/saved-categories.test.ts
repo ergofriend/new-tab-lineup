@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fakeBrowser } from './fake-browser';
 import {
-  bookmarkShortcut,
-  loadLegacyFolders,
-  deleteLegacyFolder,
+  fetchBookmarkIndex,
   fetchBookmarks,
   flattenBookmarks,
-  loadPageLimit,
-  savePageLimit,
   type BookmarkNode,
-} from '../services/browser-data';
+} from '@/shared/browser/bookmarks';
+import { bookmarkShortcut } from '@/shared/browser/runtime';
+import { loadLegacyFolders, deleteLegacyFolder } from '../features/bookmarks/legacy-storage';
+import { loadPageLimit, savePageLimit } from '../features/settings/page-limit';
+import { fakeBrowser } from './fake-browser';
 
 const getItem = vi.fn<(key: string) => string | null>();
 const setItem = vi.fn<(key: string, value: string) => void>();
@@ -168,11 +167,14 @@ it.each(['1', 'toolbar_____'])(
         folder(id, [link, folder('work', [folder('nested', [deep])])]),
       ]),
     ];
-    vi.spyOn(fakeBrowser.bookmarks, 'getTree').mockResolvedValue(tree);
+    const getTree = vi.spyOn(fakeBrowser.bookmarks, 'getTree').mockResolvedValue(tree);
     const result = await fetchBookmarks();
+    expect(getTree).toHaveBeenCalledTimes(1);
     expect(result.bookmarksBar).toEqual([{ id: 'link', title: 'Bar', url: link.url }]);
     expect(result.folders.map((item) => item.folder.id)).toEqual(['empty', 'work']);
     expect(result.allBookmarks.map((item) => item.title)).toEqual(['Bar', 'Deep']);
+    expect(await fetchBookmarkIndex()).toEqual(result.allBookmarks);
+    expect(getTree).toHaveBeenCalledTimes(2);
   },
 );
 it('searches a deeply nested tree without recursive calls', () => {

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { observeDashboardLayout } from '../dom';
+import { observeDashboardLayout } from '../features/dashboard/layout';
 
 it('assigns the tall column again when panel heights change or the dashboard reappears', () => {
   let resize!: () => void;

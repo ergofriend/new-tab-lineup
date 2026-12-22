@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildUnifiedSearchResults,
   findEntryIndex,
   getEntryIdentity,
-  matchesQuery,
-  normalizeDedupUrl,
-  tokenizeQuery,
-} from '../search';
-import type { BookmarkEntry, ClosedTabEntry, HistoryEntry, OpenTabEntry } from '../types';
+  type BookmarkEntry,
+  type ClosedTabEntry,
+  type HistoryEntry,
+  type OpenTabEntry,
+} from '@/shared/entries';
+import { buildUnifiedSearchResults, matchesQuery, tokenizeQuery } from '@/shared/search';
+import { normalizeDedupUrl } from '@/shared/urls';
 
 describe('search', () => {
   it('tokenizes whitespace-separated queries in lowercase', () => {

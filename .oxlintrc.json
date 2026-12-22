@@ -21,13 +21,18 @@
     "no-var": "error",
     "no-loop-func": "error",
     "no-useless-assignment": "error",
-    "typescript/consistent-type-imports": ["warn", { "prefer": "type-imports" }],
+    "typescript/consistent-type-imports": [
+      "warn",
+      {
+        "prefer": "type-imports"
+      }
+    ],
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error"
   },
   "overrides": [
     {
-      "files": ["entrypoints/**/*.{ts,tsx}"],
+      "files": ["entrypoints/**/*.{ts,tsx}", "shared/**/*.{ts,tsx}"],
       "excludeFiles": ["**/__tests__/**"],
       "rules": {
         "no-nested-ternary": "error",
@@ -35,7 +40,53 @@
         "typescript/no-non-null-assertion": "error",
         "typescript/no-unsafe-member-access": "error",
         "typescript/no-unsafe-assignment": "error",
-        "typescript/no-unsafe-call": "error"
+        "typescript/no-unsafe-call": "error",
+        "import/no-cycle": "error"
+      }
+    },
+    {
+      "files": [
+        "shared/**/*.{ts,tsx}",
+        "entrypoints/background/**/*.{ts,tsx}",
+        "entrypoints/theme.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/entrypoints/**",
+                  "**/newtab/**",
+                  "preact",
+                  "preact/**",
+                  "@preact/**",
+                  "react",
+                  "react-dom",
+                  "sonner"
+                ],
+                "message": "Keep shared code and non-UI entry points independent of the new tab and its renderer."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["entrypoints/newtab/{features,ui}/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/app/**", "**/features/**", "../[a-z]*/**", "**/main", "**/main.tsx"],
+                "message": "Connect features in newtab/app. Put reusable view code in newtab/ui."
+              }
+            ]
+          }
+        ]
       }
     },
     {

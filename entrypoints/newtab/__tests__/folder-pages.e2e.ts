@@ -1,9 +1,9 @@
 // Run after building both targets with node --test.
 import test from 'node:test';
 import { expect } from '@playwright/test';
-import { engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
 import { sites, type Demo } from '../../../scripts/store-assets/demo.ts';
-import type { PageLimit } from '../services/browser-data.ts';
+import type { PageLimit } from '../features/settings/page-limit.ts';
+import { engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
 
 declare const window: Window & { openedPages: string[] };
 

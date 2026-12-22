@@ -1,10 +1,10 @@
 // Run with node --test after building Chrome and Firefox.
-import test from 'node:test';
 import path from 'node:path';
+import test from 'node:test';
 import { expect } from '@playwright/test';
-import { boundingBox, buildName, engines, launch, serveBuild } from './e2e-engines.ts';
 import { prepareDemo, sites, type Demo } from '../../../scripts/store-assets/demo.ts';
-import type { Language } from '../language.ts';
+import type { Language } from '../../../shared/browser/runtime.ts';
+import { boundingBox, buildName, engines, launch, serveBuild } from './e2e-engines.ts';
 
 function configureBrowser({ api, entries }: Demo) {
   const locale = new URL(location.href).searchParams.get('locale');

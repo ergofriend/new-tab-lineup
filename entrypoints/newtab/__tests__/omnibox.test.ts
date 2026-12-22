@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Browser } from 'wxt/browser';
-import { fakeBrowser, tabDefaults } from './fake-browser';
+import type { UnifiedEntry } from '@/shared/entries';
 import {
   escapeOmniboxXml,
   formatOmniboxSuggestion,
   getOmniboxDefaultSuggestion,
   openOmniboxTarget,
   searchOmniboxEntries,
-} from '../services/omnibox';
-import type { UnifiedEntry } from '../types';
+} from '../../background/omnibox';
+import { fakeBrowser, tabDefaults } from './fake-browser';
 
 function makeBookmarkNode(
   node: Omit<Browser.bookmarks.BookmarkTreeNode, 'syncing' | 'children'> & {

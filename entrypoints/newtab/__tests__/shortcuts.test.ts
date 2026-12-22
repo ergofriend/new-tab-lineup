@@ -4,7 +4,7 @@ import {
   type SearchInputLike,
   type ShortcutEventLike,
   type ShortcutTargetLike,
-} from '../shortcuts';
+} from '../ui/shortcuts';
 
 function createMockInput(initialValue = ''): SearchInputLike & {
   focus: ReturnType<typeof vi.fn<() => void>>;
