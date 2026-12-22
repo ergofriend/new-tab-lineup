@@ -13,6 +13,7 @@ interface Fixture {
   pending: number;
   peak: number;
   reads: number;
+  storageReads: number;
   refresh(): void;
   failedURL?: string;
   deleteFails?: boolean;
@@ -109,6 +110,7 @@ function seed({ api }: Demo) {
     pending: 0,
     peak: 0,
     reads: 0,
+    storageReads: 0,
     refresh() {
       throw new Error('Bookmark listener not registered');
     },
@@ -133,7 +135,10 @@ function seed({ api }: Demo) {
     delete store[key];
     sessionStorage.store = JSON.stringify(store);
   };
-  api.storage.local.get = () => structuredClone(store);
+  api.storage.local.get = () => {
+    state.storageReads++;
+    return structuredClone(store);
+  };
   api.storage.local.set = (values) => {
     Object.assign(store, values);
   };
@@ -687,6 +692,7 @@ for (const engine of engines) {
           const web = rows.filter({ hasText: '旧資料' });
           await web.locator('summary').click();
           await expect(web.locator('a')).toHaveCount(1);
+          const reads = await page.evaluate(() => window.fixture.storageReads);
           await expect(web.locator('a')).toHaveText('https://example.org/42');
           await page.setViewportSize({ width: 360, height: 740 });
           await page.click('#open-settings');
@@ -694,6 +700,7 @@ for (const engine of engines) {
           await page.click('#ui-language-menu [value=en]');
           await page.click('#close-settings');
           await expect(web.locator('button')).toContainText('Delete this folder');
+          expect(await page.evaluate(() => window.fixture.storageReads)).toBe(reads);
           await web.locator('button').click();
           await expect(page.locator('#legacy-description')).toContainText('Local storage');
           await expect(page.locator('#cancel-legacy')).toBeFocused();

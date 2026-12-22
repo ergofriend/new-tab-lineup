@@ -1,3 +1,4 @@
+import { effect, signal } from '@preact/signals';
 import { browser } from 'wxt/browser';
 import { confirmDialog } from './dialogs';
 import { t } from './language';
@@ -11,7 +12,17 @@ export function bindLegacyFolders(showStatus: Toaster['showStatus'], fallback: H
   const legacyList = getRequiredElement('legacy-list', HTMLElement);
   const legacyDialog = getRequiredElement('legacy-dialog', HTMLDialogElement);
   const reads = createRequestGuard();
+  const saved = signal<readonly LegacyFolder[]>();
   let phase: 'confirming' | 'deleting' | undefined;
+
+  // Translating a list does not require another read of either storage area.
+  effect(() => {
+    const folders = saved.value;
+    if (!folders) return;
+    legacyNotice.hidden = folders.length === 0;
+    getRequiredElement('legacy-count', HTMLElement).textContent = String(folders.length);
+    renderLegacyFolders(legacyList, folders, (folder, index) => void requestDelete(folder, index));
+  });
 
   async function refreshLegacy() {
     const isCurrent = reads.begin();
@@ -23,9 +34,7 @@ export function bindLegacyFolders(showStatus: Toaster['showStatus'], fallback: H
         'Some saved folders could not be loaded. Reload to retry.',
         'error',
       );
-    legacyNotice.hidden = folders.length === 0;
-    getRequiredElement('legacy-count', HTMLElement).textContent = String(folders.length);
-    renderLegacyFolders(legacyList, folders, (folder, index) => void requestDelete(folder, index));
+    saved.value = folders;
   }
 
   async function requestDelete(folder: LegacyFolder, index: number) {

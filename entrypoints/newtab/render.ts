@@ -337,7 +337,7 @@ export function legacyLabel(folder: LegacyFolder, index: number) {
 
 export function renderLegacyFolders(
   list: HTMLElement,
-  folders: LegacyFolder[],
+  folders: readonly LegacyFolder[],
   onDelete: (folder: LegacyFolder, index: number) => void,
 ) {
   const expanded = new Set(

@@ -210,7 +210,6 @@ function start() {
     onTopLimitChange: () => void dashboard.refreshTopSites(),
     onUrlVisibilityChange: bindUrlTooltip(),
     onLanguageChange() {
-      void refreshLegacy();
       savedStatus.textContent = '';
       toasts.redraw();
       cards.redraw();
