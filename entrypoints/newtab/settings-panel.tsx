@@ -1,24 +1,27 @@
+import type { ReadonlySignal } from '@preact/signals';
 import { render } from 'preact';
-import { t, type Language } from './language';
+import { getLanguage, t } from './language';
 import { SettingMenu } from './setting-menu';
 import type { PageLimit } from './services/browser-data';
 import type { Theme } from './theme';
 
-export const switchDefaults = { 'show-open-tabs': true, 'card-scroll': true, 'show-urls': false };
-export type SwitchId = keyof typeof switchDefaults;
+type SwitchId = 'show-open-tabs' | 'card-scroll' | 'show-urls';
 
 interface PanelOptions {
-  language: Language;
-  theme: Theme;
-  limit: PageLimit;
-  switches: typeof switchDefaults;
+  theme: ReadonlySignal<Theme>;
+  limit: ReadonlySignal<PageLimit>;
+  switches: Record<SwitchId, ReadonlySignal<boolean>>;
   chooseLanguage: (value: string) => void;
   chooseTheme: (value: string) => void;
   chooseLimit: (value: string) => void;
-  toggle: (id: SwitchId, enabled: boolean) => void;
+  toggle: (id: SwitchId, enabled: boolean) => boolean;
 }
 
-export function renderSettings(dialog: HTMLDialogElement, options: PanelOptions) {
+export function mountSettings(dialog: HTMLDialogElement, options: PanelOptions) {
+  render(<SettingsPanel {...options} close={() => dialog.close()} />, dialog);
+}
+
+function SettingsPanel(options: PanelOptions & { close: () => void }) {
   function toggle(id: SwitchId, label: string, controls?: string, help?: string) {
     return (
       <label class="switch-option">
@@ -29,14 +32,18 @@ export function renderSettings(dialog: HTMLDialogElement, options: PanelOptions)
           id={id}
           aria-controls={controls}
           aria-describedby={help}
-          checked={options.switches[id]}
-          onChange={(event) => options.toggle(id, event.currentTarget.checked)}
+          checked={options.switches[id].value}
+          onChange={({ currentTarget }) => {
+            // The native checkbox already flipped. A failed write leaves the signal unchanged.
+            if (!options.toggle(id, currentTarget.checked))
+              currentTarget.checked = options.switches[id].peek();
+          }}
         />
       </label>
     );
   }
 
-  render(
+  return (
     <>
       <header>
         <h2 id="settings-heading">{t('設定', 'Settings')}</h2>
@@ -46,7 +53,7 @@ export function renderSettings(dialog: HTMLDialogElement, options: PanelOptions)
           type="button"
           aria-label={t('閉じる', 'Close')}
           autofocus
-          onClick={() => dialog.close()}
+          onClick={options.close}
         >
           <svg
             aria-hidden="true"
@@ -67,7 +74,7 @@ export function renderSettings(dialog: HTMLDialogElement, options: PanelOptions)
         <SettingMenu
           id="ui-language"
           label={t('表示言語', 'Display language')}
-          value={options.language}
+          value={getLanguage()}
           choose={options.chooseLanguage}
           choices={[
             ['en', 'English', 'en'],
@@ -77,7 +84,7 @@ export function renderSettings(dialog: HTMLDialogElement, options: PanelOptions)
         <SettingMenu
           id="theme"
           label={t('テーマ', 'Theme')}
-          value={options.theme}
+          value={options.theme.value}
           choose={options.chooseTheme}
           choices={[
             ['system', t('システムに合わせる', 'Use system setting')],
@@ -120,7 +127,7 @@ export function renderSettings(dialog: HTMLDialogElement, options: PanelOptions)
           id="saved-limit"
           label={t('フォルダーの表示行数', 'Visible rows per folder')}
           describedBy="rows-help"
-          value={String(options.limit)}
+          value={String(options.limit.value)}
           choose={options.chooseLimit}
           choices={[3, 5, 10].map((n) => [String(n), t(n + '行', n + ' rows')])}
           wrapTab
@@ -132,7 +139,6 @@ export function renderSettings(dialog: HTMLDialogElement, options: PanelOptions)
           )}
         </p>
       </section>
-    </>,
-    dialog,
+    </>
   );
 }

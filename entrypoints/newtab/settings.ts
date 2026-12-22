@@ -1,9 +1,10 @@
+import { signal } from '@preact/signals';
 import { refreshFaviconContrast } from './favicon-contrast';
 import { getLanguage, setLanguage, t, type Language } from './language';
 import { readSetting, watchSetting } from './local-settings';
 import { getRequiredElement } from './render';
 import { createRequestGuard } from './scheduling';
-import { renderSettings, switchDefaults, type SwitchId } from './settings-panel';
+import { mountSettings } from './settings-panel';
 import {
   getDisplayLanguage,
   loadPageLimit,
@@ -59,15 +60,16 @@ function bindTemplateLabels() {
   };
 }
 
-function bindPageLimit(apply: (value: PageLimit) => void, onError: () => void) {
-  let pageLimit: PageLimit = 5;
+function bindPageLimit(savedList: HTMLElement, onError: () => void) {
+  const pageLimit = signal<PageLimit>(5);
+  pageLimit.subscribe((value) => savedList.style.setProperty('--visible-rows', String(value)));
   const requests = createRequestGuard();
   // A second choice can restore the displayed limit while the first write is pending.
   let pendingLimit: Promise<void> | undefined;
   function chooseLimit(value: string) {
     const limit = Number(value);
     if (limit !== 3 && limit !== 5 && limit !== 10) return;
-    if (!pendingLimit && limit === pageLimit) return;
+    if (!pendingLimit && limit === pageLimit.value) return;
     const write = persistLimit(limit)
       .catch(onError)
       .finally(() => {
@@ -81,19 +83,14 @@ function bindPageLimit(apply: (value: PageLimit) => void, onError: () => void) {
     const isCurrent = requests.begin();
     await savePageLimit(limit);
     // Extension storage may already have notified us. Local storage skips this tab.
-    if (isCurrent()) applyLimit(limit);
-  }
-
-  function applyLimit(value: PageLimit) {
-    pageLimit = value;
-    apply(value);
+    if (isCurrent()) pageLimit.value = limit;
   }
 
   async function refreshLimit() {
     const isCurrent = requests.begin();
     try {
       const value = await loadPageLimit();
-      if (isCurrent()) applyLimit(value);
+      if (isCurrent()) pageLimit.value = value;
     } catch {
       // Keep the last committed selection on read failures.
     }
@@ -104,12 +101,7 @@ function bindPageLimit(apply: (value: PageLimit) => void, onError: () => void) {
   });
   void refreshLimit();
 
-  return {
-    get value() {
-      return pageLimit;
-    },
-    chooseLimit,
-  };
+  return { limit: pageLimit, chooseLimit };
 }
 
 export function bindSettings({
@@ -172,42 +164,46 @@ export function bindSettings({
   }
 
   const languageKey = 'clean-new-tab:language';
-  let theme = readTheme();
-  const switches = { ...switchDefaults };
+  const theme = signal(readTheme());
+  const switches = {
+    'show-open-tabs': signal(true),
+    'card-scroll': signal(true),
+    'show-urls': signal(false),
+  };
   const openTabsPanel = getRequiredElement('open-tabs-panel', HTMLElement);
 
-  function applySwitch(id: SwitchId, enabled: boolean) {
-    switches[id] = enabled;
-    if (id === 'show-urls') {
-      onUrlVisibilityChange();
-      document.documentElement.classList.toggle('show-urls', enabled);
-    } else if (id === 'show-open-tabs') openTabsPanel.hidden = !enabled;
-    else dashboardGrid.classList.toggle('expand-cards', !enabled);
-  }
-
-  for (const id of ['show-open-tabs', 'card-scroll', 'show-urls'] as const) {
+  for (const [id, enabled] of Object.entries(switches)) {
     const key = 'clean-new-tab:' + id;
+    const fallback = enabled.value;
     const restore = () => {
-      const stored = readSetting(key, String(switches[id]));
-      applySwitch(id, stored === null ? switchDefaults[id] : stored === 'true');
+      const stored = readSetting(key, String(enabled.value));
+      enabled.value = stored === null ? fallback : stored === 'true';
     };
     restore();
-    watchSetting(key, () => {
-      restore();
-      redraw();
-    });
+    watchSetting(key, restore);
   }
-
-  function syncTheme(next = readTheme()) {
-    theme = next;
-    applyTheme(theme);
-    refreshFaviconContrast();
-    redraw();
-  }
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (theme === 'system') syncTheme(theme);
+  switches['show-open-tabs'].subscribe((enabled) => {
+    openTabsPanel.hidden = !enabled;
   });
-  watchSetting(themeKey, syncTheme);
+  switches['card-scroll'].subscribe((enabled) => {
+    dashboardGrid.classList.toggle('expand-cards', !enabled);
+  });
+  switches['show-urls'].subscribe((enabled) => {
+    onUrlVisibilityChange();
+    document.documentElement.classList.toggle('show-urls', enabled);
+  });
+
+  function syncTheme() {
+    applyTheme(theme.value);
+    refreshFaviconContrast();
+  }
+  theme.subscribe(syncTheme);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (theme.value === 'system') syncTheme();
+  });
+  watchSetting(themeKey, () => {
+    theme.value = readTheme();
+  });
 
   function applyLanguage(language: Language) {
     setLanguage(language);
@@ -216,36 +212,25 @@ export function bindSettings({
     translateLabels();
   }
 
-  const pageLimit = bindPageLimit((value) => {
-    savedList.style.setProperty('--visible-rows', String(value));
-    redraw();
-  }, settingsFailed);
-
-  function redraw() {
-    renderSettings(settingsDialog, {
-      language: getLanguage(),
-      theme,
-      limit: pageLimit.value,
-      switches,
-      chooseLimit: pageLimit.chooseLimit,
-      chooseLanguage(value) {
-        // An explicit choice overrides future browser locale changes, even if it matches today.
-        if (!saveSetting(languageKey, value) || value === getLanguage()) return;
-        applyLanguage(getDisplayLanguage(value));
-        redraw();
-        onLanguageChange();
-      },
-      chooseTheme(value) {
-        if (saveSetting(themeKey, value)) syncTheme();
-      },
-      toggle(id, enabled) {
-        if (saveSetting('clean-new-tab:' + id, String(enabled))) applySwitch(id, enabled);
-        redraw();
-      },
-    });
-  }
-
   applyLanguage(getDisplayLanguage(readSetting(languageKey)));
-  syncTheme(theme);
+  mountSettings(settingsDialog, {
+    ...bindPageLimit(savedList, settingsFailed),
+    theme,
+    switches,
+    chooseLanguage(value) {
+      // An explicit choice overrides future browser locale changes, even if it matches today.
+      if (!saveSetting(languageKey, value) || value === getLanguage()) return;
+      applyLanguage(getDisplayLanguage(value));
+      onLanguageChange();
+    },
+    chooseTheme(value) {
+      if (saveSetting(themeKey, value)) theme.value = readTheme();
+    },
+    toggle(id, enabled) {
+      if (!saveSetting('clean-new-tab:' + id, String(enabled))) return false;
+      switches[id].value = enabled;
+      return true;
+    },
+  });
   bindTopSitesLimit();
 }
