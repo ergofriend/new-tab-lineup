@@ -34,7 +34,7 @@ for (const engine of engines) {
       try {
         await Promise.all(
           [1, 1.25].map(async (scale) => {
-            const page = await browser.newPage({
+            await using page = await browser.newPage({
               viewport: { width: 1280, height: 800 },
               deviceScaleFactor: scale,
               hasTouch: scale === 1.25,
@@ -160,7 +160,6 @@ for (const engine of engines) {
             await page.setViewportSize({ width: 1280, height: 800 });
             await checkHeaders();
             await captureFolders('wide-en');
-            await page.close();
           }),
         );
       } finally {

@@ -4,6 +4,7 @@ import { expect } from '@playwright/test';
 import { sites, type Demo } from '../../../scripts/store-assets/demo.ts';
 import type { PageLimit } from '../features/settings/page-limit.ts';
 import { engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { changeSetting } from './e2e-settings.ts';
 
 declare const window: Window & { openedPages: string[] };
 
@@ -60,12 +61,6 @@ for (const engine of engines) {
         await expect
           .poll(() => page.evaluate(() => window.openedPages))
           .toEqual(sites.slice(0, 6).map((site) => site[2]));
-        const choose = async (value: PageLimit) => {
-          await page.locator('#open-settings').click();
-          await page.locator('#saved-limit').click();
-          await page.locator('#saved-limit-menu button[value="' + value + '"]').click();
-          await page.locator('#close-settings').click();
-        };
         const checkRows = async (rows: PageLimit) => {
           await expect.poll(counts).toEqual(all);
           await expect
@@ -78,13 +73,13 @@ for (const engine of engines) {
           await expect(page.locator('#saved-limit')).toHaveAttribute('value', String(rows));
         };
         await checkRows(5);
-        await choose(3);
+        await changeSetting(page, 'saved-limit', 3);
         await checkRows(3);
         await page.reload();
         await checkRows(3);
-        await choose(10);
+        await changeSetting(page, 'saved-limit', 10);
         await checkRows(10);
-        await choose(5);
+        await changeSetting(page, 'saved-limit', 5);
         await checkRows(5);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           320,

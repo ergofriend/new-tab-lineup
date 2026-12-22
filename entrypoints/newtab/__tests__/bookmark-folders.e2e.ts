@@ -3,6 +3,7 @@ import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { selectInDialog } from './e2e-settings.ts';
 import {
   sites,
   type Demo,
@@ -72,11 +73,6 @@ function seed({ api, tree }: Demo) {
   localStorage.setItem('clean-new-tab:saved-category:private', 'untouched');
 }
 
-async function choose(page: Page, id: string, value: string) {
-  await page.locator('#' + id).click();
-  await page.locator('#' + id + '-menu [value="' + value + '"]').click();
-}
-
 async function expectSelection(page: Page, id: string, value: string, label: string) {
   await expect(page.locator('#' + id)).toHaveJSProperty('value', value);
   await expect(page.locator('#' + id + '-value')).toHaveText(label);
@@ -100,7 +96,7 @@ async function failPreferenceWrites(page: Page) {
 
 async function swipeError(page: Page) {
   await failPreferenceWrites(page);
-  await choose(page, 'theme', 'dark');
+  await selectInDialog(page, 'theme', 'dark');
   await page.keyboard.press('Escape');
   await expect(page.locator('#settings-dialog')).toBeHidden();
   const toast = page.locator('.toast');
@@ -124,37 +120,33 @@ for (const engine of engines) {
       browser = await launch(engine);
       console.log(name, browser.version());
     }
-    const context = await browser.newContext({
+    await using context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
       locale: 'ja',
       colorScheme: 'light',
       hasTouch,
       reducedMotion: 'reduce',
     });
-    try {
-      const page = await context.newPage();
-      context.setDefaultTimeout(5000);
-      const errors: string[] = [];
-      page.on('pageerror', (e) => errors.push(e.message));
-      await serveBuild(context, engine, { favicons: true });
-      await initDemo(context, seed, { sites: demoSites });
-      await page.goto('http://localhost/newtab.html');
-      await run(page);
-      expect(errors).toEqual([]);
-    } finally {
-      await context.close();
-    }
+    const page = await context.newPage();
+    context.setDefaultTimeout(5000);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await serveBuild(context, engine, { favicons: true });
+    await initDemo(context, seed, { sites: demoSites });
+    await page.goto('http://localhost/newtab.html');
+    await run(page);
+    expect(errors).toEqual([]);
   }
 
-  for (const [id, value] of [
+  for (const selection of [
     ['theme', 'dark'],
     ['ui-language', 'en'],
     ['saved-limit', '3'],
-  ]) {
-    void test(name + ' keeps the applied ' + id + ' when saving fails', () =>
+  ] as const) {
+    void test(name + ' keeps the applied ' + selection[0] + ' when saving fails', () =>
       withDemo(async (page) => {
         await failPreferenceWrites(page);
-        await choose(page, id, value);
+        await selectInDialog(page, ...selection);
         await expect(page.locator('.toast-message')).toHaveText('表示設定を保存できませんでした');
         await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
         await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
@@ -187,9 +179,9 @@ for (const engine of engines) {
         };
       });
       await page.locator('#open-settings').click();
-      await choose(page, 'saved-limit', '3');
+      await selectInDialog(page, 'saved-limit', '3');
       await expectSelection(page, 'saved-limit', '3', '3行');
-      await choose(page, 'saved-limit', '10');
+      await selectInDialog(page, 'saved-limit', '10');
       await expectSelection(page, 'saved-limit', '10', '10行');
       await expect(page.locator('#saved-list')).toHaveCSS('--visible-rows', '10');
     }),
@@ -216,9 +208,9 @@ for (const engine of engines) {
             };
           }, fail);
           await page.locator('#open-settings').click();
-          await choose(page, 'saved-limit', '3');
-          await choose(page, 'saved-limit', next);
-          await choose(page, 'theme', 'dark');
+          await selectInDialog(page, 'saved-limit', '3');
+          await selectInDialog(page, 'saved-limit', next);
+          await selectInDialog(page, 'theme', 'dark');
           await page.evaluate(() => window.finishFirst());
           if (fail)
             await expect(page.locator('.toast-message')).toHaveText(
@@ -289,7 +281,7 @@ for (const engine of engines) {
         const dialog = other.locator('#bulk-dialog');
         await expect(dialog).toBeVisible();
         await page.locator('#open-settings').click();
-        await choose(page, 'ui-language', 'en');
+        await selectInDialog(page, 'ui-language', 'en');
         await expect(other.locator('html')).toHaveAttribute('lang', 'en');
         await expect(other).toHaveTitle('New Tab');
         await expect(dialog).toHaveAccessibleName('Open links in new tabs?');
@@ -349,8 +341,7 @@ for (const engine of engines) {
       await page.reload();
       await expect(root).toHaveCSS('color-scheme', 'light');
       await page.locator('#open-settings').click();
-      await page.locator('#ui-language').click();
-      await page.locator('#ui-language-menu [value=en]').click();
+      await selectInDialog(page, 'ui-language', 'en');
       await expect(theme).toHaveAccessibleName('Theme Light');
       await theme.click();
       await menu.locator('[value=system]').click();
@@ -370,7 +361,6 @@ for (const engine of engines) {
       expect((await boundingBox(tip)).y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
       await page.emulateMedia({ colorScheme: 'dark' });
       await expect(tip).toHaveCSS('background-color', 'rgb(39, 39, 44)');
-      await other.close();
     }),
   );
 

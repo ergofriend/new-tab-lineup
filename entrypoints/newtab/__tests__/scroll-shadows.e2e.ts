@@ -2,6 +2,7 @@
 import test from 'node:test';
 import { expect, type Locator } from '@playwright/test';
 import { engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { selectInDialog } from './e2e-settings.ts';
 import type {
   Demo,
   DemoBookmark,
@@ -131,16 +132,14 @@ for (const engine of engines) {
         await page.locator('#open-settings').click();
         await page.locator('#show-urls').check();
         await page.locator('#card-scroll').uncheck();
-        await page.locator('#saved-limit').click();
-        await page.locator('#saved-limit-menu button[value="10"]').click();
+        await selectInDialog(page, 'saved-limit', 10);
         await page.locator('#close-settings').click();
         await expect(folder.locator('.item-url').first()).toBeVisible();
         await edges(folder, false, false);
         await edges(page.locator('#closed-tabs-list'), false, false);
         await page.locator('#open-settings').click();
         await page.locator('#card-scroll').check();
-        await page.locator('#saved-limit').click();
-        await page.locator('#saved-limit-menu button[value="3"]').click();
+        await selectInDialog(page, 'saved-limit', 3);
         await page.locator('#close-settings').click();
         await edges(folder, false, true);
         await edges(page.locator('#closed-tabs-list'), false, true);

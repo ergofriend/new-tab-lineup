@@ -3,6 +3,7 @@ import test from 'node:test';
 import path from 'node:path';
 import { firefox, expect, type Page } from '@playwright/test';
 import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { selectByKeyboard } from './e2e-settings.ts';
 import {
   prepareDemo,
   sites,
@@ -196,7 +197,7 @@ for (const engine of engines) {
     try {
       await Promise.all(
         [10, 2, 12, 0, 5].map(async (count) => {
-          const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+          await using page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
           await serveBuild(page, engine);
           await page.addInitScript({
             content: `const demo = (${prepareDemo.toString()})({sites: ${JSON.stringify(sites)},language:localStorage.getItem("clean-new-tab:language") ?? "ja"});
@@ -247,17 +248,11 @@ for (const engine of engines) {
           const limit = page.locator('#saved-limit');
           await expect(limit).toHaveAttribute('value', '5');
           if (count === 10) {
-            await limit.press('ArrowDown');
-            await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
-            await page.keyboard.press('Home');
-            await page.keyboard.press('Enter');
+            await selectByKeyboard(limit, 'Home');
             await expect(limit).toBeFocused();
             await expect(limit).toHaveAttribute('value', '3');
             await page.evaluate(recordReads);
-            await page.locator('#ui-language').press('ArrowDown');
-            await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
-            await page.keyboard.press('Home');
-            await page.keyboard.press('Enter');
+            await selectByKeyboard(page.locator('#ui-language'), 'Home');
             await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
             expect(await page.evaluate(() => window.reads)).toEqual([]);
           }
@@ -328,10 +323,7 @@ for (const engine of engines) {
             await page.keyboard.press('Tab');
             await expect(page.locator('#close-settings')).toBeFocused();
             await page.setViewportSize({ width: 320, height: 760 });
-            await page.locator('#ui-language').press('ArrowDown');
-            await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
-            await page.keyboard.press('Home');
-            await page.keyboard.press('Enter');
+            await selectByKeyboard(page.locator('#ui-language'), 'Home');
             await capture('narrow');
             await page.setViewportSize({ width: 320, height: 480 });
             await limit.focus();
@@ -353,7 +345,6 @@ for (const engine of engines) {
             await expect(page.locator('#top-sites-list .item-row')).toHaveCount(5);
             expect(await page.evaluate(() => window.reads)).toEqual(['get']);
           }
-          await page.close();
         }),
       );
     } finally {

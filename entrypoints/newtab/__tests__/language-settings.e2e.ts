@@ -5,6 +5,7 @@ import { expect } from '@playwright/test';
 import { prepareDemo, sites, type Demo } from '../../../scripts/store-assets/demo.ts';
 import type { Language } from '../../../shared/i18n/index.ts';
 import { boundingBox, buildName, engines, launch, serveBuild } from './e2e-engines.ts';
+import { selectByKeyboard } from './e2e-settings.ts';
 
 function configureBrowser({ api, entries }: Demo) {
   const locale = new URL(location.href).searchParams.get('locale');
@@ -151,10 +152,7 @@ for (const engine of engines) {
         await page.getByRole('menuitemradio', { name: '日本語' }).click();
         expect(await savedLanguage()).toBe('ja');
         await open('fr-FR', 'ja');
-        await page.locator('#ui-language').press('ArrowDown');
-        await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
-        await page.keyboard.press('Home');
-        await page.keyboard.press('Enter');
+        await selectByKeyboard(language, 'Home');
         expect(await savedLanguage()).toBe('en');
         await checkPageLanguage('en');
         if (engine.name() === 'firefox') {
@@ -200,10 +198,7 @@ for (const engine of engines) {
         await expect(panel).toBeHidden();
         await gear.click();
         await expect(show).not.toBeChecked();
-        await page.locator('#ui-language').press('ArrowDown');
-        await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
-        await page.keyboard.press('End');
-        await page.keyboard.press('Enter');
+        await selectByKeyboard(language, 'End');
         await page.keyboard.press('Escape');
         await page.reload();
         await expect(page.locator('html')).toHaveAttribute('lang', 'ja');

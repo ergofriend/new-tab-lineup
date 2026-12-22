@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handleSearchShortcut, type ShortcutEventLike } from '../ui/shortcuts';
+import {
+  handleSearchShortcut,
+  type SearchInputLike,
+  type ShortcutEventLike,
+  type ShortcutTargetLike,
+} from '../ui/shortcuts';
 
 type KeyPress = Partial<Omit<ShortcutEventLike, 'preventDefault'>> & {
   key: string;
@@ -13,8 +18,8 @@ function press({ value = '', isDialogOpen = false, target, ...key }: KeyPress) {
     focus: vi.fn<() => void>(),
     select: vi.fn<() => void>(),
     setSelectionRange: vi.fn<(start: number, end: number) => void>(),
-    dispatchEvent: vi.fn<(event: Event) => boolean>(() => true),
-  };
+    dispatchEvent: vi.fn<SearchInputLike['dispatchEvent']>(() => true),
+  } satisfies SearchInputLike;
   const event = {
     ctrlKey: false,
     metaKey: false,
@@ -62,6 +67,12 @@ describe('shortcuts', () => {
     expect(input.dispatchEvent.mock.calls[0][0].type).toBe('input');
   });
 
+  const editableTargets: ShortcutTargetLike[] = [
+    { tagName: 'INPUT' },
+    { tagName: 'TEXTAREA' },
+    { tagName: 'SELECT' },
+    { tagName: 'DIV', isContentEditable: true },
+  ];
   const ignored: [name: string, keys: KeyPress[]][] = [
     [
       'ignores Cmd/Ctrl+Shift+K so browser DevTools shortcuts remain intact',
@@ -92,12 +103,7 @@ describe('shortcuts', () => {
     ],
     [
       'ignores type-to-search and slash when focus is inside another input, select, textarea, or contenteditable',
-      [
-        { tagName: 'INPUT' },
-        { tagName: 'TEXTAREA' },
-        { tagName: 'SELECT' },
-        { tagName: 'DIV', isContentEditable: true },
-      ].flatMap((target) => [
+      editableTargets.flatMap((target) => [
         { key: 'x', target },
         { key: '/', target },
       ]),

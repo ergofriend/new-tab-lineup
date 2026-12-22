@@ -8,6 +8,7 @@ import {
 } from '../../../scripts/store-assets/demo.ts';
 import type { Language } from '../../../shared/i18n/index.ts';
 import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { changeSetting, selectInDialog } from './e2e-settings.ts';
 
 declare const window: DemoWindow & {
   dashboard: Pick<Demo, 'rows' | 'closed'> & {
@@ -97,8 +98,7 @@ function contrast(row: Element) {
 
 for (const engine of engines) {
   void test(engine.name() + ' UI acceptance', async (t) => {
-    const browser = await launch(engine);
-    t.after(() => browser.close());
+    await using browser = await launch(engine);
     async function open(language: Language = 'ja', hasTouch = false, width = 1280, height = 800) {
       const page = await browser.newPage({
         viewport: { width, height },
@@ -114,7 +114,7 @@ for (const engine of engines) {
     }
     for (const lang of ['ja', 'en'] as const)
       await t.test('scroll and resize ' + lang, async () => {
-        const page = await open(lang, true, 360, 280);
+        await using page = await open(lang, true, 360, 280);
         await page.locator('#open-settings').click();
         const trigger = page.locator('#saved-limit');
         const menu = page.locator('#saved-limit-menu');
@@ -163,10 +163,9 @@ for (const engine of engines) {
         expect(
           await page.evaluate(() => window.browser.storage.local.get()['saved-page-limit']),
         ).toBeUndefined();
-        await page.close();
       });
     await t.test('syncs row changes and removal from another extension page', async () => {
-      const page = await open();
+      await using page = await open();
       const list = page.locator('#saved-list');
       const limit = page.locator('#saved-limit');
       await page.locator('#open-settings').click();
@@ -176,10 +175,9 @@ for (const engine of engines) {
       await page.evaluate(() => window.changeRowLimit());
       await expect(list).toHaveCSS('--visible-rows', '5');
       await expect(limit).toHaveAttribute('value', '5');
-      await page.close();
     });
     await t.test('favicon contrast follows the theme without replacing icons', async () => {
-      const page = await browser.newPage({ colorScheme: 'light', reducedMotion: 'reduce' });
+      await using page = await browser.newPage({ colorScheme: 'light', reducedMotion: 'reduce' });
       await serveBuild(page, engine);
       await initDemo(page, mockUpdates);
       await page.route('**/_favicon/**', (route) => {
@@ -205,10 +203,9 @@ for (const engine of engines) {
       await page.emulateMedia({ colorScheme: 'dark' });
       await expect.poll(filters).toEqual(['none', 'invert(1)', 'none', 'none']);
       expect(await icons.first().evaluate((el, previous) => el === previous, first)).toBe(true);
-      await page.close();
     });
     await t.test('the new tab keeps its app and keyed rows across updates', async () => {
-      const page = await open();
+      await using page = await open();
       expect(await page.evaluate(() => Array.from(document.body.children, (el) => el.id))).toEqual([
         'app',
       ]);
@@ -228,10 +225,9 @@ for (const engine of engines) {
       await expect(row.locator('b')).toHaveCount(0);
       await expect(preview).toBeHidden();
       expect(await row.evaluate((el, previous) => el === previous, original)).toBe(true);
-      await page.close();
     });
     await t.test('tab refresh', async () => {
-      const page = await open();
+      await using page = await open();
       const buttons = page.locator('#open-tabs-list .close-btn');
       await buttons.first().focus();
       await page.evaluate(() => {
@@ -262,11 +258,10 @@ for (const engine of engines) {
       await page.evaluate(() => window.finish());
       await expect(buttons).toHaveCount(2);
       await expect(page.locator('#search-input')).toBeFocused();
-      await page.close();
     });
     for (const list of ['top-sites', 'closed-tabs']) {
       await t.test('title updates keep the focused ' + list + ' row usable', async () => {
-        const page = await open();
+        await using page = await open();
         const items = page.locator('#' + list + '-list .item-row');
         await items.first().focus();
         await page.keyboard.press('Tab');
@@ -289,11 +284,10 @@ for (const engine of engines) {
           sessions: 1,
           sites: 1,
         });
-        await page.close();
       });
     }
     await t.test('active search follows a renamed tab into the closed sessions', async () => {
-      const page = await open();
+      await using page = await open();
       const input = page.locator('#search-input');
       await input.fill('Renamed');
       const results = page.locator('#search-results-list');
@@ -321,10 +315,7 @@ for (const engine of engines) {
       });
       const badge = results.locator('[aria-selected="true"] .badge');
       await expect(badge).toHaveText('最近閉じたタブ');
-      await page.locator('#open-settings').click();
-      await page.locator('#ui-language').click();
-      await page.locator('#ui-language-menu [value="en"]').click();
-      await page.locator('#close-settings').click();
+      await changeSetting(page, 'ui-language', 'en');
       await expect(badge).toHaveText('Closed');
       await expect(input).toHaveAttribute('aria-activedescendant', 'search-option-0');
       await input.press('Enter');
@@ -333,10 +324,9 @@ for (const engine of engines) {
         'history:Renamed',
         'renamed-session',
       ]);
-      await page.close();
     });
     await t.test('a renamed tab cannot reappear under its old title as history', async () => {
-      const page = await open();
+      await using page = await open();
       const input = page.locator('#search-input');
       const results = page.locator('#search-results-list .item-row');
       await page.evaluate(() => {
@@ -362,12 +352,11 @@ for (const engine of engines) {
       expect(await page.evaluate(() => window.calls)).toEqual([]);
       await page.evaluate(() => window.finish());
       await expect(results).toHaveCount(0);
-      await page.close();
     });
     await t.test(
       'arrows apply to the pending query before Enter, with a single history read',
       async () => {
-        const page = await open();
+        await using page = await open();
         const input = page.locator('#search-input');
         const start = new Date();
         await page.clock.install({ time: start });
@@ -395,13 +384,12 @@ for (const engine of engines) {
           'history:Spotify',
           3,
         ]);
-        await page.close();
       },
     );
     await t.test(
       'distinguishes pending history from no matches without a delayed navigation',
       async () => {
-        const page = await open();
+        await using page = await open();
         const input = page.locator('#search-input');
         const results = page.locator('#search-results-list');
         await page.evaluate(() => {
@@ -432,11 +420,10 @@ for (const engine of engines) {
         await expect(results).toHaveAttribute('aria-busy', 'true');
         await page.evaluate(() => window.finish());
         await expect(results).toHaveText('一致する項目がありません');
-        await page.close();
       },
     );
     await t.test('fast Enter uses the typed query and ignores older history', async () => {
-      const page = await open();
+      await using page = await open();
       const input = page.locator('#search-input');
       const results = page.locator('#search-results-list .item-row');
       await page.evaluate(() => {
@@ -465,10 +452,9 @@ for (const engine of engines) {
       await page.keyboard.press('Escape');
       await expect(input).toHaveValue('');
       await expect(page.locator('#dashboard-grid')).toBeVisible();
-      await page.close();
     });
     await t.test('the last visible session stays in view when another tab closes', async () => {
-      const page = await open();
+      await using page = await open();
       const items = page.locator('#closed-tabs-list .item-row');
       await page.evaluate(() => {
         const { closed, rows } = window.dashboard;
@@ -497,10 +483,9 @@ for (const engine of engines) {
       expect(await page.evaluate(() => window.calls)).toEqual([]);
       await page.keyboard.press('Enter');
       expect(await page.evaluate(() => window.calls)).toEqual(['selected']);
-      await page.close();
     });
     await t.test('a refresh respects scrolling away from the focused row', async () => {
-      const page = await open();
+      await using page = await open();
       const list = page.locator('#closed-tabs-list');
       const items = list.locator('.item-row');
       await page.evaluate(() => {
@@ -524,12 +509,11 @@ for (const engine of engines) {
       await expect(items.last()).toContainText('Revised');
       await expect(items.nth(1)).toBeFocused();
       expect(await list.evaluate((el) => el.scrollTop)).toBe(scroll);
-      await page.close();
     });
     await t.test(
       'initial read failures recover and later failures keep the last good list',
       async () => {
-        const page = await browser.newPage();
+        await using page = await browser.newPage();
         await serveBuild(page, engine);
         await initDemo(page, ({ api, rows }) => {
           let reads = 0;
@@ -547,14 +531,12 @@ for (const engine of engines) {
         await page.goto('http://localhost/newtab.html');
         const openList = page.locator('#open-tabs-list');
         await page.locator('#open-settings').click();
-        await page.locator('#ui-language').click();
-        await page.locator('#ui-language-menu [value="en"]').click();
+        await selectInDialog(page, 'ui-language', 'en');
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
         await expect(openList).toBeEmpty();
         await page.evaluate(() => window.finish());
         await expect(openList).toHaveText('Could not load this list');
-        await page.locator('#ui-language').click();
-        await page.locator('#ui-language-menu [value="ja"]').click();
+        await selectInDialog(page, 'ui-language', 'ja');
         await page.locator('#close-settings').click();
         await expect(openList).toHaveText('一覧を読み込めませんでした');
         await expect(page.locator('#closed-tabs-list')).toHaveText('最近閉じたタブはありません');
@@ -570,11 +552,10 @@ for (const engine of engines) {
         });
         await expect(page.locator('#closed-tabs-list .item-title')).toHaveText('Latest session');
         await expect(openList.locator('.item-row')).toHaveCount(4);
-        await page.close();
       },
     );
     await t.test('a failed read cannot discard a successful tab removal', async () => {
-      const page = await open();
+      await using page = await open();
       const title = await page.evaluate(() => {
         const { rows, closed } = window.dashboard;
         const tab = rows.shift()!;
@@ -603,10 +584,9 @@ for (const engine of engines) {
       await expect(page.locator('#search-results-list .badge')).toHaveText('最近閉じたタブ');
       await page.keyboard.press('Enter');
       expect(await page.evaluate(() => window.calls)).toEqual(['restorable']);
-      await page.close();
     });
     await t.test('a batch retains removals and session changes in either order', async () => {
-      const page = await open();
+      await using page = await open();
       const items = page.locator('#closed-tabs-list .item-row');
       await items.nth(1).focus();
       const expectedSession = await page.evaluate(() => {
@@ -638,10 +618,9 @@ for (const engine of engines) {
         sessions: 3,
         sites: 1,
       });
-      await page.close();
     });
     await t.test('site focus follows the URL on resync and falls back when emptied', async () => {
-      const page = await open();
+      await using page = await open();
       const items = page.locator('#top-sites-list .item-row');
       await items.nth(1).focus();
       const expectedUrl = await page.evaluate(() => {
@@ -659,10 +638,9 @@ for (const engine of engines) {
       });
       await expect(items).toHaveCount(0);
       await expect(page.locator('#search-input')).toBeFocused();
-      await page.close();
     });
     await t.test('a slow session refresh cannot overwrite a newer title', async () => {
-      const page = await open();
+      await using page = await open();
       await page.evaluate(() => {
         const { sessions } = window.browser;
         sessions.getRecentlyClosed = () =>
@@ -680,10 +658,9 @@ for (const engine of engines) {
       await page.evaluate(() => window.finish());
       await expect(page.locator('#closed-tabs-list .item-row')).toHaveCount(3);
       await expect(page.locator('#open-tabs-list')).toContainText('Newer');
-      await page.close();
     });
     await t.test('folder refresh', async () => {
-      const page = await open();
+      await using page = await open();
 
       await page.locator('#heading-2').focus();
       await page.evaluate(async () => {
@@ -697,7 +674,6 @@ for (const engine of engines) {
       });
       await expect(page.locator('#heading-2')).toContainText('Revised');
       await expect(page.locator('#heading-2')).toBeFocused();
-      await page.close();
     });
     for (const touch of [false, true])
       await t.test('button hit area ' + touch, async () => {
@@ -711,7 +687,7 @@ for (const engine of engines) {
           [0, edge],
           [0, -edge],
         ]) {
-          const page = await open('ja', touch, touch ? 360 : 1280, touch ? 640 : 800);
+          await using page = await open('ja', touch, touch ? 360 : 1280, touch ? 640 : 800);
           const box = await boundingBox(page.locator('#open-tabs-list .close-btn').first());
           expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(size);
           const x = box.x + box.width / 2 + dx;
@@ -719,11 +695,10 @@ for (const engine of engines) {
           if (touch) await page.touchscreen.tap(x, y);
           else await page.mouse.click(x, y);
           expect(await page.evaluate(() => window.calls)).toEqual(['close']);
-          await page.close();
         }
       });
     await t.test('URL contrast', async () => {
-      const page = await open();
+      await using page = await open();
       await page.locator('#search-input').fill('https');
       const rows = page.locator('#search-results-list .item-row');
       await expect(rows.nth(2)).toBeVisible();
@@ -756,7 +731,6 @@ for (const engine of engines) {
         measured.push(...ratios);
       }
       expect(Math.min(...measured)).toBeGreaterThanOrEqual(4.5);
-      await page.close();
     });
   });
 }

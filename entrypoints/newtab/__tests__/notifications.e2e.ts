@@ -8,6 +8,7 @@ import {
   launch,
   serveBuild,
 } from './e2e-engines.ts';
+import { changeSetting } from './e2e-settings.ts';
 import type { Demo, DemoWindow } from '../../../scripts/store-assets/demo.ts';
 
 declare const window: DemoWindow & {
@@ -69,10 +70,9 @@ const chunk = '**/chunks/notifications-*.js';
 
 for (const engine of engines) {
   void test(engine.name() + ' Sonner notifications', async (t) => {
-    const browser = await launch(engine);
-    t.after(() => browser.close());
+    await using browser = await launch(engine);
     async function run(check: (page: Page) => Promise<void>) {
-      const page = await browser.newPage({
+      await using page = await browser.newPage({
         locale: 'ja',
         reducedMotion: 'reduce',
         viewport: { width: 860, height: 640 },
@@ -81,15 +81,11 @@ for (const engine of engines) {
       page.on('pageerror', (err) => errors.push(err.message));
       await serveBuild(page, engine);
       await initDemo(page, seed);
-      try {
-        await page.goto('http://localhost/newtab.html');
-        await expect(page.locator('#link-page-a')).toBeVisible();
-        await check(page);
-        expect(errors).toEqual([]);
-        expect(await page.evaluate(() => window.violations)).toEqual([]);
-      } finally {
-        await page.close();
-      }
+      await page.goto('http://localhost/newtab.html');
+      await expect(page.locator('#link-page-a')).toBeVisible();
+      await check(page);
+      expect(errors).toEqual([]);
+      expect(await page.evaluate(() => window.violations)).toEqual([]);
     }
 
     await t.test(
@@ -235,10 +231,7 @@ for (const engine of engines) {
           await expect(source).toHaveCount(0);
           expect(await page.evaluate(() => window.copied)).toEqual(['file:///a.txt']);
           await page.evaluate(() => window.finishCopy!());
-          await page.locator('#open-settings').click();
-          await page.locator('#ui-language').click();
-          await page.locator('#ui-language-menu [value=en]').click();
-          await page.locator('#close-settings').click();
+          await changeSetting(page, 'ui-language', 'en');
           await expect(copy).toHaveText('Copied');
           await expect(page.locator('.toast-message')).toHaveText(
             'Browser restrictions prevent opening file:// links',

@@ -3,6 +3,7 @@ import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect, type Page } from '@playwright/test';
 import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { changeSetting } from './e2e-settings.ts';
 import type {
   Demo,
   DemoBookmark,
@@ -228,7 +229,7 @@ for (const engine of engines) {
       await t.test(
         'floating return button respects row threshold, hidden hit testing and last row actions',
         async () => {
-          const touch = await open(true);
+          await using touch = await open(true);
           await go('n=4&limit=5', 1366, 768, touch);
           for (const selector of [
             '.dashboard-grid .item-row',
@@ -349,13 +350,12 @@ for (const engine of engines) {
             await expect(top).toBeVisible();
             expect(await list.evaluate((el) => el.scrollTop)).toBeCloseTo(parentScroll, 0);
           }
-          await touch.close();
         },
       );
       await t.test(
         'normal motion fades the overlay while immediately releasing its hit area',
         async () => {
-          const p = await open();
+          await using p = await open();
           await p.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
           await go('floating&n=20', 1440, 1000, p);
           const list = p.locator('#members-a');
@@ -373,7 +373,6 @@ for (const engine of engines) {
             }),
           ).toEqual([true, 'none', 'members-a']);
           await expect(top).toBeHidden();
-          await p.close();
         },
       );
       await t.test('fixed rows, independent scrolling, nested top button and focus', async () => {
@@ -553,7 +552,7 @@ for (const engine of engines) {
         '2. confirmation, bounded batches, cancellation, stale jobs and partial failures',
         async () => {
           // Keep virtual time local to completed batches. Cancellation still uses real timers.
-          const batchPage = await open();
+          await using batchPage = await open();
           const batchButton = batchPage.locator('#open-all-a');
           const confirmation = batchPage.locator('#bulk-dialog');
           const opened = () => batchPage.evaluate(() => window.fixture.calls);
@@ -586,7 +585,6 @@ for (const engine of engines) {
             );
             expect(await batchPage.evaluate(() => window.fixture.peak)).toBeLessThanOrEqual(5);
           }
-          await batchPage.close();
           await go('n=51');
           await bulk.click();
           await refresh();
@@ -640,24 +638,18 @@ for (const engine of engines) {
               return first.promise;
             };
           });
-          async function chooseLanguage(language: 'ja' | 'en') {
-            await page.click('#open-settings');
-            await page.click('#ui-language');
-            await page.click('#ui-language-menu [value=' + language + ']');
-            await page.click('#close-settings');
-          }
           await bulk.click();
           const progress = page.locator('#bulk-count');
           await expect(progress).toHaveText('Opening links · 0 / 6');
           expect(await calls()).toHaveLength(5);
-          await chooseLanguage('ja');
+          await changeSetting(page, 'ui-language', 'ja');
           await expect(progress).toHaveText('リンクを開いています · 0 / 6');
           await page.evaluate(() => window.finishBatch());
           await expect(bulk).toHaveAttribute('aria-disabled', 'false');
           expect(await calls()).toHaveLength(6);
           const summary = page.locator('.toast-message').first();
           await expect(summary).toHaveText('6件のタブを開きました');
-          await chooseLanguage('en');
+          await changeSetting(page, 'ui-language', 'en');
           await expect(summary).toHaveText('Opened 6 tabs');
           await page.click('#open-all-card1');
           await expect(summary).toHaveText('Opened 1 tab');
@@ -685,10 +677,7 @@ for (const engine of engines) {
           await go('names');
           await expect(page.locator('#heading-a')).toHaveAccessibleName('名前のないフォルダー');
           await expect(page.locator('#child-white')).toHaveAccessibleName('名前のないフォルダー');
-          await page.click('#open-settings');
-          await page.click('#ui-language');
-          await page.click('#ui-language-menu [value=en]');
-          await page.click('#close-settings');
+          await changeSetting(page, 'ui-language', 'en');
           await expect(page.locator('#child-white')).toHaveAccessibleName('Unnamed folder');
           await expect(page.locator('#path-a')).toContainText('Unnamed folder');
         },
@@ -696,7 +685,7 @@ for (const engine of engines) {
       await t.test(
         '5. touch users can distinguish suffixes and inspect the full path',
         async () => {
-          const p = await open(true);
+          await using p = await open(true);
           await go('names', 320, 760, p);
           await expect(p.locator('#child-osaka .folder-suffix')).toContainText('大阪');
           await p.tap('#child-child');
@@ -713,7 +702,6 @@ for (const engine of engines) {
           await p.tap('#path-dialog button');
           await p.tap('#back-a');
           await expect(p.locator('#child-child')).toBeFocused();
-          await p.close();
         },
       );
       await t.test(
@@ -833,20 +821,14 @@ for (const engine of engines) {
           const reads = await page.evaluate(() => window.fixture.storageReads);
           await expect(web.locator('a')).toHaveText('https://example.org/42');
           await page.setViewportSize({ width: 360, height: 740 });
-          await page.click('#open-settings');
-          await page.click('#ui-language');
-          await page.click('#ui-language-menu [value=en]');
-          await page.click('#close-settings');
+          await changeSetting(page, 'ui-language', 'en');
           await expect(web.locator('button')).toContainText('Delete this folder');
           expect(await page.evaluate(() => window.fixture.storageReads)).toBe(reads);
           await web.locator('button').click();
           await expect(page.locator('#legacy-description')).toContainText('Local storage');
           await expect(page.locator('#cancel-legacy')).toBeFocused();
           await page.keyboard.press('Escape');
-          await page.click('#open-settings');
-          await page.click('#ui-language');
-          await page.click('#ui-language-menu [value=ja]');
-          await page.click('#close-settings');
+          await changeSetting(page, 'ui-language', 'ja');
           await expect(rows).toHaveCount(2);
           await web.locator('button').click();
           await page.click('#confirm-legacy');
