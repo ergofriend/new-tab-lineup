@@ -68,6 +68,13 @@ function seed({ api, tree }: Demo) {
 
 const chunk = '**/chunks/notifications-*.js';
 
+async function expandBulkNotices(page: Page) {
+  // The file notice appears first, then the summary covers it.
+  const summary = page.locator('.toast[data-front=true]').getByRole('alert');
+  await expect(summary).toContainText('失敗 4件');
+  await summary.hover();
+}
+
 for (const engine of engines) {
   void test(engine.name() + ' Sonner notifications', async (t) => {
     await using browser = await launch(engine);
@@ -176,7 +183,7 @@ for (const engine of engines) {
           window.denyCopy = true;
         });
         await page.locator('#open-all-docs').click();
-        await page.locator('.toast-message').first().hover();
+        await expandBulkNotices(page);
         await page.locator('.toast-action-btn').press('Enter');
         const source = page.locator('.toast-copy-source');
         await expect(source).toBeVisible();
@@ -264,8 +271,7 @@ for (const engine of engines) {
           await page.evaluate(() => window.releaseFirstFile());
           const notice = page.locator('.toast-url');
           await expect(notice).toHaveText('file:///a.txt (ほか3件)');
-          await expect(page.locator('.toast-message').first()).toContainText('失敗 4件');
-          await page.locator('.toast-message').first().hover();
+          await expandBulkNotices(page);
           const copy = page.locator('.toast-action-btn');
           await page.evaluate(() => {
             window.denyCopy = true;

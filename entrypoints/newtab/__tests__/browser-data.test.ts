@@ -292,6 +292,7 @@ describe('browser-data', () => {
   });
 
   describe('openEntry', () => {
+    // Pass copies to openEntry so mutations cannot change the expected URLs.
     const localDoc = {
       kind: 'bookmark',
       title: 'Local Doc',
@@ -326,9 +327,9 @@ describe('browser-data', () => {
       const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
 
       const pdf = { kind: 'history', title: 'Local PDF', url: 'file:///C:/docs/spec.pdf' } as const;
-      expect(await openEntry(localDoc)).toEqual({ ok: true });
+      expect(await openEntry({ ...localDoc })).toEqual({ ok: true });
       expect(updateTab).toHaveBeenCalledWith({ url: localDoc.url });
-      expect(await openEntry(pdf, { openInNewTab: true })).toEqual({ ok: true });
+      expect(await openEntry({ ...pdf }, { openInNewTab: true })).toEqual({ ok: true });
       expect(createTab).toHaveBeenCalledWith({ url: pdf.url, active: false });
     });
 
@@ -342,7 +343,7 @@ describe('browser-data', () => {
       );
 
       const blocked = { ok: false, reason: 'file-url-blocked' };
-      expect(await openEntry(localDoc)).toEqual(blocked);
+      expect(await openEntry({ ...localDoc })).toEqual(blocked);
       expect(await openEntry({ ...localDoc, kind: 'top' }, { openInNewTab: true })).toEqual(
         blocked,
       );
@@ -356,7 +357,7 @@ describe('browser-data', () => {
       const updateWindow = vi.spyOn(fakeBrowser.windows, 'update').mockResolvedValue(mockWindow);
       const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
 
-      expect(await openEntry(localDoc, { openInNewTab: true })).toEqual({ ok: true });
+      expect(await openEntry({ ...localDoc }, { openInNewTab: true })).toEqual({ ok: true });
       expect(updateTab).toHaveBeenCalledWith(77, { active: true });
       expect(updateWindow).toHaveBeenCalledWith(5, { focused: true });
       expect(createTab).not.toHaveBeenCalled();
@@ -390,9 +391,9 @@ describe('browser-data', () => {
       const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockRejectedValue(new Error('Failed'));
 
       const entry = { kind: 'bookmark', title: 'Example', url: 'https://example.com/' } as const;
-      expect(await openEntry(entry)).toEqual({ ok: true });
+      expect(await openEntry({ ...entry })).toEqual({ ok: true });
       expect(updateTab).toHaveBeenCalledWith({ url: entry.url });
-      expect(await openEntry(entry, { openInNewTab: true })).toEqual({
+      expect(await openEntry({ ...entry }, { openInNewTab: true })).toEqual({
         ok: false,
         reason: 'failed',
       });
