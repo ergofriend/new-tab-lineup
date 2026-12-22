@@ -1,5 +1,4 @@
 import { browser, type Browser } from 'wxt/browser';
-import { setLanguage } from './newtab/language';
 import { createRequestGuard } from './newtab/scheduling';
 import { getDisplayLanguage } from './newtab/services/browser-data';
 import {
@@ -17,7 +16,6 @@ export default defineBackground(() => {
   let lastSuggestions: readonly UnifiedEntry[] = [];
 
   const language = getDisplayLanguage(null);
-  setLanguage(language);
   void browser.omnibox.setDefaultSuggestion(getOmniboxDefaultSuggestion({ language }));
 
   async function updateSuggestions(

@@ -87,9 +87,10 @@ export async function searchOmniboxEntries(
   const trimmed = query.trim();
   if (!trimmed) return [];
 
+  const language = getDisplayLanguage(null);
   const [tabsResult, closedResult, bookmarksResult, historyResult] = await Promise.allSettled([
     fetchOpenTabs(),
-    fetchClosedTabs(),
+    fetchClosedTabs(() => language),
     fetchBookmarks(),
     searchHistory(trimmed, Math.max(limit * 2, 15)),
   ]);

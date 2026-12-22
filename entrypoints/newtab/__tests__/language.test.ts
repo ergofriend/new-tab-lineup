@@ -1,8 +1,26 @@
+import { effect } from '@preact/signals';
 import { afterEach, expect, it } from 'vitest';
 import { getLanguage, setLanguage, t, quantity } from '../language';
+
 afterEach(() => {
   setLanguage('ja');
 });
+
+it('updates translated views only when the language changes', () => {
+  const labels: string[] = [];
+  const dispose = effect(() => {
+    labels.push(t('設定', 'Settings'));
+  });
+  try {
+    setLanguage('en');
+    setLanguage('en');
+    setLanguage('ja');
+    expect(labels).toEqual(['設定', 'Settings', '設定']);
+  } finally {
+    dispose();
+  }
+});
+
 it('updates labels and counts when switching languages', () => {
   setLanguage('en');
   expect(getLanguage()).toBe('en');

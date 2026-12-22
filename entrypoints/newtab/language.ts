@@ -1,16 +1,18 @@
+import { signal } from '@preact/signals';
+
 export type Language = 'ja' | 'en';
-let language: Language = 'ja';
+const language = signal<Language>('ja');
 
 export function getLanguage(): Language {
-  return language;
+  return language.value;
 }
 
 export function setLanguage(value: Language): void {
-  language = value;
+  language.value = value;
 }
 
 export function t(ja: string, en: string): string {
-  return language === 'ja' ? ja : en;
+  return language.value === 'ja' ? ja : en;
 }
 
 export function quantity(n: number, jaUnit: string, enUnit: string): string {

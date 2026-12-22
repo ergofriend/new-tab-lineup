@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { t } from './language';
+import { getLanguage, t } from './language';
 import {
   getRequiredElement,
   isInView,
@@ -130,7 +130,7 @@ export function bindDashboard({
     const request = ++nextRequest;
     const [openTabs, closedTabs] = await Promise.all([
       fetchOpenTabs().catch(() => undefined),
-      includeSessions ? fetchClosedTabs().catch(() => undefined) : undefined,
+      includeSessions ? fetchClosedTabs(getLanguage).catch(() => undefined) : undefined,
     ]);
     if (document.hidden) return;
     const tabsChanged = tabs.apply(request, openTabs);

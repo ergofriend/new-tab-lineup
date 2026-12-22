@@ -1,4 +1,4 @@
-import { quantity, t, type Language } from '../language';
+import type { Language } from '../language';
 import { normalizeDedupUrl } from '../search';
 import { browser, type Browser } from 'wxt/browser';
 import type {
@@ -191,7 +191,9 @@ export async function fetchOpenTabs(): Promise<OpenTabEntry[]> {
   return entries;
 }
 
-export async function fetchClosedTabs(): Promise<ClosedTabEntry[]> {
+// Window titles follow the page's live language. The omnibox uses the browser locale
+// and can run in a background worker without loading the UI.
+export async function fetchClosedTabs(readLanguage: () => Language): Promise<ClosedTabEntry[]> {
   const sessions = await browser.sessions.getRecentlyClosed({
     maxResults: browser.sessions.MAX_SESSION_RESULTS ?? 25,
   });
@@ -217,7 +219,11 @@ export async function fetchClosedTabs(): Promise<ClosedTabEntry[]> {
         entries.push({
           kind: 'closed',
           get title() {
-            return `${t(count + '個のタブ', quantity(count, '件', 'tab'))} (${title})`;
+            const label =
+              readLanguage() === 'ja'
+                ? count + '個のタブ'
+                : count + (count === 1 ? ' tab' : ' tabs');
+            return `${label} (${title})`;
           },
           url: representative.url,
           sessionId: session.window.sessionId,
