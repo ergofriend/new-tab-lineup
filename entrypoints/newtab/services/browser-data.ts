@@ -23,22 +23,21 @@ export function getDisplayLanguage(preference: string | null): Language {
   }
 }
 
+function displayPath(pathname: string) {
+  try {
+    return decodeURI(pathname);
+  } catch {
+    // A malformed escape should not prevent displaying the host.
+    return pathname;
+  }
+}
+
 export function formatHost(rawUrl: string, { decodePath = false } = {}): string {
   try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'file:') {
-      return parsed.href;
-    }
-    let pathname = parsed.pathname;
-    if (pathname === '/') return parsed.host;
-    if (decodePath) {
-      try {
-        pathname = decodeURI(pathname);
-      } catch {
-        // Keep original pathname when percent-encoding is malformed.
-      }
-    }
-    return parsed.host + pathname;
+    const { protocol, href, host, pathname } = new URL(rawUrl);
+    if (protocol === 'file:') return href;
+    if (pathname === '/') return host;
+    return host + (decodePath ? displayPath(pathname) : pathname);
   } catch {
     return rawUrl;
   }
@@ -129,7 +128,8 @@ export function flattenBookmarks(nodes: readonly BookmarkNode[]): BookmarkEntry[
   const stack = nodes.toReversed();
   const entries: BookmarkEntry[] = [];
   while (stack.length) {
-    const node = stack.pop()!;
+    const node = stack.pop();
+    if (!node) continue;
     // Only the search index excludes blocked links. Cards and the bar still show them.
     if (node.url && isNavigableUrl(node.url))
       entries.push({ kind: 'bookmark', title: node.title || formatHost(node.url), url: node.url });
@@ -448,7 +448,7 @@ async function readLegacySource(source: LegacyFolder['source']) {
     const tabs: BookmarkBarItem[] = [];
     if (Array.isArray(record.tabs))
       for (const tab of record.tabs) {
-        if (tab && typeof tab.url === 'string' && tab.url.trim())
+        if (isLegacyRecord(tab) && typeof tab.url === 'string' && tab.url.trim())
           tabs.push({ title: typeof tab.title === 'string' ? tab.title : '', url: tab.url });
       }
     folders.push({

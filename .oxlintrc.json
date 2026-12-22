@@ -17,11 +17,26 @@
   },
   "rules": {
     "eqeqeq": "error",
+    "prefer-const": "error",
+    "no-var": "error",
+    "no-loop-func": "error",
+    "no-useless-assignment": "error",
     "typescript/consistent-type-imports": ["warn", { "prefer": "type-imports" }],
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error"
   },
   "overrides": [
+    {
+      "files": ["entrypoints/**/*.{ts,tsx}"],
+      "excludeFiles": ["**/__tests__/**"],
+      "rules": {
+        "no-promise-executor-return": "error",
+        "typescript/no-non-null-assertion": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-call": "error"
+      }
+    },
     {
       "files": ["**/*.test.ts"],
       "plugins": ["vitest"]

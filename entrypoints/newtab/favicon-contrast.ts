@@ -69,10 +69,8 @@ function samplePixels(data: Uint8ClampedArray, alphaThreshold: number): number[]
 }
 
 export function analyzeFaviconPixels(data: Uint8ClampedArray): FaviconTone {
-  let indices = samplePixels(data, PRIMARY_ALPHA_THRESHOLD);
-  if (indices.length === 0) {
-    indices = samplePixels(data, FALLBACK_ALPHA_THRESHOLD);
-  }
+  const primary = samplePixels(data, PRIMARY_ALPHA_THRESHOLD);
+  const indices = primary.length ? primary : samplePixels(data, FALLBACK_ALPHA_THRESHOLD);
   if (indices.length === 0) {
     return 'normal';
   }

@@ -63,6 +63,29 @@ it('refuses stale deletion and preserves unreadable values unless explicitly sel
     'saved-category:b': 'broken',
   });
 });
+it('keeps valid tabs in malformed legacy folders without rewriting the stored record', async () => {
+  const local = fakeBrowser.storage.local;
+  const stored = {
+    ...old,
+    tabs: [
+      null,
+      [],
+      { url: 42 },
+      { url: ' ' },
+      ...old.tabs,
+      { title: false, url: 'file:///notes' },
+    ],
+  };
+  await local.set({ 'saved-category:a': stored });
+  const { folders, failed } = await loadLegacyFolders();
+  expect(failed).toBe(false);
+  expect(folders[0]).toMatchObject({
+    incomplete: true,
+    tabs: [...old.tabs, { title: '', url: 'file:///notes' }],
+  });
+  expect(await local.get(null)).toEqual({ 'saved-category:a': stored });
+});
+
 it('one unavailable store does not hide the other or rewrite broken JSON', async () => {
   const key = 'clean-new-tab:saved-category:old';
   vi.stubGlobal('window', { localStorage: { length: 1, key: () => key, getItem: () => '{' } });
