@@ -12,15 +12,16 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 ## New tab code
 
-`entrypoints/newtab/main.ts` connects the features, coordinates bookmark refreshes, and handles page-wide keyboard shortcuts. The feature modules own their state and event listeners.
+`entrypoints/newtab/main.tsx` mounts the new tab once inside `#app`. It connects the features and coordinates page-wide keyboard shortcuts. `index.html` loads the theme before first paint. Preact owns the visible page, including dialogs, previews and notifications.
 
 - `settings.ts` writes preferences to storage before publishing them through Preact Signals. `settings-panel.tsx` mounts once. Each switch and menu reads its own signal. `setting-menu.tsx` handles keyboard navigation and focus.
-- `dashboard.ts` batches updates to open tabs and closed sessions. `main.ts` combines their read-only signals with the bookmark index for `search-box.ts`. A language change translates visible results without querying history again.
+- `dashboard.ts` batches updates to open tabs and closed sessions. `panels.tsx` and `search-box.tsx` share `EntryRow` from `entry-row.tsx`. Stable keys keep rows and favicons in place during title changes.
+- `main.tsx` combines the tab and session signals with the bookmark index for search. A language change translates visible results without querying history again.
 - `language.ts` exposes the new tab's display language. Keep the background worker independent of Preact by passing the browser locale to `fetchClosedTabs`. Page subscriptions live for the lifetime of the document. Keep temporary UI state in its component so Preact can release it on unmount.
-- `bookmark-cards.ts` keeps the current folder path, scroll position, and focus for each card. `bookmark-card.tsx` renders rows in batches of 48 and stops watching the list when Preact unmounts it.
-- `bulk-open.ts` confirms and opens links in batches. `legacy-folders.ts` handles folders saved by older versions. Both use `dialogs.ts` to reset the confirmation before each operation.
+- `bookmarks.ts` publishes the bar, folders and search index from the same bookmark read. `bookmark-section.tsx` restores focus after a reorder or removal. Each `BookmarkCard` keeps its own path and scroll position. `bookmark-members.tsx` renders rows in batches of 48 and stops watching the list on unmount.
+- `bulk-open.tsx` confirms and opens links in batches. It checks the selected destinations again when the tab returns to the foreground. `legacy-folders.tsx` handles folders saved by older versions. Both use `dialogs.tsx` for confirmation.
 - `toaster.tsx` manages active messages, translation and clipboard actions. `notifications.tsx` loads Sonner on first use. Pass a lookup by ID to Sonner so dismissed file paths stay out of its history.
-- `floating.ts` uses Floating UI to position settings menus and URL previews. Load it through `loadPositioning()` so opening a new tab does not load the positioning library.
+- `dom.ts` provides layout and focus helpers. `setting-menu.tsx` and `url-tooltip.tsx` call `loadPositioning()` to load Floating UI on demand. Disconnect observers and temporary event listeners when the owning component unmounts.
 - `scheduling.ts` groups rapid events with `debounce` and layout updates with `onNextFrame`. Give independent data sources separate request guards. Check `isCurrent()` after awaiting a read and invalidate it when the user clears or cancels the operation. Dashboard panels keep the most recent successful read so a failed refresh can leave useful results in place.
 
 ## Dependency updates
@@ -43,7 +44,7 @@ PRs and manual CI runs, including [patch release candidates](RELEASE.md#automate
 
 ## Run dashboard E2E tests
 
-Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 72 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 24 and 48 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 77 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 24 and 53 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 
