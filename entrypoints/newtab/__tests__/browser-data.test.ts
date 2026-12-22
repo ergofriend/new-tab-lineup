@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   extractBookmarksBar,
   flattenBookmarks,
@@ -10,17 +10,11 @@ import { getDisplayLanguage, isNewTabUrl } from '@/shared/browser/runtime';
 import { fetchClosedTabs, onTabActivity } from '@/shared/browser/tabs';
 import { formatHost, isFileUrl, isHttpUrl, isNavigableUrl } from '@/shared/urls';
 import { displayLanguage, setLanguage } from '../ui/language';
-import { bookmark, fakeBrowser, folder, mockTab, mockWindow, tabDefaults } from './fake-browser';
+import { bookmark, folder, mockTab, mockWindow, tabDefaults, useFakeBrowser } from './fake-browser';
 
 describe('browser-data', () => {
-  beforeEach(() => {
-    fakeBrowser.reset();
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
+  const fakeBrowser = useFakeBrowser();
+  afterEach(() => vi.unstubAllGlobals());
 
   it.each([
     ['ja', 'ja'],

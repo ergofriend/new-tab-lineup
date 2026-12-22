@@ -8,14 +8,14 @@ import {
 import { bookmarkShortcut } from '@/shared/browser/runtime';
 import { loadLegacyFolders, deleteLegacyFolder } from '../features/bookmarks/legacy-storage';
 import { loadPageLimit, savePageLimit } from '../features/settings/page-limit';
-import { bookmark, fakeBrowser, folder } from './fake-browser';
+import { bookmark, folder, useFakeBrowser } from './fake-browser';
 
+const fakeBrowser = useFakeBrowser();
 const getItem = vi.fn<(key: string) => string | null>();
 const setItem = vi.fn<(key: string, value: string) => void>();
 beforeEach(() => {
   getItem.mockReset().mockReturnValue(null);
   setItem.mockReset();
-  fakeBrowser.reset();
   // fake-browser 2 exposes getKeys but throws until an implementation is supplied.
   const local = fakeBrowser.storage.local;
   if (typeof Reflect.get(local, 'getKeys') === 'function') {
@@ -28,7 +28,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   Reflect.deleteProperty(fakeBrowser.storage.local, 'getKeys');
-  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 

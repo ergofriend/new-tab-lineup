@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, vi } from 'vitest';
 import { fakeBrowser as source } from 'wxt/testing/fake-browser';
 import type { BookmarkFolder, BookmarkNode } from '@/shared/browser/bookmarks';
 
@@ -15,7 +16,14 @@ type PromiseMethod<F> = F extends {
 type SpyApi<T> = { [K in keyof T]: PromiseMethod<T[K]> };
 type Fake = typeof source;
 type APIs = 'runtime' | 'tabs' | 'windows' | 'sessions' | 'bookmarks' | 'history' | 'topSites';
-export const fakeBrowser: Omit<Fake, APIs> & { [K in APIs]: SpyApi<Fake[K]> } = source;
+
+export function useFakeBrowser() {
+  const browser: Omit<Fake, APIs> & { [K in APIs]: SpyApi<Fake[K]> } = source;
+  beforeEach(() => browser.reset());
+  // WXT resets browser state but leaves Vitest's method replacements in place.
+  afterEach(() => vi.restoreAllMocks());
+  return browser;
+}
 
 export const tabDefaults = {
   active: false,

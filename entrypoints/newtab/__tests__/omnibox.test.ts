@@ -7,7 +7,7 @@ import {
   openOmniboxTarget,
   searchOmniboxEntries,
 } from '../../background/omnibox';
-import { bookmark, fakeBrowser, folder, mockTab, mockWindow, tabDefaults } from './fake-browser';
+import { bookmark, folder, mockTab, mockWindow, tabDefaults, useFakeBrowser } from './fake-browser';
 
 const mockSession = {
   lastModified: 1,
@@ -15,9 +15,7 @@ const mockSession = {
 };
 
 describe('omnibox', () => {
-  beforeEach(() => {
-    fakeBrowser.reset();
-  });
+  const fakeBrowser = useFakeBrowser();
 
   it('escapes XML special characters for Chrome omnibox descriptions', () => {
     expect(escapeOmniboxXml(`A & B <tag> "quoted" 'single'`)).toBe(

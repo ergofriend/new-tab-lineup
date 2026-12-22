@@ -1,15 +1,10 @@
 import { setImmediate } from 'node:timers/promises';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import background from '../../background/index';
 import * as omnibox from '../../background/omnibox';
-import { fakeBrowser } from './fake-browser';
+import { useFakeBrowser } from './fake-browser';
 
-beforeEach(() => {
-  fakeBrowser.reset();
-});
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+const fakeBrowser = useFakeBrowser();
 
 function setup() {
   const api = fakeBrowser.omnibox;

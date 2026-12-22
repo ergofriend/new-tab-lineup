@@ -2,10 +2,11 @@ import { signal } from '@preact/signals';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createBulkOpen, directLinks } from '../features/bookmarks/bulk-open';
 import type { Notices } from '../ui/actions';
-import { bookmark, fakeBrowser, folder, tabDefaults } from './fake-browser';
+import { bookmark, folder, tabDefaults, useFakeBrowser } from './fake-browser';
+
+const fakeBrowser = useFakeBrowser();
 
 beforeEach(() => {
-  fakeBrowser.reset();
   vi.useFakeTimers();
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('document', { activeElement: null });
@@ -14,7 +15,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 it.each(['unchanged', 'removed', 'stop'] as const)(
