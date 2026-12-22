@@ -1,7 +1,7 @@
 /* oxlint-disable no-await-in-loop -- Sequential browser interactions share a page. */
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, expect, type Page } from '@playwright/test';
+import { chromium, expect, type Locator, type Page } from '@playwright/test';
 import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
 import { changeSetting } from './e2e-settings.ts';
 import type {
@@ -756,6 +756,120 @@ for (const engine of engines) {
           await page.locator('#heading-card0').press('Shift+Tab');
           await expect(child).toBeFocused();
           await expect(child).toBeInViewport({ ratio: 0.98 });
+        },
+      );
+      await t.test(
+        'expanded folders virtualize whole rows and restore both scroll positions',
+        async () => {
+          await go('n=1284', 1440, 800);
+          const heading = page.locator('#heading-a');
+          const grid = page.locator('#members-expanded');
+          await page.locator('#members-a').evaluate((el) => {
+            el.scrollTop = 2400;
+          });
+          await heading.focus();
+          const y = await page.evaluate(() => scrollY);
+          await heading.press('Enter');
+          const overview = page.getByRole('button', { name: '一覧に戻る' });
+          await expect(overview).toBeFocused();
+          await expect(page.locator('#newtab')).toHaveJSProperty('inert', true);
+          await expect(page.getByRole('main')).toHaveCount(1);
+          await expect(page.getByRole('region', { name: '調査資料', exact: true })).toBeVisible();
+          await expect(grid.locator('li').first()).toHaveAttribute('aria-setsize', '1285');
+          await grid.evaluate((el) => {
+            el.scrollTop = 200 * el.firstElementChild!.clientHeight;
+          });
+          const checkReflow = async (anchor: Locator) => {
+            for (const [width, height, columns] of [
+              [1440, 800, 3],
+              [800, 800, 2],
+              [320, 800, 1],
+              [568, 320, 1],
+              [1440, 800, 3],
+            ]) {
+              await page.setViewportSize({ width, height });
+              await expect
+                .poll(() =>
+                  grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+                )
+                .toBe(columns);
+              await expect(anchor).toBeInViewport({ ratio: 0.98 });
+              expect(await grid.locator('li').count()).toBeLessThan(90);
+              for (const region of [grid, page.locator('#expanded-folder')])
+                expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+            }
+          };
+          await checkReflow(page.locator('#expanded-link-page-l600'));
+          await grid.press('End');
+          const last = page.locator('#expanded-child-child');
+          // Stacking the search field reduces the list height before the resize event.
+          await checkReflow(last);
+          const offset = await grid.evaluate((el) => el.scrollTop);
+          await last.press('Enter');
+          await expect(page.locator('#back-expanded')).toBeFocused();
+          await page.keyboard.press('ArrowLeft');
+          await expect(last).toBeFocused();
+          expect(await grid.evaluate((el) => el.scrollTop)).toBe(offset);
+          await last.press('Shift+Tab');
+          await expect(page.locator('#expanded-link-page-l1283')).toBeFocused();
+          await page.keyboard.press('Escape');
+          await expect(heading).toBeFocused();
+          expect(await scroll()).toBe(2400);
+          expect(await page.evaluate(() => scrollY)).toBe(y);
+        },
+      );
+      await t.test(
+        'folder search stays local, respects IME and disabled URLs, and follows sync',
+        async () => {
+          await go('english&n=1284');
+          await page.locator('#heading-a').click();
+          await page.keyboard.press('/');
+          const input = page.getByRole('searchbox', { name: 'Search this folder' });
+          const view = page.locator('#expanded-folder');
+          const grid = page.locator('#members-expanded');
+          await expect(input).toBeFocused();
+          await input.fill('資料 EXAMPLE.ORG/1234');
+          await expect(view.locator('.count')).toHaveText('1 item');
+          await expect(grid.locator('.item-title')).toHaveText('資料 1234');
+          await grid.locator('a').click({ modifiers: ['Control'] });
+          await expect.poll(calls).toEqual(['https://example.org/1234']);
+          await page.keyboard.press('Control+k');
+          await expect(input).toBeFocused();
+          await input.evaluate((el: HTMLInputElement) => {
+            el.value = '資料 1233';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(
+              new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+            );
+          });
+          await expect
+            .poll(calls)
+            .toEqual(['https://example.org/1234', 'https://example.org/1233']);
+          await input.fill('5000');
+          await expect(grid).toHaveText('No matches');
+          await input.fill('京都');
+          for (const key of ['Escape', 'Enter'])
+            await input.dispatchEvent('keydown', { key, isComposing: true });
+          await expect(input).toHaveValue('京都');
+          await input.press('Enter');
+          await expect(grid.locator('.item-title')).toHaveText('資料 5000');
+          await page.locator('#back-expanded').click();
+          await expect(input).toHaveValue('京都');
+          await expect(page.locator('#expanded-child-child')).toBeFocused();
+          await page.evaluate(() => {
+            window.fixture.root.children = [
+              { id: 'off', title: '京都', url: 'javascript:alert(1)' },
+            ];
+          });
+          await refresh();
+          await expect(grid.locator('a')).toHaveAttribute('aria-disabled', 'true');
+          await expect(grid.locator('a')).not.toHaveAttribute('href');
+          await grid.locator('a').click({ button: 'middle', force: true });
+          await input.press('Control+Enter');
+          await view.getByRole('button', { name: 'Back to overview' }).click();
+          await expect(page.locator('#heading-a')).toBeFocused();
+          await expect(page.locator('#search-input')).toHaveValue('');
+          expect(await calls()).toHaveLength(2);
         },
       );
       await t.test('virtual folders restore the last child for each legacy row limit', async () => {

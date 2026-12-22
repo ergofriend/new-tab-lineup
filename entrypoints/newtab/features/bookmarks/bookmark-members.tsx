@@ -1,5 +1,5 @@
 import { signal, useSignal } from '@preact/signals';
-import type { TargetedKeyboardEvent, RefObject } from 'preact';
+import type { TargetedKeyboardEvent, TargetedEvent, RefObject } from 'preact';
 import { flushSync, memo } from 'preact/compat';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { isFolder, type BookmarkNode, type BookmarkFolder } from '@/shared/browser/bookmarks';
@@ -25,15 +25,16 @@ interface Actions {
 // row so an unchanged bookmark can keep its rendered title, URL and favicon.
 const FolderButton = memo(function FolderButton({
   id,
+  prefix,
   title,
   enter,
-}: Pick<BookmarkFolder, 'id' | 'title'> & Pick<Actions, 'enter'>) {
+}: Pick<BookmarkFolder, 'id' | 'title'> & { prefix: string } & Pick<Actions, 'enter'>) {
   const name = folderName(title);
   const chars = Array.from(name);
   return (
     <button
       class="child-folder"
-      id={'child-' + id}
+      id={prefix + 'child-' + id}
       aria-label={name}
       title={name}
       onClick={() => enter(id)}
@@ -48,30 +49,40 @@ const FolderButton = memo(function FolderButton({
   );
 });
 
+export function openBookmark(
+  { title, url }: Pick<LinkNode, 'title' | 'url'>,
+  open: OpenEntry,
+  openInNewTab: boolean,
+) {
+  if (isNavigableUrl(url))
+    open({ kind: 'bookmark', title: title || formatHost(url), url }, { openInNewTab });
+}
+
 const BookmarkLink = memo(function BookmarkLink({
   id,
+  prefix,
   url,
   title: label,
   open,
-}: Pick<LinkNode, 'id' | 'title' | 'url'> & Pick<Actions, 'open'>) {
+}: Pick<LinkNode, 'id' | 'title' | 'url'> & { prefix: string } & Pick<Actions, 'open'>) {
   const title = label || formatHost(url);
-  const entry = { kind: 'bookmark', title, url } as const;
+  const entry = { title, url };
   const enabled = isNavigableUrl(url);
   return (
     <a
       class="saved-page-link"
-      id={'link-page-' + id}
+      id={prefix + 'link-page-' + id}
       href={enabled ? url : undefined}
       aria-disabled={enabled ? undefined : true}
       aria-description={url}
       onClick={(event) => {
         event.preventDefault();
-        if (enabled) open(entry, { openInNewTab: event.ctrlKey || event.metaKey });
+        openBookmark(entry, open, event.ctrlKey || event.metaKey);
       }}
       onAuxClick={(event) => {
         if (event.button !== 1) return;
         event.preventDefault();
-        if (enabled) open(entry, { openInNewTab: true });
+        openBookmark(entry, open, true);
       }}
     >
       <Favicon url={url} />
@@ -94,8 +105,9 @@ const loadRows = lazy(async () => {
   );
 });
 
-function useRows(list: RefObject<HTMLUListElement | null>, count: number) {
-  const adapter = count > inlineLimit ? virtualRows.value : null;
+function useRows(list: RefObject<HTMLUListElement | null>, length: number, columns: number) {
+  const count = Math.ceil(length / columns);
+  const adapter = length > inlineLimit ? virtualRows.value : null;
   const visible = useSignal<readonly number[]>();
   useLayoutEffect(() => {
     if (adapter === undefined) void loadRows();
@@ -131,6 +143,23 @@ function keyboardRows(entries: readonly FolderEntry[], active?: string) {
   return pinned;
 }
 
+// Keep whole grid rows mounted so CSS auto-placement and native Tab order agree.
+function rowIndexes(
+  visible: readonly number[],
+  pinned: readonly number[],
+  perRow: number,
+  length: number,
+) {
+  const rows = new Set(visible);
+  for (const index of pinned) rows.add(Math.floor(index / perRow));
+  const sorted = [...rows].toSorted((a, b) => a - b);
+  if (perRow === 1) return sorted;
+  return sorted.flatMap((row) => {
+    const start = row * perRow;
+    return Array.from({ length: Math.min(perRow, length - start) }, (_, i) => start + i);
+  });
+}
+
 function jump(event: TargetedKeyboardEvent<HTMLUListElement>) {
   if (
     event.target !== event.currentTarget ||
@@ -159,12 +188,28 @@ interface MembersProps extends Actions {
   returnTo?: string;
 }
 
-export function BookmarkMembers({ id, list, entries, open, enter, returnTo }: MembersProps) {
-  const top = useRef<HTMLButtonElement>(null);
-  const showTop = useSignal(false);
-  const scrolling = useSignal(false);
-  const timer = useRef<number>(0);
-  const { visible, busy } = useRows(list, entries.length);
+interface ListProps extends MembersProps {
+  columns?: number;
+  empty?: string;
+  scrolling?: boolean;
+  onScroll?: (event: TargetedEvent<HTMLUListElement>) => void;
+}
+
+export function MemberList({
+  id,
+  list,
+  entries,
+  open,
+  enter,
+  returnTo,
+  columns,
+  empty,
+  scrolling,
+  onScroll,
+}: ListProps) {
+  const perRow = columns ?? 1;
+  const prefix = columns ? 'expanded-' : '';
+  const { visible, busy } = useRows(list, entries.length, perRow);
   const focused = useSignal(returnTo);
   const virtual = visible !== null;
   const active = virtual ? focused.value : undefined;
@@ -172,21 +217,11 @@ export function BookmarkMembers({ id, list, entries, open, enter, returnTo }: Me
     () => (virtual ? keyboardRows(entries, active) : []),
     [virtual, active, entries],
   );
-  const indexes = visible ? [...new Set([...visible, ...pinned])].toSorted((a, b) => a - b) : null;
-
-  useLayoutEffect(() => {
-    const members = list.current;
-    if (!members) return undefined;
-    const stopWatching = watchList(members);
-    return () => {
-      stopWatching();
-      window.clearTimeout(timer.current);
-    };
-  }, [list]);
+  const indexes = visible ? rowIndexes(visible, pinned, perRow, entries.length) : null;
 
   function row(index: number, position: number) {
     const node = entries[index];
-    const skipped = indexes && position ? index - indexes[position - 1] - 1 : 0;
+    const skipped = indexes && position ? (index - indexes[position - 1] - 1) / perRow : 0;
     return (
       <li
         key={node.id}
@@ -199,13 +234,68 @@ export function BookmarkMembers({ id, list, entries, open, enter, returnTo }: Me
         }}
       >
         {isFolder(node) ? (
-          <FolderButton id={node.id} title={node.title} enter={enter} />
+          <FolderButton id={node.id} prefix={prefix} title={node.title} enter={enter} />
         ) : (
-          <BookmarkLink id={node.id} title={node.title} url={node.url} open={open} />
+          <BookmarkLink
+            id={node.id}
+            prefix={prefix}
+            title={node.title}
+            url={node.url}
+            open={open}
+          />
         )}
       </li>
     );
   }
+
+  const listClass = columns ? 'expanded-members' : 'saved-members';
+  return (
+    <ul
+      id={'members-' + id}
+      class={'item-list ' + listClass + (scrolling ? ' scrolling' : '')}
+      data-columns={columns}
+      tabIndex={0}
+      ref={list}
+      aria-labelledby={'heading-' + id}
+      aria-busy={busy || undefined}
+      style={columns ? { '--columns': perRow } : { '--item-count': String(entries.length) }}
+      onKeyDown={jump}
+      onFocusOut={({ currentTarget, relatedTarget }) => {
+        // Tab needs the next row to survive the blur of its neighbour.
+        if (
+          relatedTarget instanceof Node &&
+          relatedTarget !== currentTarget &&
+          currentTarget.contains(relatedTarget)
+        )
+          return;
+        focused.value = undefined;
+      }}
+      onScroll={onScroll}
+    >
+      {entries.length ? (
+        Array.from(indexes ?? entries.keys(), row)
+      ) : (
+        <li class="saved-members-empty">{empty ?? messages.value.bookmarks.empty}</li>
+      )}
+    </ul>
+  );
+}
+
+export function BookmarkMembers(props: MembersProps) {
+  const { id, list } = props;
+  const top = useRef<HTMLButtonElement>(null);
+  const showTop = useSignal(false);
+  const scrolling = useSignal(false);
+  const timer = useRef<number>(0);
+  useLayoutEffect(() => {
+    const members = list.current;
+    if (!members) return undefined;
+    const stopWatching = watchList(members);
+    return () => {
+      stopWatching();
+      window.clearTimeout(timer.current);
+    };
+  }, [list]);
 
   const label = messages.value.bookmarks.top;
   return (
@@ -232,25 +322,9 @@ export function BookmarkMembers({ id, list, entries, open, enter, returnTo }: Me
       >
         <BookmarkIcon name="top" />
       </button>
-      <ul
-        id={'members-' + id}
-        class={scrolling.value ? 'item-list saved-members scrolling' : 'item-list saved-members'}
-        tabIndex={0}
-        ref={list}
-        aria-labelledby={'heading-' + id}
-        aria-busy={busy || undefined}
-        style={{ '--item-count': String(entries.length) }}
-        onKeyDown={jump}
-        onFocusOut={({ currentTarget, relatedTarget }) => {
-          // Tab needs the next row to survive the blur of its neighbour.
-          if (
-            relatedTarget instanceof Node &&
-            relatedTarget !== currentTarget &&
-            currentTarget.contains(relatedTarget)
-          )
-            return;
-          focused.value = undefined;
-        }}
+      <MemberList
+        {...props}
+        scrolling={scrolling.value}
         onScroll={(event) => {
           const members = event.currentTarget;
           // A queued scroll may arrive after the user entered another folder.
@@ -267,13 +341,7 @@ export function BookmarkMembers({ id, list, entries, open, enter, returnTo }: Me
             scrolling.value = false;
           }, 800);
         }}
-      >
-        {entries.length ? (
-          Array.from(indexes ?? entries.keys(), row)
-        ) : (
-          <li class="saved-members-empty">{messages.value.bookmarks.empty}</li>
-        )}
-      </ul>
+      />
     </div>
   );
 }

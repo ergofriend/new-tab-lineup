@@ -1,14 +1,15 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { isFolder, resolveFolderPath, type BookmarkRoot } from '@/shared/browser/bookmarks';
+import { useMemo } from 'preact/hooks';
+import type { BookmarkRoot } from '@/shared/browser/bookmarks';
 import type { OpenEntry } from '../../ui/actions';
-import { revealFocus } from '../../ui/dom';
 import { folderName, messages } from '../../ui/language';
 import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
-import { BookmarkMembers, type FolderEntry } from './bookmark-members';
+import { BookmarkMembers } from './bookmark-members';
 import { CONFIRM_BULK_LINKS, MAX_BULK_LINKS, directLinks, type BulkOpen } from './bulk-open';
+import { useFolder } from './use-folder';
 
 interface CardProps {
+  expand: (path: string[]) => void;
   root: BookmarkRoot;
   open: OpenEntry;
   unavailable: boolean;
@@ -21,71 +22,16 @@ function bulkLabel(count: number) {
   return count > MAX_BULK_LINKS ? openFirst(MAX_BULK_LINKS, count) : open(count);
 }
 
-interface Step {
-  childId: string;
-  parentScroll: number;
-}
-
-function folderContents(root: BookmarkRoot, steps: readonly Step[]) {
-  const folders = resolveFolderPath(
-    root.folder,
-    steps.map(({ childId }) => childId),
-  );
-  const folder = folders[folders.length - 1];
-  const entries = folder.children.filter(
-    (node): node is FolderEntry => !!node.url || isFolder(node),
-  );
-  return { folders, folder, entries, links: directLinks(folder) };
-}
-
-export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardProps) {
-  const id = root.folder.id;
-  const list = useRef<HTMLUListElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const [steps, setSteps] = useState<readonly Step[]>([]);
-  const pending = useRef<{ childId?: string; scroll: number; focus: boolean } | null>(null);
-  // A new read can reuse a folder object whose children changed in place.
-  const { folders, folder, entries, links } = useMemo(
-    () => folderContents(root, steps),
-    [root, steps],
-  );
-  const depth = folders.length - 1;
+export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }: CardProps) {
+  const { folders, folder, depth, back, members } = useFolder(root);
+  const { id, entries } = members;
+  const links = useMemo(() => directLinks(folder), [root, folder]);
   const name = folderName(folder.title);
   const getPath = () =>
     [root.source, ...folders.map(({ title }) => folderName(title))]
       .filter((part) => part.trim())
       .join(' / ');
   const path = getPath();
-
-  const enter = useCallback((childId: string) => {
-    const parentScroll = list.current?.scrollTop ?? 0;
-    pending.current = { focus: true, scroll: 0 };
-    setSteps((previous) => [...previous, { childId, parentScroll }]);
-  }, []);
-
-  function back() {
-    const step = steps[depth - 1];
-    if (!step) return;
-    pending.current = { focus: true, childId: step.childId, scroll: step.parentScroll };
-    setSteps(steps.slice(0, depth - 1));
-  }
-
-  useLayoutEffect(() => {
-    if (depth < steps.length) {
-      // A background refresh must not move focus away from another control.
-      pending.current = { scroll: steps[depth].parentScroll, focus: false };
-      setSteps(steps.slice(0, depth));
-    }
-    const next = pending.current;
-    const members = list.current;
-    if (!next || !members) return;
-    pending.current = null;
-    members.scrollTop = next.scroll;
-    if (!next.focus) return;
-    const target = document.getElementById(next.childId ? 'child-' + next.childId : 'back-' + id);
-    const focus = target ?? heading.current;
-    if (focus) revealFocus(focus);
-  }, [depth, steps, id]);
 
   const action = bulkLabel(links.length);
   // Keep focus during a refresh. The action also guards against stale clicks.
@@ -115,22 +61,23 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
             <BookmarkIcon name="back" />
           </button>
         )}
-        <h3
-          class="category-title"
-          ref={heading}
-          id={'heading-' + id}
-          tabIndex={0}
-          aria-label={name}
-          aria-describedby={'page-count-' + id + ' path-' + id}
-        >
-          {!depth && <BookmarkIcon name="folder" />}
-          <span class="category-name">{name}</span>
-          <span class="count" id={'page-count-' + id}>
-            {messages.value.bookmarks.itemCount(entries.length)}
-          </span>
+        <h3 class="folder-heading">
+          <button
+            class="category-title"
+            id={'heading-' + id}
+            onClick={() => expand(folders.map((entry) => entry.id))}
+            aria-label={name}
+            aria-describedby={'page-count-' + id + ' heading-tip-' + id}
+          >
+            {!depth && <BookmarkIcon name="folder" />}
+            <span class="category-name">{name}</span>
+            <span class="count" id={'page-count-' + id}>
+              {messages.value.bookmarks.itemCount(entries.length)}
+            </span>
+          </button>
         </h3>
-        <span class="folder-path" id={'path-' + id}>
-          {path}
+        <span class="folder-path" id={'heading-tip-' + id}>
+          <span id={'path-' + id}>{path}</span> · {messages.value.bookmarks.expand}
         </span>
         <button
           id={'info-' + id}
@@ -155,15 +102,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
           <span>{action}</span>
         </button>
       </div>
-      <BookmarkMembers
-        key={folder.id}
-        id={id}
-        list={list}
-        entries={entries}
-        open={open}
-        enter={enter}
-        returnTo={pending.current?.childId}
-      />
+      <BookmarkMembers key={folder.id} {...members} open={open} />
     </div>
   );
 }

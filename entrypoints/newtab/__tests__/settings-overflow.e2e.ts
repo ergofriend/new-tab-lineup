@@ -135,6 +135,9 @@ for (const engine of engines) {
             expect(await positions()).toEqual(initial);
             await page.keyboard.press('Escape');
             await page.locator('#heading-1').click();
+            await expect(page.locator('#expanded-folder')).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#heading-1')).toBeFocused();
             await expect(page.locator('#members-1')).toBeVisible();
             expect(await positions()).toEqual(initial);
             await page.locator('#members-3 a').last().focus();

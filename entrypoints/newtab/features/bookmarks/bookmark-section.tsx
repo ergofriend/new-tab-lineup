@@ -72,6 +72,9 @@ class FolderList extends Component<ListProps> {
             bulk={bookmarks.bulk}
             unavailable={unavailable}
             showPath={showPath}
+            expand={(path) => {
+              bookmarks.expandedPath.value = path;
+            }}
           />
         ))}
         {!folders?.length && (folders || unavailable) && (

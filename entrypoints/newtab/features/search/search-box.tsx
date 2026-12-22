@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { getEntryIdentity } from '@/shared/entries';
 import { EntryRow, getSearchOptionId } from '../../ui/entry-row';
 import { messages } from '../../ui/language';
+import { SearchIcon } from '../../ui/search-icon';
 import type { Search } from './search-state';
 
 export function SearchBox({ search, children }: { search: Search; children: ComponentChildren }) {
@@ -22,21 +23,7 @@ export function SearchBox({ search, children }: { search: Search; children: Comp
           search.input.current?.focus();
         }}
       >
-        <svg
-          class="search-icon"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="8" />
-          <path d="m21 21-4.3-4.3" />
-        </svg>
+        <SearchIcon />
         {/* Preact requires a list prop for a combobox. Suggestions use our ARIA listbox. */}
         <input
           id="search-input"

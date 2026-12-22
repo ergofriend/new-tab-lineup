@@ -108,7 +108,7 @@ html {
 }
 
 /* The back-to-top button leaves a 14px gutter for the scrollbar. */
-:where(.dashboard-grid .item-list, .saved-members, #url-tooltip) {
+:where(.dashboard-grid .item-list, .saved-members, .expanded-members, #url-tooltip) {
   scrollbar-width: thin;
 }
 
@@ -123,7 +123,7 @@ html {
 
   /* Chromium ignores thumb styles when scrollbar-width is thin. */
   @supports selector(::-webkit-scrollbar) {
-    :where(.dashboard-grid .item-list, .saved-members, #url-tooltip) {
+    :where(.dashboard-grid .item-list, .saved-members, .expanded-members, #url-tooltip) {
       scrollbar-width: auto;
     }
 

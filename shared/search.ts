@@ -25,7 +25,10 @@ export function tokenizeQuery(rawQuery: string): string[] {
   return normalized.split(/\s+/);
 }
 
-export function matchesQuery(entry: UnifiedEntry, tokens: readonly string[]): boolean {
+export function matchesQuery(
+  entry: Pick<UnifiedEntry, 'title' | 'url'>,
+  tokens: readonly string[],
+): boolean {
   if (tokens.length === 0) return false;
   const titleLower = entry.title.toLowerCase();
   const urlLower = entry.url.toLowerCase();

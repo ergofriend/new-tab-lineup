@@ -1,4 +1,5 @@
 import { batch, computed, signal } from '@preact/signals';
+import { createRef } from 'preact';
 import { fetchBookmarks, onBookmarksChanged } from '@/shared/browser/bookmarks';
 import { bookmarkShortcut } from '@/shared/browser/runtime';
 import { createRequestGuard, debounce } from '@/shared/scheduling';
@@ -12,6 +13,8 @@ export function createBookmarks(toasts: Notices) {
   const data = signal<Awaited<ReturnType<typeof fetchBookmarks>>>();
   const status = signal<'pending' | 'ready' | 'failed'>('pending');
   const shortcut = signal('');
+  const expandedPath = signal<readonly string[]>();
+  const folderSearch = createRef<HTMLInputElement>();
   const bulk = createBulkOpen(
     toasts,
     computed(() => status.value === 'ready'),
@@ -49,6 +52,9 @@ export function createBookmarks(toasts: Notices) {
     }
     batch(() => {
       bulk.revalidate(next.folders);
+      const path = expandedPath.peek();
+      if (path && !next.folders.some(({ folder }) => folder.id === path[0]))
+        expandedPath.value = undefined;
       data.value = next;
       status.value = 'ready';
     });
@@ -67,6 +73,8 @@ export function createBookmarks(toasts: Notices) {
     bar: computed(() => data.value?.bookmarksBar ?? []),
     index: computed(() => data.value?.allBookmarks ?? []),
     shortcut,
+    expandedPath,
+    folderSearch,
     unavailable: computed(() => status.value === 'failed'),
     bulk,
     legacy,

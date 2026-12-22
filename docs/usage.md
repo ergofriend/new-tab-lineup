@@ -10,10 +10,11 @@ Type part of a title or URL. In the search box, use the up and down arrows to se
 
 Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
 
+- Select a folder name to fill the tab with up to three columns of bookmarks. Choose **Back to overview** or press Escape to return to your place in the original card.
 - Select a subfolder to browse it in place. Use the back arrow to return.
 - Hover over or focus the heading to see the full path. On touch screens, tap the information button.
 - Scroll inside a card. After one row, an up arrow appears in the lower right. It returns just that card to the top. With the list focused, press Home or End to jump to the first or last item.
-- Use the new tab search box to find bookmarks in long folders. Cards render a small set of rows at a time, so the browser’s Find command can miss entries outside that set.
+- In the expanded view, use **Search this folder** to filter the current level by title or URL. Press `/` to focus the search field. The main search box on the overview searches across folders. Both searches include bookmarks outside the visible rows, which the browser’s Find command can miss.
 
 ![Three bookmark folders with a back-to-top button on the first card](../store-assets/chrome/en/03-folders.png)
 
@@ -21,7 +22,7 @@ Manage bookmarks in your browser. The top bar shows individual bookmarks. Each f
 
 While the browser refreshes your bookmarks, the button is unavailable. If the selected links change during a refresh, New Tab Lineup stops opening further tabs.
 
-The extension opens web links, local files, and browser pages using `about:`, `chrome:`, `edge:`, or `brave:`. Bookmarks with other schemes remain visible in cards and on the top bar as disabled links. Search skips those bookmarks and history entries with unsupported schemes.
+The extension opens web links, local files, and browser pages using `about:`, `chrome:`, `edge:`, or `brave:`. Bookmarks with other schemes remain visible in cards and on the top bar as disabled links. The overview search skips those bookmarks and history entries with unsupported schemes.
 
 If the browser blocks a local file, select **Copy URL** in the notification to copy its address. If clipboard access is denied, focus the read-only field to select the addresses and copy them manually. Press Escape to dismiss it.
 
@@ -29,7 +30,7 @@ If the browser blocks a local file, select **Copy URL** in the notification to c
 
 - **Display language** switches all open New Tab Lineup pages between Japanese and English. Address bar suggestions follow the browser language.
 - **Theme** applies to all New Tab Lineup tabs in this browser profile. Choose Light, Dark, or Use system setting (the default).
-- **Show URLs** displays addresses under page titles. Hover to preview a hidden or truncated URL. Bookmarks on the top bar and keyboard focus always show the full URL. Press Escape to dismiss the preview.
+- **Show URLs** displays addresses under page titles on the overview. Expanded folders always show addresses. Hover to preview a hidden or truncated URL. Bookmarks on the top bar and keyboard focus always show the full URL. Press Escape to dismiss the preview.
 - Folder cards show 3, 5 (default), or 10 rows. Previous settings of 0 and All display 5 and 10 rows respectively.
 
 ## Previously saved folders

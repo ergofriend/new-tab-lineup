@@ -5,17 +5,24 @@ function inBookmarks(event: KeyboardEvent) {
   return event.target instanceof Element && !!event.target.closest('#saved-section');
 }
 
-export function bindPageShortcuts({ search, toasts }: Pick<Page, 'search' | 'toasts'>) {
+function canDismiss(event: KeyboardEvent) {
+  return (
+    event.key === 'Escape' &&
+    !event.defaultPrevented &&
+    !isComposing(event) &&
+    !document.querySelector('dialog[open]')
+  );
+}
+
+export function bindPageShortcuts({
+  search,
+  toasts,
+  bookmarks,
+}: Pick<Page, 'search' | 'toasts' | 'bookmarks'>) {
   // Let a preview consume Escape first. Search and notifications get the next
   // chance before the key reaches a nested bookmark folder.
   function handleEscape(event: KeyboardEvent) {
-    if (
-      event.key !== 'Escape' ||
-      event.defaultPrevented ||
-      isComposing(event) ||
-      document.querySelector('dialog[open]')
-    )
-      return;
+    if (!canDismiss(event)) return;
     if (toasts.cancelSwipe()) event.preventDefault();
     else if (search.input.current?.value && !inBookmarks(event) && !toasts.hasFocus()) {
       search.clear();
@@ -24,7 +31,7 @@ export function bindPageShortcuts({ search, toasts }: Pick<Page, 'search' | 'toa
   }
 
   function handleShortcuts(event: KeyboardEvent) {
-    const searchInput = search.input.current;
+    const searchInput = bookmarks.folderSearch.current ?? search.input.current;
     if (!searchInput || event.defaultPrevented) return;
     handleSearchShortcut(event, {
       searchInput,
@@ -33,6 +40,16 @@ export function bindPageShortcuts({ search, toasts }: Pick<Page, 'search' | 'toa
     });
   }
 
+  // The full-page Escape command also closes any URL preview inside it.
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (!bookmarks.expandedPath.peek() || !canDismiss(event) || toasts.hasFocus()) return;
+      event.preventDefault();
+      if (!toasts.cancelSwipe()) bookmarks.expandedPath.value = undefined;
+    },
+    { capture: true },
+  );
   document.addEventListener('keydown', handleEscape, { capture: true });
   document.addEventListener('keydown', handleShortcuts);
 }

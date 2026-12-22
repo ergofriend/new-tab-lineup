@@ -19,6 +19,13 @@
   padding-inline-start: 0;
 }
 
+.folder-heading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
 #saved-section .category-title {
   display: inline-flex;
   flex: 1;
@@ -92,7 +99,7 @@
   min-width: 44px;
   min-height: 44px;
 }
-#saved-section .folder-back + .category-title {
+#saved-section .folder-back + .folder-heading .category-title {
   margin-inline-start: -2px;
   padding-inline-start: 0;
 }
@@ -139,11 +146,14 @@
   visibility: hidden;
   pointer-events: none;
 }
-.category-title:focus-visible + .folder-path {
+.folder-heading:has(:focus-visible) + .folder-path {
   visibility: visible;
 }
 @media (hover: hover) {
-  .category-title:hover + .folder-path {
+  #saved-section .category-title:hover {
+    background: var(--surface-hover);
+  }
+  .folder-heading:hover + .folder-path {
     visibility: visible;
     transition: visibility 0s 450ms;
   }
