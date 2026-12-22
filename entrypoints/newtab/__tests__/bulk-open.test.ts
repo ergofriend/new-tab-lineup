@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createBulkOpen, directLinks } from '../features/bookmarks/bulk-open';
 import type { Notices } from '../ui/actions';
-import { fakeBrowser, tabDefaults } from './fake-browser';
+import { bookmark, fakeBrowser, folder, tabDefaults } from './fake-browser';
 
 beforeEach(() => {
   fakeBrowser.reset();
@@ -30,18 +30,11 @@ it.each(['unchanged', 'removed', 'stop'] as const)(
       },
       ready,
     );
-    const folder = {
-      id: 'docs',
-      title: 'Folder',
-      syncing: false,
-      children: Array.from({ length: 6 }, (_, i) => ({
-        id: String(i),
-        title: String(i),
-        syncing: false,
-        url: 'https://example.org/' + i,
-      })),
-    };
-    const opening = bulk.open([folder], () => folder.title, directLinks(folder));
+    const links = Array.from({ length: 6 }, (_, i) =>
+      bookmark(String(i), String(i), 'https://example.org/' + i),
+    );
+    const docs = folder('docs', links, 'Folder');
+    const opening = bulk.open([docs], () => docs.title, directLinks(docs));
     expect(create).toHaveBeenCalledTimes(5);
     ready.value = false;
     await vi.advanceTimersByTimeAsync(200);
@@ -51,8 +44,8 @@ it.each(['unchanged', 'removed', 'stop'] as const)(
     if (outcome === 'stop') {
       bulk.stop();
     } else {
-      if (outcome === 'removed') folder.children.pop();
-      bulk.revalidate([{ folder, source: 'Toolbar' }]);
+      if (outcome === 'removed') docs.children.pop();
+      bulk.revalidate([{ folder: docs, source: 'Toolbar' }]);
       ready.value = true;
     }
     await opening;

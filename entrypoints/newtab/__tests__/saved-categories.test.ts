@@ -8,7 +8,7 @@ import {
 import { bookmarkShortcut } from '@/shared/browser/runtime';
 import { loadLegacyFolders, deleteLegacyFolder } from '../features/bookmarks/legacy-storage';
 import { loadPageLimit, savePageLimit } from '../features/settings/page-limit';
-import { fakeBrowser } from './fake-browser';
+import { bookmark, fakeBrowser, folder } from './fake-browser';
 
 const getItem = vi.fn<(key: string) => string | null>();
 const setItem = vi.fn<(key: string, value: string) => void>();
@@ -186,14 +186,11 @@ it.each(['mac', 'win', 'linux'] as const)('shows the Firefox shortcut on %s', as
   expect(await bookmarkShortcut()).toBe(os === 'mac' ? '⌘ + Shift + O' : 'Ctrl + Shift + O');
 });
 
-function folder(id: string, children: BookmarkNode[] = []): BookmarkNode {
-  return { id, title: id, children, syncing: false };
-}
 it.each(['1', 'toolbar_____'])(
   'separates bar links, source folders and nested search for %s',
   async (id) => {
-    const link = { id: 'link', url: 'https://example.com/', title: 'Bar', syncing: false };
-    const deep = { ...link, id: 'deep', title: 'Deep', url: 'https://example.org/' };
+    const link = bookmark('link', 'Bar', 'https://example.com/');
+    const deep = bookmark('deep', 'Deep', 'https://example.org/');
     const tree = [
       folder('root', [
         folder('other', [folder('empty')]),
@@ -211,7 +208,7 @@ it.each(['1', 'toolbar_____'])(
   },
 );
 it('searches a deeply nested tree without recursive calls', () => {
-  let node: BookmarkNode = { id: 'end', title: 'end', url: 'https://example.org/', syncing: false };
+  let node: BookmarkNode = bookmark('end', 'end', 'https://example.org/');
   for (let i = 0; i < 12000; i++) node = folder(String(i), [node]);
   expect(flattenBookmarks([node])).toHaveLength(1);
 });

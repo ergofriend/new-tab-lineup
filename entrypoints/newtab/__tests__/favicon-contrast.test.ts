@@ -1,115 +1,49 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeFaviconPixels } from '../ui/favicon-contrast';
 
-type Rgba = readonly [number, number, number, number];
-
-function parseHex(hex: string, alpha = 255): Rgba {
-  const clean = hex.replace('#', '');
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean;
-  return [
-    Number.parseInt(full.slice(0, 2), 16),
-    Number.parseInt(full.slice(2, 4), 16),
-    Number.parseInt(full.slice(4, 6), 16),
-    alpha,
-  ];
-}
-
-function makeIconBuffer(
-  regions: readonly { count: number; color: Rgba }[],
-  totalPixels = 256,
-): Uint8ClampedArray {
-  const data = new Uint8ClampedArray(totalPixels * 4);
-  let offset = 0;
-  for (const region of regions) {
-    const [r, g, b, a] = region.color;
-    for (let i = 0; i < region.count && offset < totalPixels; i += 1) {
-      const idx = offset * 4;
-      data[idx] = r;
-      data[idx + 1] = g;
-      data[idx + 2] = b;
-      data[idx + 3] = a;
-      offset += 1;
-    }
-  }
-  return data;
+// Each six-digit RGB color fills a run of opaque pixels. Leave the rest transparent.
+function icon(...regions: [rgb: string, count: number][]) {
+  const pixels = new Uint8ClampedArray(16 * 16 * 4);
+  const rgba = regions.map(([rgb, count]) => (rgb + 'ff').repeat(count)).join('');
+  pixels.set(Uint8Array.fromHex(rgba));
+  return pixels;
 }
 
 describe('favicon-contrast', () => {
-  it('recognizes pure white icons', () => {
-    const data = makeIconBuffer([{ count: 120, color: parseHex('#fff') }]);
-    const tone = analyzeFaviconPixels(data);
-    expect(tone).toBe('light-mono');
-  });
-
-  it('recognizes very light gray (#e4e4e7) icons', () => {
-    const data = makeIconBuffer([{ count: 120, color: parseHex('#e4e4e7') }]);
-    const tone = analyzeFaviconPixels(data);
-    expect(tone).toBe('light-mono');
-  });
-
-  it('keeps mid-gray (#71717a) icons neutral', () => {
-    const data = makeIconBuffer([{ count: 120, color: parseHex('#71717a') }]);
-    const tone = analyzeFaviconPixels(data);
-    expect(tone).toBe('normal');
-  });
-
-  it('recognizes dark gray (#27272a) icons', () => {
-    const data = makeIconBuffer([{ count: 120, color: parseHex('#27272a') }]);
-    const tone = analyzeFaviconPixels(data);
-    expect(tone).toBe('dark-mono');
-  });
-
-  it('recognizes black (#000 / #18181b) icons', () => {
-    for (const hex of ['#000', '#18181b']) {
-      const data = makeIconBuffer([{ count: 120, color: parseHex(hex) }]);
-      const tone = analyzeFaviconPixels(data);
-      expect(tone).toBe('dark-mono');
+  it.each([
+    ['recognizes pure white icons', ['ffffff'], 'light-mono'],
+    ['recognizes very light gray (#e4e4e7) icons', ['e4e4e7'], 'light-mono'],
+    ['keeps mid-gray (#71717a) icons neutral', ['71717a'], 'normal'],
+    ['recognizes dark gray (#27272a) icons', ['27272a'], 'dark-mono'],
+    ['recognizes black (#000 / #18181b) icons', ['000000', '18181b'], 'dark-mono'],
+    [
+      'excludes pastel and lightly tinted icons in both modes',
+      ['fca5a5', 'bfdbfe', 'fef08a', 'dbeafe', 'eef2ff'],
+      'normal',
+    ],
+  ] as const)('%s', (_name, colors, tone) => {
+    for (const rgb of colors) {
+      expect(analyzeFaviconPixels(icon([rgb, 120]))).toBe(tone);
     }
   });
 
   it('excludes vibrant single-color and multi-color icons in both modes', () => {
-    const vibrant = makeIconBuffer([
-      { count: 30, color: parseHex('#ea4335') },
-      { count: 30, color: parseHex('#4285f4') },
-      { count: 30, color: parseHex('#fbbc05') },
-      { count: 30, color: parseHex('#34a853') },
-    ]);
-    const tone = analyzeFaviconPixels(vibrant);
-    expect(tone).toBe('normal');
-  });
-
-  it('excludes pastel and lightly tinted icons in both modes', () => {
-    for (const pastel of ['#fca5a5', '#bfdbfe', '#fef08a', '#dbeafe', '#eef2ff']) {
-      const data = makeIconBuffer([{ count: 120, color: parseHex(pastel) }]);
-      const tone = analyzeFaviconPixels(data);
-      expect(tone).toBe('normal');
+    const colors = ['ea4335', '4285f4', 'fbbc05', '34a853'];
+    for (const rgb of colors) {
+      expect(analyzeFaviconPixels(icon([rgb, 120]))).toBe('normal');
     }
+    const multicolor = icon(...colors.map((rgb): [string, number] => [rgb, 30]));
+    expect(analyzeFaviconPixels(multicolor)).toBe('normal');
   });
 
   it('excludes mixed-contrast icons such as black background with white text in both modes', () => {
-    const darkBgWhiteText = makeIconBuffer([
-      { count: 220, color: parseHex('#000000') },
-      { count: 36, color: parseHex('#ffffff') },
-    ]);
-    const toneDarkBg = analyzeFaviconPixels(darkBgWhiteText);
-    expect(toneDarkBg).toBe('normal');
-
-    const lightBgBlackText = makeIconBuffer([
-      { count: 220, color: parseHex('#ffffff') },
-      { count: 36, color: parseHex('#000000') },
-    ]);
-    const toneLightBg = analyzeFaviconPixels(lightBgBlackText);
-    expect(toneLightBg).toBe('normal');
+    const dark = icon(['000000', 220], ['ffffff', 36]);
+    const light = icon(['ffffff', 220], ['000000', 36]);
+    expect(analyzeFaviconPixels(dark)).toBe('normal');
+    expect(analyzeFaviconPixels(light)).toBe('normal');
   });
 
   it('returns normal for fully transparent images', () => {
-    const empty = new Uint8ClampedArray(256 * 4);
-    expect(analyzeFaviconPixels(empty)).toBe('normal');
+    expect(analyzeFaviconPixels(icon())).toBe('normal');
   });
 });

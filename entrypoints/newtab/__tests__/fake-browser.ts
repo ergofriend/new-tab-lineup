@@ -1,4 +1,5 @@
 import { fakeBrowser as source } from 'wxt/testing/fake-browser';
+import type { BookmarkFolder, BookmarkNode } from '@/shared/browser/bookmarks';
 
 // Vitest takes the last overload. WXT 0.21 puts the void callback signatures
 // last, including two for tabs.update. Select the Promise signature for spies.
@@ -30,3 +31,14 @@ export const tabDefaults = {
   selected: false,
   lastAccessed: 0,
 };
+
+export const mockTab = { ...tabDefaults, id: 1, active: true };
+export const mockWindow = { id: 1, focused: true, incognito: false, alwaysOnTop: false };
+
+export function bookmark(id: string, title: string, url: string) {
+  return { id, title, url, syncing: false } satisfies BookmarkNode;
+}
+
+export function folder(id: string, children: BookmarkNode[] = [], title = id): BookmarkFolder {
+  return { id, title, children, syncing: false };
+}

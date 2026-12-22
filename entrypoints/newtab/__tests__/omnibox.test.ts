@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Browser } from 'wxt/browser';
 import type { UnifiedEntry } from '@/shared/entries';
 import {
   escapeOmniboxXml,
@@ -8,38 +7,7 @@ import {
   openOmniboxTarget,
   searchOmniboxEntries,
 } from '../../background/omnibox';
-import { fakeBrowser, tabDefaults } from './fake-browser';
-
-function makeBookmarkNode(
-  node: Omit<Browser.bookmarks.BookmarkTreeNode, 'syncing' | 'children'> & {
-    children?: Browser.bookmarks.BookmarkTreeNode[];
-  },
-): Browser.bookmarks.BookmarkTreeNode {
-  return { syncing: false, ...node };
-}
-
-const mockTab = {
-  id: 1,
-  index: 0,
-  windowId: 1,
-  highlighted: false,
-  active: true,
-  pinned: false,
-  incognito: false,
-  frozen: false,
-  autoDiscardable: true,
-  discarded: false,
-  groupId: -1,
-  selected: false,
-  lastAccessed: 0,
-};
-
-const mockWindow = {
-  id: 1,
-  focused: true,
-  incognito: false,
-  alwaysOnTop: false,
-};
+import { bookmark, fakeBrowser, folder, mockTab, mockWindow, tabDefaults } from './fake-browser';
 
 const mockSession = {
   lastModified: 1,
@@ -139,11 +107,6 @@ describe('omnibox', () => {
         windowId: 2,
         title: 'Example Open Tab',
         url: 'https://example.com/',
-        active: false,
-        highlighted: false,
-        incognito: false,
-        index: 0,
-        pinned: false,
       },
     ]);
     vi.spyOn(fakeBrowser.sessions, 'getRecentlyClosed').mockResolvedValue([
@@ -151,12 +114,6 @@ describe('omnibox', () => {
         lastModified: 2,
         tab: {
           ...tabDefaults,
-          active: false,
-          highlighted: false,
-          incognito: false,
-          index: 0,
-          pinned: false,
-          windowId: 1,
           title: 'Example Closed Dup',
           url: 'https://example.com',
           sessionId: 's-dup',
@@ -166,38 +123,21 @@ describe('omnibox', () => {
         lastModified: 1,
         tab: {
           ...tabDefaults,
-          active: false,
-          highlighted: false,
-          incognito: false,
-          index: 0,
-          pinned: false,
-          windowId: 1,
           title: 'Example Closed Unique',
           url: 'https://example.com/closed',
           sessionId: 's-unique',
         },
       },
     ]);
-    vi.spyOn(fakeBrowser.bookmarks, 'getTree').mockResolvedValue([
-      makeBookmarkNode({
-        id: '0',
-        title: '',
-        children: [
-          makeBookmarkNode({
-            id: '1',
-            title: 'Bar',
-            children: [
-              makeBookmarkNode({ id: '10', title: 'Example BM Dup', url: 'https://example.com/' }),
-              makeBookmarkNode({
-                id: '11',
-                title: 'Example BM Unique',
-                url: 'https://example.com/bm',
-              }),
-            ],
-          }),
-        ],
-      }),
-    ]);
+    const bar = folder(
+      '1',
+      [
+        bookmark('10', 'Example BM Dup', 'https://example.com/'),
+        bookmark('11', 'Example BM Unique', 'https://example.com/bm'),
+      ],
+      'Bar',
+    );
+    vi.spyOn(fakeBrowser.bookmarks, 'getTree').mockResolvedValue([folder('0', [bar], '')]);
     vi.spyOn(fakeBrowser.history, 'search').mockResolvedValue([
       { id: 'h1', title: 'Example Hist Dup', url: 'https://example.com/bm' },
       { id: 'h2', title: 'Example Hist 1', url: 'https://example.com/hist-1' },
@@ -217,7 +157,7 @@ describe('omnibox', () => {
     vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([]);
     vi.spyOn(fakeBrowser.sessions, 'getRecentlyClosed').mockResolvedValue([]);
     vi.spyOn(fakeBrowser.bookmarks, 'getTree').mockResolvedValue([
-      makeBookmarkNode({ id: '1', title: 'Guide', url: 'data:text/plain,guide' }),
+      bookmark('1', 'Guide', 'data:text/plain,guide'),
     ]);
     vi.spyOn(fakeBrowser.history, 'search').mockResolvedValue([
       { id: '2', title: 'Guide', url: 'unsupported:guide' },

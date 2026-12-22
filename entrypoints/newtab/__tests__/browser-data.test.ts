@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Browser } from 'wxt/browser';
 import {
   extractBookmarksBar,
   flattenBookmarks,
@@ -11,15 +10,7 @@ import { getDisplayLanguage, isNewTabUrl } from '@/shared/browser/runtime';
 import { fetchClosedTabs, onTabActivity } from '@/shared/browser/tabs';
 import { formatHost, isFileUrl, isHttpUrl, isNavigableUrl } from '@/shared/urls';
 import { displayLanguage, setLanguage } from '../ui/language';
-import { fakeBrowser, tabDefaults } from './fake-browser';
-
-function makeBookmarkNode(
-  node: Omit<Browser.bookmarks.BookmarkTreeNode, 'syncing' | 'children'> & {
-    children?: Browser.bookmarks.BookmarkTreeNode[];
-  },
-): Browser.bookmarks.BookmarkTreeNode {
-  return { syncing: false, ...node };
-}
+import { bookmark, fakeBrowser, folder, mockTab, mockWindow, tabDefaults } from './fake-browser';
 
 describe('browser-data', () => {
   beforeEach(() => {
@@ -30,8 +21,6 @@ describe('browser-data', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
-
-  const mockTab = { ...tabDefaults, id: 1, active: true };
 
   it.each([
     ['ja', 'ja'],
@@ -136,9 +125,9 @@ describe('browser-data', () => {
     async (url) => {
       const update = vi.spyOn(fakeBrowser.tabs, 'update');
       const create = vi.spyOn(fakeBrowser.tabs, 'create');
-      const bookmark = { kind: 'bookmark', title: 'Example', url } as const;
-      expect(await openEntry(bookmark)).toEqual({ ok: false, reason: 'failed' });
-      expect(await openEntry(bookmark, { openInNewTab: true })).toEqual({
+      const entry = { kind: 'bookmark', title: 'Example', url } as const;
+      expect(await openEntry(entry)).toEqual({ ok: false, reason: 'failed' });
+      expect(await openEntry(entry, { openInNewTab: true })).toEqual({
         ok: false,
         reason: 'failed',
       });
@@ -192,9 +181,9 @@ describe('browser-data', () => {
   });
 
   it('stops at the nearest surviving parent if a folder moved or became a link', () => {
-    const link = makeBookmarkNode({ id: 'link', title: 'Site', url: 'https://example.org' });
-    const nested = { id: 'nested', title: 'Nested', syncing: false, children: [link] };
-    const root = { id: 'root', title: 'Root', syncing: false, children: [nested] };
+    const link = bookmark('link', 'Site', 'https://example.org');
+    const nested = folder('nested', [link], 'Nested');
+    const root = folder('root', [nested], 'Root');
     expect(resolveFolderPath(root, [])).toEqual([root]);
     expect(resolveFolderPath(root, ['nested'])).toEqual([root, nested]);
     expect(resolveFolderPath(root, ['lost', 'nested'])).toEqual([root]);
@@ -202,26 +191,15 @@ describe('browser-data', () => {
   });
 
   it('flattens nested bookmarks and falls back to host for untitled entries', () => {
-    const tree: Browser.bookmarks.BookmarkTreeNode[] = [
-      makeBookmarkNode({
-        id: '0',
-        title: '',
-        children: [
-          makeBookmarkNode({
-            id: '1',
-            title: 'Bookmarks Bar',
-            children: [
-              makeBookmarkNode({ id: '10', title: 'GitHub', url: 'https://github.com/' }),
-              makeBookmarkNode({
-                id: '11',
-                title: 'Nested',
-                children: [makeBookmarkNode({ id: '12', title: '', url: 'https://wxt.dev/guide' })],
-              }),
-            ],
-          }),
-        ],
-      }),
-    ];
+    const bar = folder(
+      '1',
+      [
+        bookmark('10', 'GitHub', 'https://github.com/'),
+        folder('11', [bookmark('12', '', 'https://wxt.dev/guide')], 'Nested'),
+      ],
+      'Bookmarks Bar',
+    );
+    const tree = [folder('0', [bar], '')];
 
     expect(flattenBookmarks(tree)).toEqual([
       { kind: 'bookmark', title: 'GitHub', url: 'https://github.com/' },
@@ -230,23 +208,13 @@ describe('browser-data', () => {
   });
 
   it('extracts bookmarks bar items across Chrome and Firefox trees and skips folders', () => {
-    const firefoxTree: Browser.bookmarks.BookmarkTreeNode[] = [
-      makeBookmarkNode({
-        id: 'root________',
-        title: '',
-        children: [
-          makeBookmarkNode({ id: 'menu________', title: 'Bookmarks Menu', children: [] }),
-          makeBookmarkNode({
-            id: 'toolbar_____',
-            title: 'Bookmarks Toolbar',
-            children: [
-              makeBookmarkNode({ id: 'f1', title: 'Folder', children: [] }),
-              makeBookmarkNode({ id: 'b1', title: 'MDN', url: 'https://developer.mozilla.org/' }),
-            ],
-          }),
-        ],
-      }),
-    ];
+    const menu = folder('menu________', [], 'Bookmarks Menu');
+    const toolbar = folder(
+      'toolbar_____',
+      [folder('f1', [], 'Folder'), bookmark('b1', 'MDN', 'https://developer.mozilla.org/')],
+      'Bookmarks Toolbar',
+    );
+    const firefoxTree = [folder('root________', [menu, toolbar], '')];
 
     expect(extractBookmarksBar(firefoxTree)).toEqual([
       { id: 'b1', title: 'MDN', url: 'https://developer.mozilla.org/' },
@@ -330,12 +298,11 @@ describe('browser-data', () => {
   });
 
   describe('openEntry', () => {
-    const mockWindow = {
-      id: 1,
-      focused: true,
-      incognito: false,
-      alwaysOnTop: false,
-    };
+    const localDoc = {
+      kind: 'bookmark',
+      title: 'Local Doc',
+      url: 'file:///C:/docs/index.html',
+    } as const;
 
     it('reports tab activation independently of window focus', async () => {
       const entry = {
@@ -364,29 +331,11 @@ describe('browser-data', () => {
       const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
       const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
 
-      expect(
-        await openEntry({
-          kind: 'bookmark',
-          title: 'Local Doc',
-          url: 'file:///C:/docs/index.html',
-        }),
-      ).toEqual({ ok: true });
-      expect(updateTab).toHaveBeenCalledWith({ url: 'file:///C:/docs/index.html' });
-
-      expect(
-        await openEntry(
-          {
-            kind: 'history',
-            title: 'Local PDF',
-            url: 'file:///C:/docs/spec.pdf',
-          },
-          { openInNewTab: true },
-        ),
-      ).toEqual({ ok: true });
-      expect(createTab).toHaveBeenCalledWith({
-        url: 'file:///C:/docs/spec.pdf',
-        active: false,
-      });
+      const pdf = { kind: 'history', title: 'Local PDF', url: 'file:///C:/docs/spec.pdf' } as const;
+      expect(await openEntry(localDoc)).toEqual({ ok: true });
+      expect(updateTab).toHaveBeenCalledWith({ url: localDoc.url });
+      expect(await openEntry(pdf, { openInNewTab: true })).toEqual({ ok: true });
+      expect(createTab).toHaveBeenCalledWith({ url: pdf.url, active: false });
     });
 
     it('returns file-url-blocked when the browser rejects file:// navigation', async () => {
@@ -398,51 +347,22 @@ describe('browser-data', () => {
         new Error('Cannot navigate to a file URL without local file access.'),
       );
 
-      expect(
-        await openEntry({
-          kind: 'bookmark',
-          title: 'Local Doc',
-          url: 'file:///C:/docs/index.html',
-        }),
-      ).toEqual({ ok: false, reason: 'file-url-blocked' });
-
-      expect(
-        await openEntry(
-          {
-            kind: 'top',
-            title: 'Local Doc',
-            url: 'file:///C:/docs/index.html',
-          },
-          { openInNewTab: true },
-        ),
-      ).toEqual({ ok: false, reason: 'file-url-blocked' });
+      const blocked = { ok: false, reason: 'file-url-blocked' };
+      expect(await openEntry(localDoc)).toEqual(blocked);
+      expect(await openEntry({ ...localDoc, kind: 'top' }, { openInNewTab: true })).toEqual(
+        blocked,
+      );
     });
 
     it('switches to an already open tab matching a file:// URL before calling tabs.update/create with url', async () => {
       vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([
-        {
-          ...mockTab,
-          id: 77,
-          windowId: 5,
-          title: 'Local Doc',
-          url: 'file:///C:/docs/index.html',
-        },
+        { ...mockTab, id: 77, windowId: 5, title: localDoc.title, url: localDoc.url },
       ]);
       const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
       const updateWindow = vi.spyOn(fakeBrowser.windows, 'update').mockResolvedValue(mockWindow);
       const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockResolvedValue(mockTab);
 
-      expect(
-        await openEntry(
-          {
-            kind: 'bookmark',
-            title: 'Local Doc',
-            url: 'file:///C:/docs/index.html',
-          },
-          { openInNewTab: true },
-        ),
-      ).toEqual({ ok: true });
-
+      expect(await openEntry(localDoc, { openInNewTab: true })).toEqual({ ok: true });
       expect(updateTab).toHaveBeenCalledWith(77, { active: true });
       expect(updateWindow).toHaveBeenCalledWith(5, { focused: true });
       expect(createTab).not.toHaveBeenCalled();
@@ -475,26 +395,14 @@ describe('browser-data', () => {
       const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
       const createTab = vi.spyOn(fakeBrowser.tabs, 'create').mockRejectedValue(new Error('Failed'));
 
-      expect(
-        await openEntry({
-          kind: 'bookmark',
-          title: 'Example',
-          url: 'https://example.com/',
-        }),
-      ).toEqual({ ok: true });
-      expect(updateTab).toHaveBeenCalledWith({ url: 'https://example.com/' });
-
-      expect(
-        await openEntry(
-          {
-            kind: 'bookmark',
-            title: 'Example',
-            url: 'https://example.com/',
-          },
-          { openInNewTab: true },
-        ),
-      ).toEqual({ ok: false, reason: 'failed' });
-      expect(createTab).toHaveBeenCalledWith({ url: 'https://example.com/', active: false });
+      const entry = { kind: 'bookmark', title: 'Example', url: 'https://example.com/' } as const;
+      expect(await openEntry(entry)).toEqual({ ok: true });
+      expect(updateTab).toHaveBeenCalledWith({ url: entry.url });
+      expect(await openEntry(entry, { openInNewTab: true })).toEqual({
+        ok: false,
+        reason: 'failed',
+      });
+      expect(createTab).toHaveBeenCalledWith({ url: entry.url, active: false });
     });
 
     it('returns failed (not file-url-blocked) when switching to a stale open file:// tab fails', async () => {
