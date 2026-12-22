@@ -15,6 +15,7 @@ declare const window: Window & {
   copied: string[];
   opened: string[];
   denyCopy: boolean;
+  delayCopy: boolean;
   finishCopy?: () => void;
 };
 
@@ -51,11 +52,12 @@ function seed({ api, tree }: Demo) {
   Object.defineProperty(navigator, 'clipboard', {
     value: {
       async writeText(text: string) {
-        if (window.denyCopy) throw new Error('Clipboard access denied');
-        if (window.finishCopy)
+        const denied = window.denyCopy;
+        if (window.delayCopy)
           await new Promise<void>((resolve) => {
             window.finishCopy = resolve;
           });
+        if (denied) throw new Error('Clipboard access denied');
         window.copied.push(text);
       },
     },
@@ -165,7 +167,7 @@ for (const engine of engines) {
     );
 
     await t.test(
-      'copies only after user action, reports denial, and updates language in place',
+      'reports denial, keeps the latest copy result, and updates language in place',
       () =>
         run(async (page) => {
           await page.locator('#link-page-a').click();
@@ -187,13 +189,20 @@ for (const engine of engines) {
               el.value.slice(el.selectionStart, el.selectionEnd),
             ),
           ).toBe('file:///a.txt');
+          // The denied request completes after a successful retry.
           await page.evaluate(() => {
+            window.delayCopy = true;
+          });
+          await copy.click();
+          await page.evaluate(() => {
+            window.delayCopy = false;
             window.denyCopy = false;
           });
           await copy.click();
           await expect(copy).toHaveText('コピー済み');
           await expect(source).toHaveCount(0);
           expect(await page.evaluate(() => window.copied)).toEqual(['file:///a.txt']);
+          await page.evaluate(() => window.finishCopy!());
           await page.locator('#open-settings').click();
           await page.locator('#ui-language').click();
           await page.locator('#ui-language-menu [value=en]').click();
@@ -344,7 +353,7 @@ for (const engine of engines) {
     await t.test('ignores a late clipboard response after dismissal', () =>
       run(async (page) => {
         await page.evaluate(() => {
-          window.finishCopy = () => {};
+          window.delayCopy = true;
         });
         await page.locator('#link-page-a').click();
         await page.locator('.toast-action-btn').click();

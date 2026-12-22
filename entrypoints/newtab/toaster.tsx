@@ -34,13 +34,16 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
   async function copy(id: number) {
     const notice = active.get(id);
     if (notice?.kind !== 'file') return;
+    // A retry or dismissal supersedes any clipboard request still in flight.
+    const attempt = { ...notice };
+    active.set(id, attempt);
     try {
-      await navigator.clipboard.writeText(notice.urls.join('\n'));
-      notice.copied = true;
+      await navigator.clipboard.writeText(attempt.urls.join('\n'));
+      attempt.copied = true;
     } catch {
-      notice.copied = false;
+      attempt.copied = false;
     }
-    if (active.get(id) === notice) publish(id);
+    if (active.get(id) === attempt) publish(id);
   }
 
   // Sonner keeps dismissed toasts in memory. Resolve private file paths only while active.
