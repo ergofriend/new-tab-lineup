@@ -63,3 +63,29 @@ it('uses only the newest suggestions and consumes them once', async () => {
   enter(match.url, 'currentTab');
   expect(open).toHaveBeenLastCalledWith(match.url, 'currentTab', []);
 });
+
+it('discards suggestions if the browser has already closed the input session', async () => {
+  const { change, enter, search, open } = setup();
+  search.mockResolvedValueOnce([match]);
+  const suggest = vi.fn<() => void>(() => {
+    throw new Error('Input session ended');
+  });
+  change('Doc', suggest);
+  await setImmediate();
+  expect(suggest).toHaveBeenCalledOnce();
+  enter(match.url, 'currentTab');
+  expect(open).toHaveBeenCalledWith(match.url, 'currentTab', []);
+});
+
+it('clears the last suggestions after a search fails', async () => {
+  const { change, enter, search, open } = setup();
+  search.mockResolvedValueOnce([match]).mockRejectedValueOnce(new Error('Search failed'));
+  const suggest = vi.fn<() => void>();
+  change('Doc', suggest);
+  await setImmediate();
+  change('Docs', suggest);
+  await setImmediate();
+  expect(suggest).toHaveBeenLastCalledWith([]);
+  enter(match.url, 'currentTab');
+  expect(open).toHaveBeenCalledWith(match.url, 'currentTab', []);
+});

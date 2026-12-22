@@ -28,7 +28,12 @@ export default defineBackground(() => {
     const entries = await searchOmniboxEntries(text).catch(() => []);
     if (!isCurrent()) return;
     lastSuggestions = entries;
-    suggest(entries.map((entry) => formatOmniboxSuggestion(entry, { language })));
+    try {
+      suggest(entries.map((entry) => formatOmniboxSuggestion(entry, { language })));
+    } catch {
+      // The browser may have closed the session. Do not retry the expired callback.
+      if (isCurrent()) resetSuggestions();
+    }
   }
 
   function resetSuggestions() {
