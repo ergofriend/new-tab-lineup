@@ -137,6 +137,13 @@ for (const engine of engines) {
               el.dispatchEvent(new MouseEvent('click', { shiftKey: true, cancelable: true })),
             ),
           ).toBe(true);
+          const search = page.locator('#search-input');
+          await search.fill('example');
+          await expect(page.locator('#search-results-list .item-title')).toHaveText(['Site']);
+          await search.press('Enter');
+          await expect
+            .poll(() => page.evaluate(() => window.opened.at(-1)))
+            .toBe('https://example.org');
         }),
     );
 

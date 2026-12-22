@@ -97,6 +97,16 @@ describe('browser-data', () => {
     }
   });
 
+  it('keeps unsupported destinations out of the top sites list', async () => {
+    vi.spyOn(fakeBrowser.topSites, 'get').mockResolvedValue([
+      { title: 'Unavailable', url: 'data:text/plain,example' },
+      { title: 'Example', url: 'https://example.com/' },
+    ]);
+    expect(await fetchTopSites(1)).toEqual([
+      { kind: 'top', title: 'Example', url: 'https://example.com/' },
+    ]);
+  });
+
   it('validates http and https schemes only', () => {
     expect(isHttpUrl('https://example.com')).toBe(true);
     expect(isHttpUrl('http://localhost:3000')).toBe(true);

@@ -191,6 +191,22 @@ describe('omnibox', () => {
     ]);
   });
 
+  it('skips unsupported bookmark and history links before applying the suggestion limit', async () => {
+    vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([]);
+    vi.spyOn(fakeBrowser.sessions, 'getRecentlyClosed').mockResolvedValue([]);
+    vi.spyOn(fakeBrowser.bookmarks, 'getTree').mockResolvedValue([
+      makeBookmarkNode({ id: '1', title: 'Guide', url: 'data:text/plain,guide' }),
+    ]);
+    vi.spyOn(fakeBrowser.history, 'search').mockResolvedValue([
+      { id: '2', title: 'Guide', url: 'unsupported:guide' },
+      { id: '3', title: 'Guide', url: 'https://example.com/guide' },
+    ]);
+    const update = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
+
+    expect(await openOmniboxTarget('guide', 'currentTab')).toBe(true);
+    expect(update).toHaveBeenCalledWith({ url: 'https://example.com/guide' });
+  });
+
   it('switches to an existing open tab and focuses its window when selected', async () => {
     const updateTab = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue(mockTab);
     const updateWindow = vi.spyOn(fakeBrowser.windows, 'update').mockResolvedValue(mockWindow);

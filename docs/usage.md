@@ -18,7 +18,9 @@ Manage bookmarks in your browser. The top bar shows individual bookmarks. Each f
 
 **Open direct links** opens up to 50 links in bookmark order, five at a time. It includes links outside the visible rows and skips subfolders. With 10 or more links, you can confirm or cancel first. Stopping leaves any tabs already opened in place.
 
-The extension opens web links, local files, and browser pages using `about:`, `chrome:`, `edge:`, or `brave:`. Other schemes stay visible in bookmark cards but are skipped when opening links. If the browser blocks a local file, select **Copy URL** in the notification to copy its address. If clipboard access is denied, focus the read-only field to select the addresses and copy them manually. Press Escape to dismiss it.
+The extension opens web links, local files, and browser pages using `about:`, `chrome:`, `edge:`, or `brave:`. Bookmarks with other schemes remain visible in cards and on the top bar as disabled links. Search skips those bookmarks and history entries with unsupported schemes.
+
+If the browser blocks a local file, select **Copy URL** in the notification to copy its address. If clipboard access is denied, focus the read-only field to select the addresses and copy them manually. Press Escape to dismiss it.
 
 ## Display settings
 

@@ -130,7 +130,8 @@ export function flattenBookmarks(nodes: readonly BookmarkNode[]): BookmarkEntry[
   const entries: BookmarkEntry[] = [];
   while (stack.length) {
     const node = stack.pop()!;
-    if (node.url)
+    // Only the search index excludes blocked links. Cards and the bar still show them.
+    if (node.url && isNavigableUrl(node.url))
       entries.push({ kind: 'bookmark', title: node.title || formatHost(node.url), url: node.url });
     else if (node.children) {
       for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
@@ -240,11 +241,14 @@ export async function fetchTopSites(limit = 12): Promise<TopSiteEntry[]> {
   const sites = supportsTopSitesLimit()
     ? await firefoxTopSites.get({ limit })
     : await browser.topSites.get();
-  return sites.slice(0, limit).map((site) => ({
-    kind: 'top',
-    title: site.title || formatHost(site.url),
-    url: site.url,
-  }));
+  return sites
+    .filter((site) => isNavigableUrl(site.url))
+    .slice(0, limit)
+    .map((site) => ({
+      kind: 'top',
+      title: site.title || formatHost(site.url),
+      url: site.url,
+    }));
 }
 
 export async function fetchBookmarks() {
@@ -276,7 +280,7 @@ export async function searchHistory(query: string, maxResults = 15): Promise<His
 
     const entries: HistoryEntry[] = [];
     for (const item of items) {
-      if (!item.url) continue;
+      if (!item.url || !isNavigableUrl(item.url)) continue;
       entries.push({
         kind: 'history',
         title: item.title || formatHost(item.url),
