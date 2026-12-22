@@ -6,7 +6,7 @@ import { isFolder, type BookmarkNode, type BookmarkFolder } from '@/shared/brows
 import { formatHost, isNavigableUrl } from '@/shared/urls';
 import type { OpenEntry } from '../../ui/actions';
 import { Favicon } from '../../ui/favicon';
-import { folderName, t } from '../../ui/language';
+import { folderName, messages } from '../../ui/language';
 import { watchList } from '../../ui/scroll-shadows';
 import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
@@ -158,7 +158,7 @@ export function BookmarkMembers({ id, list, entries, open, enter, onRowsReady }:
     return () => cancelAnimationFrame(frame);
   }, [busy, visible, batches.length, onRowsReady]);
 
-  const label = t('先頭に戻る', 'Back to top');
+  const label = messages.value.bookmarks.top;
   return (
     <div class="folder-body">
       <button
@@ -212,7 +212,7 @@ export function BookmarkMembers({ id, list, entries, open, enter, onRowsReady }:
         {entries.length ? (
           batches.slice(0, visible)
         ) : (
-          <li class="saved-members-empty">{t('このフォルダーは空です', 'This folder is empty')}</li>
+          <li class="saved-members-empty">{messages.value.bookmarks.empty}</li>
         )}
       </ul>
     </div>

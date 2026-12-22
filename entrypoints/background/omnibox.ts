@@ -1,23 +1,16 @@
 import { browser, type Browser } from 'wxt/browser';
 import { fetchBookmarkIndex } from '@/shared/browser/bookmarks';
 import { searchHistory } from '@/shared/browser/history';
-import { type Language, getDisplayLanguage } from '@/shared/browser/runtime';
+import { getDisplayLanguage } from '@/shared/browser/runtime';
 import { activateOpenTab, fetchClosedTabs, fetchOpenTabs } from '@/shared/browser/tabs';
-import type { EntryKind, UnifiedEntry } from '@/shared/entries';
+import type { UnifiedEntry } from '@/shared/entries';
+import { searchMessages, type Language } from '@/shared/i18n';
 import { buildUnifiedSearchResults } from '@/shared/search';
 import { normalizeDedupUrl, formatHost, isNavigableUrl } from '@/shared/urls';
 
 type OmniboxDisposition = 'currentTab' | 'newForegroundTab' | 'newBackgroundTab';
 
 const OMNIBOX_MAX_RESULTS = 6;
-
-const KIND_LABELS: Record<EntryKind, { ja: string; en: string }> = {
-  tab: { ja: 'タブ', en: 'Tab' },
-  closed: { ja: '最近閉じたタブ', en: 'Closed' },
-  bookmark: { ja: 'ブックマーク', en: 'Bookmark' },
-  history: { ja: '履歴', en: 'History' },
-  top: { ja: 'よく見るサイト', en: 'Top' },
-};
 
 export function escapeOmniboxXml(value: string): string {
   return value
@@ -41,17 +34,9 @@ export function getOmniboxDefaultSuggestion(
   const supportsXml = options.supportsXmlMarkup ?? supportsOmniboxXmlMarkup();
   const language = options.language ?? getDisplayLanguage(null);
 
-  if (supportsXml) {
-    return {
-      description:
-        language === 'en'
-          ? 'Search tabs, bookmarks, and history: <match>%s</match>'
-          : 'タブ・ブックマーク・履歴を検索: <match>%s</match>',
-    };
-  }
+  const label = searchMessages[language].omnibox;
   return {
-    description:
-      language === 'en' ? 'Search tabs, bookmarks, and history' : 'タブ・ブックマーク・履歴を検索',
+    description: supportsXml ? escapeOmniboxXml(label) + ': <match>%s</match>' : label,
   };
 }
 
@@ -61,7 +46,7 @@ export function formatOmniboxSuggestion(
 ): Browser.omnibox.SuggestResult {
   const supportsXml = options.supportsXmlMarkup ?? supportsOmniboxXmlMarkup();
   const language = options.language ?? getDisplayLanguage(null);
-  const label = KIND_LABELS[entry.kind][language];
+  const label = searchMessages[language].kinds[entry.kind];
   const host = formatHost(entry.url);
 
   const description = supportsXml

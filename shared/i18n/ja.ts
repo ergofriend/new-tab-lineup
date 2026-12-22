@@ -1,0 +1,136 @@
+import type { EntryKind } from '../entries';
+
+// Only this part of the catalog is also used by the omnibox.
+export const search = {
+  omnibox: 'タブ・ブックマーク・履歴を検索',
+  kinds: {
+    tab: 'タブ',
+    closed: '最近閉じたタブ',
+    bookmark: 'ブックマーク',
+    history: '履歴',
+    top: 'よく見るサイト',
+  } satisfies Record<EntryKind, string>,
+  windowTitle: (count: number, title: string) => `${count}個のタブ (${title})`,
+};
+
+const countItems = (count: number) => `${count} 件`;
+
+export const page = {
+  search,
+  title: '新しいタブ',
+  close: '閉じる',
+  cancel: 'キャンセル',
+  retry: '再試行',
+  results: {
+    label: 'タブ、ブックマーク、履歴を検索',
+    heading: '検索結果',
+    hint: '↑↓ 移動 · Enter 開く · Esc クリア',
+    empty: '一致する項目がありません',
+  },
+  dashboard: {
+    openTabs: '開いているタブ',
+    noOpenTabs: '開いているタブはありません',
+    closedTabs: '最近閉じたタブ',
+    noClosedTabs: '最近閉じたタブはありません',
+    topSites: 'よく見るサイト',
+    noTopSites: '履歴がまだありません',
+    loadError: '一覧を読み込めませんでした',
+    closeTab: 'タブを閉じる',
+    closeTabLabel: (title: string) => `${title} を閉じる`,
+  },
+  bookmarks: {
+    bar: 'ブックマークバー',
+    heading: 'ブックマークフォルダー',
+    actions: 'フォルダー一覧の操作',
+    manage: 'ブックマークを管理',
+    unnamed: '名前のないフォルダー',
+    folderCount: countItems,
+    itemCount: countItems,
+    back: '親フォルダーに戻る',
+    top: '先頭に戻る',
+    path: 'フォルダーの場所',
+    showPath: 'フォルダーの場所を表示',
+    empty: 'このフォルダーは空です',
+    noFolders: 'ブックマークフォルダーはありません',
+    createFolder: 'ブラウザでフォルダーを作成すると、ここに表示されます。',
+    loadError: 'ブックマークを読み込めませんでした',
+    checkPermission: 'ブラウザのブックマーク権限を確認してください。',
+    refreshError: 'ブックマークを更新できませんでした。表示中のリンクは古い可能性があります。',
+    openError: 'ページを開けませんでした',
+    fileBlocked: 'ブラウザの制限で file:// を直接開けませんでした',
+  },
+  bulk: {
+    open: (count: number) => `直下のリンクを開く（${count}件）`,
+    openFirst: (count: number, total: number) => `直下の先頭${count}件を開く（全${total}件）`,
+    title: 'リンクを新しいタブで開きますか？',
+    description: (path: string, count: number) =>
+      `「${path}」直下のリンク${count}件を開きます。子フォルダーは含みません。`,
+    limitedDescription: (path: string, count: number, total: number) =>
+      `「${path}」直下のリンク全${total}件のうち、先頭の1〜${count}件だけを開きます。残りは開きません。`,
+    confirm: (count: number) => `${count}件を開く`,
+    opening: 'リンクを開いています',
+    stop: '残りを中止',
+    changed: 'ブックマークが更新されたため、操作を中止しました',
+    summary: (opened: number, failed: number, skipped: number) =>
+      `開いたリンク ${opened}件、失敗 ${failed}件、未実行 ${skipped}件`,
+    opened: (count: number) => `${count}件のタブを開きました`,
+  },
+  legacy: {
+    heading: '以前保存したフォルダー',
+    explanation:
+      'この端末に保存された旧フォルダーです。ブラウザのブックマークとは別に管理されています。',
+    storage: { web: 'ローカル保存', extension: '拡張機能' },
+    linkCount: countItems,
+    empty: 'リンクはありません',
+    incomplete: '読み取れないデータがあります。',
+    loadError: '一部の旧フォルダーを読み込めませんでした。再読み込みしてください。',
+    remove: 'このフォルダーを削除',
+    title: '旧フォルダーを削除しますか？',
+    description: (name: string, detail: string) =>
+      `「${name}」（${detail}）とその中身だけをこの端末から完全に削除します。ブラウザのブックマークには影響しません。元に戻せません。`,
+    deleteIncomplete: ' 読み取れないデータも削除されます。',
+    confirm: '完全に削除',
+    deleted: '旧フォルダーを削除しました',
+    deleteError: '削除できませんでした。内容を確認してから再試行してください。',
+  },
+  settings: {
+    title: '設定',
+    general: '一般',
+    language: '表示言語',
+    theme: 'テーマ',
+    system: 'システムに合わせる',
+    light: 'ライト',
+    dark: 'ダーク',
+    lists: '一覧表示',
+    showOpenTabs: '開いているタブを表示',
+    scrollCards: 'カード内でスクロール',
+    scrollHelp:
+      'オフにするとタブ・サイト一覧が広がります。ブックマークフォルダーは常に個別にスクロールできます。',
+    showUrls: 'URLを表示',
+    urlsHelp:
+      '開いているタブ、最近閉じたタブ、よく見るサイト、ブックマークフォルダーでタイトルの下にURLを表示します。',
+    folderRows: 'フォルダーの表示行数',
+    rows: (count: number) => `${count}行`,
+    rowsHelp: '各フォルダー内をスクロールして、すべての項目を確認できます。',
+    topSitesLimit: 'よく見るサイトの表示上限',
+    upTo: (limit: number) => `最大${limit}件`,
+    saveError: '表示設定を保存できませんでした',
+  },
+  notifications: {
+    title: '通知',
+    close: '通知を閉じる',
+    dismiss: '閉じる',
+    fileBlocked: (count: number) =>
+      count === 1
+        ? 'ブラウザの制限で file:// を直接開けません'
+        : `ブラウザの制限で ${count} 件の file:// を直接開けません`,
+    copyUrl: 'URL をコピー',
+    copyUrls: 'URL をコピー',
+    copyOne: (url: string) => `${url} をコピー`,
+    copyMany: (count: number) => `${count} 件の file:// URL をコピー`,
+    copied: 'コピー済み',
+    copyFailed: 'コピー失敗',
+    manualCopy: '手動コピー用のURL',
+    more: (count: number) => ` (ほか${count}件)`,
+  },
+};

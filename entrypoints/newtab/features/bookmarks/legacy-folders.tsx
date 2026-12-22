@@ -4,7 +4,7 @@ import { createRequestGuard } from '@/shared/scheduling';
 import { isHttpUrl, isNavigableUrl } from '@/shared/urls';
 import type { Notices } from '../../ui/actions';
 import { createConfirmation, ConfirmationDialog } from '../../ui/dialogs';
-import { quantity, t } from '../../ui/language';
+import { folderName, messages } from '../../ui/language';
 import {
   deleteLegacyFolder,
   loadLegacyFolders,
@@ -13,14 +13,10 @@ import {
 } from './legacy-storage';
 
 function legacyLabel(folder: LegacyFolder, index: number) {
-  const source =
-    folder.source === 'web'
-      ? t('ローカル保存', 'Local storage')
-      : t('拡張機能', 'Extension storage');
-  const name = folder.name || t('名前のないフォルダー', 'Unnamed folder');
+  const { storage, linkCount } = messages.value.legacy;
   return {
-    name,
-    detail: source + ' #' + (index + 1) + ' · ' + quantity(folder.tabs.length, '件', 'link'),
+    name: folderName(folder.name),
+    detail: storage[folder.source] + ' #' + (index + 1) + ' · ' + linkCount(folder.tabs.length),
   };
 }
 
@@ -35,12 +31,7 @@ export function createLegacyFolders(showStatus: Notices['showStatus']) {
     const isCurrent = reads.begin();
     const { folders, failed } = await loadLegacyFolders();
     if (!isCurrent()) return;
-    if (failed)
-      showStatus(
-        '一部の旧フォルダーを読み込めませんでした。再読み込みしてください。',
-        'Some saved folders could not be loaded. Reload to retry.',
-        'error',
-      );
+    if (failed) showStatus((text) => text.legacy.loadError, 'error');
     saved.value = folders;
   }
 
@@ -48,28 +39,19 @@ export function createLegacyFolders(showStatus: Notices['showStatus']) {
     if (phase) return;
     phase = 'confirming';
     const { name, detail } = legacyLabel(folder, index);
+    const labels = messages.value.legacy;
     const description =
-      t(
-        `「${name}」（${detail}）とその中身だけをこの端末から完全に削除します。ブラウザのブックマークには影響しません。元に戻せません。`,
-        `Only “${name}” (${detail}) and its contents will be permanently deleted from this device. Browser bookmarks are unaffected. This cannot be undone.`,
-      ) +
-      (folder.incomplete
-        ? t(' 読み取れないデータも削除されます。', ' Unreadable data will also be deleted.')
-        : '');
-    if (!(await confirmation.ask(description, t('完全に削除', 'Permanently delete')))) {
+      labels.description(name, detail) + (folder.incomplete ? labels.deleteIncomplete : '');
+    if (!(await confirmation.ask(description, labels.confirm))) {
       phase = undefined;
       return;
     }
     phase = 'deleting';
     try {
       await deleteLegacyFolder(folder);
-      showStatus('旧フォルダーを削除しました', 'Saved folder deleted');
+      showStatus((text) => text.legacy.deleted);
     } catch {
-      showStatus(
-        '削除できませんでした。内容を確認してから再試行してください。',
-        'Could not delete the folder. Check its contents and try again.',
-        'error',
-      );
+      showStatus((text) => text.legacy.deleteError, 'error');
     } finally {
       phase = undefined;
       const inList =
@@ -101,7 +83,7 @@ function SavedFolder({
   onDelete: Legacy['requestDelete'];
 }) {
   const { name, detail } = legacyLabel(folder, index);
-  const action = t('このフォルダーを削除', 'Delete this folder');
+  const action = messages.value.legacy.remove;
   return (
     <details data-key={folder.source + ':' + folder.id}>
       <summary>
@@ -121,9 +103,7 @@ function SavedFolder({
         ))}
         {(!folder.tabs.length || folder.incomplete) && (
           <li>
-            {folder.incomplete
-              ? t('読み取れないデータがあります。', 'Some data could not be read.')
-              : t('リンクはありません', 'No links')}
+            {folder.incomplete ? messages.value.legacy.incomplete : messages.value.legacy.empty}
           </li>
         )}
       </ul>
@@ -160,17 +140,12 @@ export function LegacyFolders({ legacy }: { legacy: Legacy }) {
     <>
       <details id="legacy-notice" hidden={!folders.length}>
         <summary>
-          <span>{t('以前保存したフォルダー', 'Previously saved folders')}</span>
+          <span>{messages.value.legacy.heading}</span>
           <span id="legacy-count" class="count">
             {folders.length}
           </span>
         </summary>
-        <p>
-          {t(
-            'この端末に保存された旧フォルダーです。ブラウザのブックマークとは別に管理されています。',
-            'These folders are stored on this device, separately from browser bookmarks.',
-          )}
-        </p>
+        <p>{messages.value.legacy.explanation}</p>
         <div id="legacy-list" ref={list}>
           {folders.map((folder, index) => (
             <SavedFolder

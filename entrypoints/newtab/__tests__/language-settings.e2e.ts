@@ -3,7 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { expect } from '@playwright/test';
 import { prepareDemo, sites, type Demo } from '../../../scripts/store-assets/demo.ts';
-import type { Language } from '../../../shared/browser/runtime.ts';
+import type { Language } from '../../../shared/i18n/index.ts';
 import { boundingBox, buildName, engines, launch, serveBuild } from './e2e-engines.ts';
 
 function configureBrowser({ api, entries }: Demo) {
@@ -44,9 +44,20 @@ for (const engine of engines) {
         const scroll = page.locator('#card-scroll');
         const savedLanguage = () =>
           page.evaluate(() => localStorage.getItem('clean-new-tab:language'));
+        async function checkPageLanguage(expected: Language) {
+          await expect(page.locator('html')).toHaveAttribute('lang', expected);
+          await expect(page).toHaveTitle(expected === 'ja' ? '新しいタブ' : 'New Tab');
+          await expect(gear).toHaveAttribute('aria-label', expected === 'ja' ? '設定' : 'Settings');
+          await expect(page.locator('#search-input')).toHaveAttribute(
+            'aria-label',
+            expected === 'ja'
+              ? 'タブ、ブックマーク、履歴を検索'
+              : 'Search tabs, bookmarks, and history',
+          );
+        }
         async function open(locale: string, expected: Language) {
           await page.goto('http://localhost/newtab.html?locale=' + locale);
-          await expect(page.locator('html')).toHaveAttribute('lang', expected);
+          await checkPageLanguage(expected);
           await gear.click();
           await expect(page.locator('#ui-language')).toHaveAttribute('value', expected);
           await expect(page.locator('#ui-language-menu button')).toHaveText(['English', '日本語']);
@@ -145,6 +156,7 @@ for (const engine of engines) {
         await page.keyboard.press('Home');
         await page.keyboard.press('Enter');
         expect(await savedLanguage()).toBe('en');
+        await checkPageLanguage('en');
         if (engine.name() === 'firefox') {
           await expect(page.locator('#bookmark-shortcut')).toHaveText(
             'Manage bookmarks · Ctrl + Shift + O',

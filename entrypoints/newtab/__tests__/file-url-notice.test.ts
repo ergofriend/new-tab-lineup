@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNotifications } from '../features/notifications/notifications';
 import { createToaster } from '../features/notifications/toaster';
+import { setLanguage } from '../ui/language';
 
 vi.mock('../features/notifications/notifications', () => ({
   createNotifications: vi.fn<typeof createNotifications>(),
@@ -28,6 +29,27 @@ function setup() {
 describe('notification lifecycle', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    setLanguage('ja');
+  });
+
+  it('translates a visible status and refreshes the same notice in the new language', async () => {
+    const { notices, show } = setup();
+    notices.showStatus((text) => text.bulk.opened(1));
+    await ready();
+    const [id, content] = show.mock.calls[0];
+    expect(content()).toMatchObject({ props: { children: '1件のタブを開きました' } });
+
+    setLanguage('en');
+    notices.redraw();
+    expect(content()).toMatchObject({ props: { children: 'Opened 1 tab' } });
+    notices.showStatus((text) => text.bulk.opened(1));
+    expect(show.mock.calls.map(([key]) => key)).toEqual([id, id, id]);
+
+    notices.showStatus((text) => text.bulk.opened(2));
+    expect(show.mock.calls.at(-1)?.[0]).not.toBe(id);
   });
 
   it('loads only on demand and drops pending notices dismissed before the import resolves', async () => {
@@ -80,8 +102,8 @@ describe('notification lifecycle', () => {
   it('does not dismiss status messages when a file succeeds', async () => {
     const { notices, show, dismiss, status } = setup();
     notices.showFileUrls(['file:///local']);
-    notices.showStatus('完了', 'Done');
-    notices.showStatus('失敗', 'Error', 'error');
+    notices.showStatus((text) => text.legacy.deleted);
+    notices.showStatus((text) => text.legacy.deleteError, 'error');
     await ready();
     expect(status.value).toBe('');
     expect(show.mock.calls.map(([, , error, duration]) => [error, duration])).toEqual([

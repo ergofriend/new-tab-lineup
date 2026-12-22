@@ -1,7 +1,8 @@
 import { browser } from 'wxt/browser';
 import type { ClosedTabEntry, OpenTabEntry } from '../entries';
+import { searchMessages, type Language } from '../i18n';
 import { formatHost } from '../urls';
-import { isNewTabUrl, type Language } from './runtime';
+import { isNewTabUrl } from './runtime';
 
 export async function fetchOpenTabs(): Promise<OpenTabEntry[]> {
   const tabs = await browser.tabs.query({});
@@ -49,11 +50,7 @@ export async function fetchClosedTabs(readLanguage: () => Language): Promise<Clo
         entries.push({
           kind: 'closed',
           get title() {
-            const label =
-              readLanguage() === 'ja'
-                ? count + '個のタブ'
-                : count + (count === 1 ? ' tab' : ' tabs');
-            return `${label} (${title})`;
+            return searchMessages[readLanguage()].windowTitle(count, title);
           },
           url: representative.url,
           sessionId: session.window.sessionId,

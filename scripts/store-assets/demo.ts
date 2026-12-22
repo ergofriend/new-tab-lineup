@@ -1,4 +1,4 @@
-import type { Language } from '../../shared/browser/runtime.ts';
+import type { Language } from '../../shared/i18n/index.ts';
 
 export type DemoSite = [ja: string, en: string, url: string];
 type FolderSpec = [id: string, ja: string, en: string, indices: number[]];

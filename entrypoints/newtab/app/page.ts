@@ -7,7 +7,7 @@ import { createToaster } from '../features/notifications/toaster';
 import { createSearch } from '../features/search/search-state';
 import { createSettings } from '../features/settings/settings-state';
 import type { OpenEntry } from '../ui/actions';
-import { displayLanguage, t } from '../ui/language';
+import { displayLanguage, messages } from '../ui/language';
 
 export type Page = ReturnType<typeof createPage>;
 
@@ -30,13 +30,9 @@ export function createPage() {
     }
     if (result.reason === 'file-url-blocked') {
       toasts.showFileUrls([entry.url]);
-      if (fromSaved)
-        toasts.status.value = t(
-          'ブラウザの制限で file:// を直接開けませんでした',
-          'Browser restrictions prevented opening the file:// link',
-        );
+      if (fromSaved) toasts.status.value = messages.value.bookmarks.fileBlocked;
     } else if (fromSaved) {
-      toasts.showStatus('ページを開けませんでした', 'Could not open the page', 'error');
+      toasts.showStatus((text) => text.bookmarks.openError, 'error');
     }
     if (entry.kind === 'tab' || entry.kind === 'closed') dashboard.scheduleTabsAndSessions();
   }

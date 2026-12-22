@@ -9,7 +9,7 @@ import type { PageLink } from '@/shared/entries';
 import { isNavigableUrl } from '@/shared/urls';
 import type { Notices } from '../../ui/actions';
 import { createConfirmation, ConfirmationDialog } from '../../ui/dialogs';
-import { t } from '../../ui/language';
+import { messages } from '../../ui/language';
 
 export const MAX_BULK_LINKS = 50;
 export const CONFIRM_BULK_LINKS = 10;
@@ -57,18 +57,12 @@ export function createBulkOpen(toasts: Notices) {
   }
 
   function confirmBulk(path: string, total: number, count: number) {
+    const labels = messages.value.bulk;
     const description =
       total > count
-        ? t(
-            `「${path}」直下のリンク全${total}件のうち、先頭の1〜${count}件だけを開きます。残りは開きません。`,
-            `Only links 1–${count} of ${total} directly in “${path}” will open. The rest will stay closed.`,
-          )
-        : t(
-            `「${path}」直下のリンク${count}件を開きます。子フォルダーは含みません。`,
-            `Open all ${count} links directly in “${path}”, excluding subfolders.`,
-          );
-    const label = t(count + '件を開く', 'Open ' + count + ' links');
-    return confirmation.ask(description, label);
+        ? labels.limitedDescription(path, count, total)
+        : labels.description(path, count);
+    return confirmation.ask(description, labels.confirm(count));
   }
 
   async function openFolderLinks(
@@ -86,11 +80,7 @@ export function createBulkOpen(toasts: Notices) {
         links.length >= CONFIRM_BULK_LINKS &&
         !(await confirmBulk(path, links.length, selected.length))
       ) {
-        if (stopped.peek() === 'changed')
-          toasts.showStatus(
-            'ブックマークが更新されたため、操作を中止しました',
-            'Bookmarks changed. Opening canceled.',
-          );
+        if (stopped.peek() === 'changed') toasts.showStatus((text) => text.bulk.changed);
         return;
       }
       // Promise.all preserves bookmark order even when browser calls finish out of order.
@@ -122,15 +112,12 @@ export function createBulkOpen(toasts: Notices) {
       else if (!failed) toasts.dismissFileUrls();
       if (skipped || failed) {
         toasts.showStatus(
-          '開いたリンク ' + opened + '件、失敗 ' + failed + '件、未実行 ' + skipped + '件',
-          'Opened ' + opened + ' · Failed ' + failed + ' · Skipped ' + skipped,
+          (text) => text.bulk.summary(opened, failed, skipped),
           failed ? 'error' : 'default',
         );
-      } else
-        toasts.showStatus(
-          opened + '件のタブを開きました',
-          opened === 1 ? 'Opened 1 tab' : 'Opened ' + opened + ' tabs',
-        );
+      } else {
+        toasts.showStatus((text) => text.bulk.opened(opened));
+      }
     } finally {
       if (document.activeElement?.id === 'stop-bulk')
         document.getElementById('heading-' + folderIds[0])?.focus({ preventScroll: true });
@@ -160,7 +147,7 @@ export function BulkControls({ bulk }: { bulk: BulkOpen }) {
     <>
       <div id="bulk-progress" class="folder-notice" hidden={!progress}>
         <span role="status" id="bulk-count">
-          {t('リンクを開いています', 'Opening links')} ·{' '}
+          {messages.value.bulk.opening} ·{' '}
           <span id="bulk-progress-value">
             {progress && progress.completed + ' / ' + progress.total}
           </span>
@@ -171,7 +158,7 @@ export function BulkControls({ bulk }: { bulk: BulkOpen }) {
           disabled={!!bulk.stopped.value}
           onClick={bulk.stop}
         >
-          {t('残りを中止', 'Stop opening links')}
+          {messages.value.bulk.stop}
         </button>
       </div>
       {question && <ConfirmationDialog id="bulk" question={question} />}

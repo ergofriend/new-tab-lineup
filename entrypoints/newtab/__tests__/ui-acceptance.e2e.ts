@@ -6,7 +6,7 @@ import {
   type Demo,
   type DemoWindow,
 } from '../../../scripts/store-assets/demo.ts';
-import type { Language } from '../../../shared/browser/runtime.ts';
+import type { Language } from '../../../shared/i18n/index.ts';
 import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
 
 declare const window: DemoWindow & {

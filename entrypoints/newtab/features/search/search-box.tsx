@@ -2,12 +2,12 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { getEntryIdentity } from '@/shared/entries';
 import { EntryRow, getSearchOptionId } from '../../ui/entry-row';
-import { t } from '../../ui/language';
+import { messages } from '../../ui/language';
 import type { Search } from './search-state';
 
 export function SearchBox({ search, children }: { search: Search; children: ComponentChildren }) {
   const view = search.view.value;
-  const label = t('タブ、ブックマーク、履歴を検索', 'Search tabs, bookmarks, and history');
+  const label = messages.value.results.label;
   return (
     <header class="search-wrap">
       <div
@@ -69,7 +69,7 @@ export function SearchBox({ search, children }: { search: Search; children: Comp
 export function SearchResults({ search }: { search: Search }) {
   const list = useRef<HTMLUListElement>(null);
   const view = search.view.value;
-  const label = t('検索結果', 'Search results');
+  const { heading, hint, empty } = messages.value.results;
   useLayoutEffect(() => {
     if (view?.results.length)
       list.current?.children[view.activeIndex]?.scrollIntoView({ block: 'nearest' });
@@ -80,12 +80,10 @@ export function SearchResults({ search }: { search: Search }) {
       class={view ? 'search-results-section' : 'search-results-section hidden'}
     >
       <div class="section-header">
-        <span>{label}</span>
-        <span class="hint">
-          {t('↑↓ 移動 · Enter 開く · Esc クリア', '↑↓ Navigate · Enter Open · Esc Clear')}
-        </span>
+        <span>{heading}</span>
+        <span class="hint">{hint}</span>
       </div>
-      <ul id="search-results-list" ref={list} class="item-list" role="listbox" aria-label={label}>
+      <ul id="search-results-list" ref={list} class="item-list" role="listbox" aria-label={heading}>
         {view?.results.map((entry, index) => (
           <EntryRow
             key={getEntryIdentity(entry)}
@@ -97,7 +95,7 @@ export function SearchResults({ search }: { search: Search }) {
         ))}
         {view && !view.results.length && (
           <li class="empty-state" role="presentation">
-            {t('一致する項目がありません', 'No matches')}
+            {empty}
           </li>
         )}
       </ul>

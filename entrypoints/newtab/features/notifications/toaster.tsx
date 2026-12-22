@@ -1,11 +1,12 @@
 import { signal } from '@preact/signals';
 import { createRef } from 'preact';
 import { lazy } from '@/shared/scheduling';
-import { t } from '../../ui/language';
+import type { StatusMessage } from '../../ui/actions';
+import { messages } from '../../ui/language';
 import type { createNotifications } from './notifications';
 
 type Notice = Readonly<
-  | { kind: 'status'; ja: string; en: string; tone: 'default' | 'error' }
+  | { kind: 'status'; message: StatusMessage; tone: 'default' | 'error' }
   | { kind: 'file'; urls: readonly string[]; copied?: boolean }
 >;
 
@@ -18,21 +19,10 @@ async function writeUrls(urls: readonly string[]) {
   }
 }
 
-function fileMessage(urls: readonly string[]) {
-  return urls.length === 1
-    ? t(
-        'ブラウザの制限で file:// を直接開けません',
-        'Browser restrictions prevent opening file:// links',
-      )
-    : t(
-        'ブラウザの制限で ' + urls.length + ' 件の file:// を直接開けません',
-        'Browser restrictions prevent opening ' + urls.length + ' file:// links',
-      );
-}
-
 function copyButtonText(count: number, copied: boolean | undefined) {
-  if (copied === undefined) return t('URL をコピー', count > 1 ? 'Copy URLs' : 'Copy URL');
-  return copied ? t('コピー済み', 'Copied') : t('コピー失敗', 'Copy failed');
+  const labels = messages.value.notifications;
+  if (copied === undefined) return count > 1 ? labels.copyUrls : labels.copyUrl;
+  return copied ? labels.copied : labels.copyFailed;
 }
 
 function noticeDuration(notice: Notice) {
@@ -71,24 +61,23 @@ export function createToaster() {
     if (notice.kind === 'status')
       return (
         <span class="toast-message" role={notice.tone === 'error' ? 'alert' : 'status'}>
-          {t(notice.ja, notice.en)}
+          {notice.message(messages.value)}
         </span>
       );
 
     const { urls, copied } = notice;
     const extra = urls.length - 1;
-    const label = extra
-      ? t(urls.length + ' 件の file:// URL をコピー', 'Copy ' + urls.length + ' file:// URLs')
-      : t(urls[0] + ' をコピー', 'Copy ' + urls[0]);
+    const labels = messages.value.notifications;
+    const label = extra ? labels.copyMany(urls.length) : labels.copyOne(urls[0]);
     return (
       <div class="file-notice">
         <div>
-          <span class="toast-message">{fileMessage(urls)}</span>
+          <span class="toast-message">{labels.fileBlocked(urls.length)}</span>
           {copied === false ? (
             <textarea
               class="toast-copy-source"
               dir="ltr"
-              aria-label={t('手動コピー用のURL', 'URLs for manual copying')}
+              aria-label={labels.manualCopy}
               value={urls.join('\n')}
               rows={extra ? 3 : 2}
               readOnly
@@ -100,7 +89,7 @@ export function createToaster() {
           ) : (
             <span class="toast-url" dir="ltr" aria-description={urls.join('\n')}>
               {urls[0]}
-              {extra ? t(' (ほか' + extra + '件)', ' (+' + extra + ' more)') : ''}
+              {extra ? labels.more(extra) : ''}
             </span>
           )}
         </div>
@@ -146,7 +135,7 @@ export function createToaster() {
               <div key={id} role="status">
                 {content(id)}
                 <button type="button" onClick={() => dismiss(id)}>
-                  {t('閉じる', 'Dismiss')}
+                  {messages.value.notifications.dismiss}
                 </button>
               </div>
             ))}
@@ -160,10 +149,13 @@ export function createToaster() {
 
   function show(notice: Notice) {
     const last = Array.from(active.keys()).at(-1);
+    const labels = messages.peek();
     for (const [id, previous] of active) {
       const duplicate =
         notice.kind === 'status'
-          ? previous.kind === 'status' && previous.tone === notice.tone && previous.en === notice.en
+          ? previous.kind === 'status' &&
+            previous.tone === notice.tone &&
+            previous.message(labels) === notice.message(labels)
           : previous.kind === 'file' &&
             previous.urls.length === notice.urls.length &&
             previous.urls.every((url, index) => url === notice.urls[index]);
@@ -196,9 +188,9 @@ export function createToaster() {
   return {
     Notifications,
     status,
-    showStatus: (ja: string, en: string, tone: 'default' | 'error' = 'default') => {
+    showStatus: (message: StatusMessage, tone: 'default' | 'error' = 'default') => {
       status.value = '';
-      show({ kind: 'status', ja, en, tone });
+      show({ kind: 'status', message, tone });
     },
     showFileUrls(urls: readonly string[]) {
       if (urls.length) show({ kind: 'file', urls });

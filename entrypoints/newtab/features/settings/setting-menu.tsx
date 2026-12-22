@@ -1,7 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import type { TargetedKeyboardEvent } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Language } from '@/shared/browser/runtime';
+import type { Language } from '@/shared/i18n';
 import { loadPositioning } from '../../ui/dom';
 import { isComposing } from '../../ui/shortcuts';
 

@@ -4,7 +4,7 @@ See the [development guide](docs/development.md) for setup. Edit the source file
 
 ## Implementation
 
-- Render the new tab with Preact from the single `#app` root in `entrypoints/newtab/index.html`. Keep Japanese as the default UI language and provide English equivalents for user-facing text.
+- Render the new tab with Preact from the single `#app` root in `entrypoints/newtab/index.html`. Keep Japanese as the default UI language. Add user-facing text and formatting to `shared/i18n/ja.ts` and `shared/i18n/en.ts`. Read `messages.value` while rendering so language changes update the page.
 - Keep startup in `entrypoints/newtab/main.tsx`. Compose views, connect features and coordinate keyboard events in `app/`. Keep each feature's signals, actions, JSX and CSS together in `features/`. Use `ui/` for reusable presentation and callbacks. Load styles through `style.css`.
 - Use `shared/browser/` for browser data and navigation, `shared/search.ts` for ranking and `shared/urls.ts` for URL policy. Keep `shared/`, `entrypoints/background/` and `entrypoints/theme.ts` independent of the new tab and Preact.
 - Render titles and URLs as text in JSX. Validate link destinations with `isNavigableUrl` before setting `href` or opening a URL. Key dynamic lists by stable identity. Use refs for focus, layout and native browser controls. Reflect search suggestion selection in ARIA attributes and ignore keyboard shortcuts during IME composition.

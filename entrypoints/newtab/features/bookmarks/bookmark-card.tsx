@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'preact/
 import { isFolder, resolveFolderPath, type BookmarkRoot } from '@/shared/browser/bookmarks';
 import type { OpenEntry } from '../../ui/actions';
 import { revealFocus } from '../../ui/dom';
-import { folderName, quantity, t } from '../../ui/language';
+import { folderName, messages } from '../../ui/language';
 import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
 import { BookmarkMembers, type FolderEntry } from './bookmark-members';
@@ -17,12 +17,8 @@ interface CardProps {
 }
 
 function bulkLabel(count: number) {
-  return count > MAX_BULK_LINKS
-    ? t(
-        '直下の先頭' + MAX_BULK_LINKS + '件を開く（全' + count + '件）',
-        'Open first ' + MAX_BULK_LINKS + ' of ' + count + ' direct links',
-      )
-    : t('直下のリンクを開く（' + count + '件）', 'Open direct links (' + count + ')');
+  const { openFirst, open } = messages.value.bulk;
+  return count > MAX_BULK_LINKS ? openFirst(MAX_BULK_LINKS, count) : open(count);
 }
 
 interface Step {
@@ -128,7 +124,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
           <button
             id={'back-' + id}
             class="btn-ghost folder-back"
-            aria-label={t('親フォルダーに戻る', 'Back to parent folder')}
+            aria-label={messages.value.bookmarks.back}
             onClick={back}
           >
             <BookmarkIcon name="back" />
@@ -145,7 +141,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
           {!depth && <BookmarkIcon name="folder" />}
           <span class="category-name">{name}</span>
           <span class="count" id={'page-count-' + id}>
-            {quantity(entries.length, '件', 'item')}
+            {messages.value.bookmarks.itemCount(entries.length)}
           </span>
         </h3>
         <span class="folder-path" id={'path-' + id}>
@@ -154,7 +150,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
         <button
           id={'info-' + id}
           class="btn-ghost folder-info"
-          aria-label={t('フォルダーの場所を表示', 'Show folder path')}
+          aria-label={messages.value.bookmarks.showPath}
           aria-haspopup="dialog"
           onClick={() => showPath(path)}
         >
@@ -194,20 +190,12 @@ export function FolderPlaceholder({ unavailable }: { unavailable: boolean }) {
     <div class="saved-empty-card">
       <BookmarkIcon name="folder" />
       <p class="saved-empty-title">
-        {unavailable
-          ? t('ブックマークを読み込めませんでした', 'Could not load bookmarks')
-          : t('ブックマークフォルダーはありません', 'No bookmark folders yet')}
+        {unavailable ? messages.value.bookmarks.loadError : messages.value.bookmarks.noFolders}
       </p>
       <p class="saved-empty-desc">
         {unavailable
-          ? t(
-              'ブラウザのブックマーク権限を確認してください。',
-              'Check bookmark permissions in your browser.',
-            )
-          : t(
-              'ブラウザでフォルダーを作成すると、ここに表示されます。',
-              'Folders you create in your browser appear here.',
-            )}
+          ? messages.value.bookmarks.checkPermission
+          : messages.value.bookmarks.createFolder}
       </p>
     </div>
   );

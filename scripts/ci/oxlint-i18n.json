@@ -1,0 +1,25 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "react/jsx-no-literals": [
+      "error",
+      {
+        "noStrings": true,
+        "ignoreProps": true,
+        "restrictedAttributes": [
+          "aria-label",
+          "aria-description",
+          "aria-valuetext",
+          "placeholder",
+          "title",
+          "label",
+          "alt",
+          "customAriaLabel"
+        ],
+        "allowedStrings": ["", " ", "/", "×", "·"]
+      }
+    ]
+  }
+}

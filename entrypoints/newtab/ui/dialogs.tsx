@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import type { TargetedMouseEvent, TargetedPointerEvent } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { t } from './language';
+import { messages } from './language';
 
 function onBackdrop(event: MouseEvent, dialog: HTMLDialogElement) {
   if (event.target !== dialog) return false;
@@ -98,14 +98,12 @@ export function ConfirmationDialog({
     >
       <form method="dialog">
         <h2 id={id + '-title'}>
-          {id === 'bulk'
-            ? t('リンクを新しいタブで開きますか？', 'Open links in new tabs?')
-            : t('旧フォルダーを削除しますか？', 'Delete this saved folder?')}
+          {id === 'bulk' ? messages.value.bulk.title : messages.value.legacy.title}
         </h2>
         <p id={id + '-description'}>{question.description}</p>
         <div class="folder-actions">
           <button class="btn-secondary" id={'cancel-' + id} value="cancel" autofocus>
-            {t('キャンセル', 'Cancel')}
+            {messages.value.cancel}
           </button>
           <button class="btn-secondary" id={'confirm-' + id} value={action}>
             {question.confirmLabel}
@@ -128,12 +126,12 @@ export function PathDialog({ path, onClose }: { path: string; onClose: () => voi
       onClose={onClose}
     >
       <form method="dialog">
-        <h2 id="path-title">{t('フォルダーの場所', 'Folder path')}</h2>
+        <h2 id="path-title">{messages.value.bookmarks.path}</h2>
         <p id="path-content" dir="auto">
           {path}
         </p>
         <div class="folder-actions">
-          <button class="btn-secondary">{t('閉じる', 'Close')}</button>
+          <button class="btn-secondary">{messages.value.close}</button>
         </div>
       </form>
     </dialog>

@@ -5,7 +5,7 @@ import type { BookmarkRoot } from '@/shared/browser/bookmarks';
 import type { OpenEntry } from '../../ui/actions';
 import { PathDialog } from '../../ui/dialogs';
 import { isInView, revealFocus } from '../../ui/dom';
-import { quantity, t } from '../../ui/language';
+import { messages } from '../../ui/language';
 import { BookmarkCard, FolderPlaceholder } from './bookmark-card';
 import type { Bookmarks } from './bookmark-state';
 import { BulkControls } from './bulk-open';
@@ -84,20 +84,16 @@ class FolderList extends Component<ListProps> {
 
 function FolderHeader({ bookmarks, onOpen }: Pick<LibraryProps, 'bookmarks' | 'onOpen'>) {
   const folders = bookmarks.folders.value;
-  const manager = t('ブックマークを管理', 'Manage bookmarks');
+  const manager = messages.value.bookmarks.manage;
   return (
     <header class="saved-header">
       <h2 id="saved-heading">
-        <span>{t('ブックマークフォルダー', 'Bookmark folders')}</span>
+        <span>{messages.value.bookmarks.heading}</span>
       </h2>
       <span id="saved-count" class="count">
-        {folders && quantity(folders.length, '件', 'folder')}
+        {folders && messages.value.bookmarks.folderCount(folders.length)}
       </span>
-      <div
-        class="library-actions"
-        role="group"
-        aria-label={t('フォルダー一覧の操作', 'Folder actions')}
-      >
+      <div class="library-actions" role="group" aria-label={messages.value.bookmarks.actions}>
         <button
           id="manage-bookmarks"
           class="btn-secondary"
@@ -147,12 +143,7 @@ function BookmarkWarning({
   }
   return (
     <div id="bookmark-warning" class="folder-notice" hidden={!bookmarks.unavailable.value}>
-      <span role="alert">
-        {t(
-          'ブックマークを更新できませんでした。表示中のリンクは古い可能性があります。',
-          'Bookmarks could not be refreshed. Previously loaded links may be out of date.',
-        )}
-      </span>
+      <span role="alert">{messages.value.bookmarks.refreshError}</span>
       <button
         ref={retry}
         id="retry-bookmarks"
@@ -160,7 +151,7 @@ function BookmarkWarning({
         disabled={pending.value}
         onClick={() => void reload()}
       >
-        {t('再試行', 'Retry')}
+        {messages.value.retry}
       </button>
     </div>
   );

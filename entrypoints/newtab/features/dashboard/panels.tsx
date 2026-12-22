@@ -5,7 +5,7 @@ import { findEntryIndex, getEntryIdentity } from '@/shared/entries';
 import type { OpenEntry } from '../../ui/actions';
 import { isInView, revealFocus } from '../../ui/dom';
 import { EntryRow } from '../../ui/entry-row';
-import { t } from '../../ui/language';
+import { messages } from '../../ui/language';
 import { watchList } from '../../ui/scroll-shadows';
 import type { Dashboard, DashboardEntry } from './dashboard-state';
 import { observeDashboardLayout } from './layout';
@@ -97,8 +97,7 @@ function Panel({ id, tallest, title, empty, hidden, data, children, ...actions }
   );
   const panel = data.value;
   const entries = panel?.entries ?? [];
-  const message =
-    panel?.lastSuccess === 0 ? t('一覧を読み込めませんでした', 'Could not load this list') : empty;
+  const message = panel?.lastSuccess === 0 ? messages.value.dashboard.loadError : empty;
   return (
     <div class={className} id={panelId} hidden={hidden}>
       <div class="panel-header">
@@ -131,6 +130,7 @@ export function Panels({
   searching,
   ...actions
 }: DashboardProps) {
+  const labels = messages.value.dashboard;
   const grid = useRef<HTMLElement>(null);
   const tallest = useSignal<string>();
   useLayoutEffect(() => {
@@ -154,27 +154,27 @@ export function Panels({
         {...actions}
         id="open-tabs"
         tallest={tallest}
-        title={t('開いているタブ', 'Open tabs')}
+        title={labels.openTabs}
         hidden={!showOpenTabs.value}
         data={dashboard.tabs}
-        empty={t('開いているタブはありません', 'No open tabs')}
+        empty={labels.noOpenTabs}
         onClose={dashboard.close}
       />
       <Panel
         {...actions}
         id="closed-tabs"
         tallest={tallest}
-        title={t('最近閉じたタブ', 'Recently closed tabs')}
+        title={labels.closedTabs}
         data={dashboard.sessions}
-        empty={t('最近閉じたタブはありません', 'No recently closed tabs')}
+        empty={labels.noClosedTabs}
       />
       <Panel
         {...actions}
         id="top-sites"
         tallest={tallest}
-        title={t('よく見るサイト', 'Frequently visited sites')}
+        title={labels.topSites}
         data={dashboard.sites}
-        empty={t('履歴がまだありません', 'No browsing history yet')}
+        empty={labels.noTopSites}
       >
         {topSitesControl}
       </Panel>

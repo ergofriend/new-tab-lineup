@@ -3,7 +3,7 @@ import type { BookmarkBarItem } from '@/shared/entries';
 import { isFileUrl, isHttpUrl, isNavigableUrl } from '@/shared/urls';
 import type { OpenEntry } from '../../ui/actions';
 import { Favicon } from '../../ui/favicon';
-import { t } from '../../ui/language';
+import { messages } from '../../ui/language';
 
 function BookmarkPill({ item, onOpen }: { item: BookmarkBarItem; onOpen: OpenEntry }) {
   const { title, url } = item;
@@ -43,11 +43,7 @@ export function BookmarksBar({
   onOpen: OpenEntry;
 }) {
   return (
-    <nav
-      id="bookmarks-bar"
-      class="bookmarks-bar"
-      aria-label={t('ブックマークバー', 'Bookmarks bar')}
-    >
+    <nav id="bookmarks-bar" class="bookmarks-bar" aria-label={messages.value.bookmarks.bar}>
       {items.value.map((item) => (
         <BookmarkPill key={item.id} item={item} onOpen={onOpen} />
       ))}

@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import type { DOMAttributes, RefObject, VNode } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { toast, Toaster } from 'sonner';
-import { t } from '../../ui/language';
+import { messages } from '../../ui/language';
 
 // Retain the last frame only for the mounted toast's exit animation, never in Sonner's history.
 function Message({
@@ -50,9 +50,9 @@ export function createNotifications(
         swipeDirections={['bottom']}
         gap={14}
         closeButton
-        customAriaLabel={t('通知', 'Notifications')}
+        customAriaLabel={messages.value.notifications.title}
         toastOptions={{
-          closeButtonAriaLabel: t('通知を閉じる', 'Dismiss notification'),
+          closeButtonAriaLabel: messages.value.notifications.close,
           classNames: { toast: 'toast', closeButton: 'toast-close-btn' },
         }}
       />

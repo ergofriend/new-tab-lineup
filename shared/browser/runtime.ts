@@ -1,6 +1,5 @@
 import { browser } from 'wxt/browser';
-
-export type Language = 'ja' | 'en';
+import type { Language } from '../i18n';
 
 const NEW_TAB_URL_PREFIXES = ['chrome://newtab', 'edge://newtab', 'brave://newtab', 'about:newtab'];
 

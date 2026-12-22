@@ -34,6 +34,14 @@ Connect features in `app/`. Pass a read-only signal, a callback or a child compo
 
 Browser subscriptions live for the document's lifetime. Release component observers and temporary listeners on unmount. Use a separate request guard for each independent source. Check `isCurrent()` after an asynchronous read and invalidate pending reads when the user cancels. `debounce` groups bursts of browser events and `onNextFrame` batches layout work.
 
+### Japanese and English text
+
+Add labels, accessible names and formatters to [ja.ts](../shared/i18n/ja.ts) and [en.ts](../shared/i18n/en.ts). The Japanese catalog defines the keys and formatter signatures. TypeScript checks the English catalog against them. Keep the two language names in their own languages in [index.ts](../shared/i18n/index.ts).
+
+Read `messages.value` from [ui/language.ts](../entrypoints/newtab/ui/language.ts) inside a component or event handler. For a notification, pass a function such as `showStatus((text) => text.bulk.opened(count))` so a visible toast can switch languages. Use the small `search` export for strings shared with the omnibox. The worker uses the browser locale and the new tab honors the user's language preference. Chrome's extension name and description stay in `chrome/_locales/`.
+
+`pnpm check` runs the project rules with `pnpm lint` and checks for hardcoded JSX text and labels with `pnpm lint:i18n`. The second pass uses only Oxlint's built-in JSX literal rule so React-specific defaults do not flag Preact signal updates.
+
 ## Dependency updates
 
 Pin direct dependencies to exact stable versions. Keep the three-day minimum release age, regenerate the lockfile with the pinned pnpm version, and run `pnpm audit` and `pnpm check`. The shared MIT notice in `public/Preact-Signals-LICENSE.txt` covers `@preact/signals` and `@preact/signals-core`.

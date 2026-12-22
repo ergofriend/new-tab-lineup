@@ -1,7 +1,8 @@
 import { useRef } from 'preact/hooks';
 import { supportsTopSitesLimit } from '@/shared/browser/history';
+import { languageNames } from '@/shared/i18n';
 import { useBackdropDismiss } from '../../ui/dialogs';
-import { displayLanguage, t } from '../../ui/language';
+import { displayLanguage, messages } from '../../ui/language';
 import { SettingMenu } from './setting-menu';
 import { topSiteLimits, type Settings } from './settings-state';
 
@@ -34,6 +35,7 @@ function SettingSwitch({ id, children, controls, help, switches, toggle }: Switc
 }
 
 export function SettingsPanel({ settings: options }: { settings: Settings }) {
+  const labels = messages.value.settings;
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useBackdropDismiss();
@@ -44,7 +46,7 @@ export function SettingsPanel({ settings: options }: { settings: Settings }) {
         id="open-settings"
         class="settings-icon"
         type="button"
-        aria-label={t('設定', 'Settings')}
+        aria-label={labels.title}
         ref={trigger}
         onClick={() => dialog.current?.showModal()}
         aria-haspopup="dialog"
@@ -79,12 +81,12 @@ export function SettingsPanel({ settings: options }: { settings: Settings }) {
         }}
       >
         <header>
-          <h2 id="settings-heading">{t('設定', 'Settings')}</h2>
+          <h2 id="settings-heading">{labels.title}</h2>
           <button
             id="close-settings"
             class="settings-icon"
             type="button"
-            aria-label={t('閉じる', 'Close')}
+            aria-label={messages.value.close}
             autofocus
             onClick={() => dialog.current?.close()}
           >
@@ -103,75 +105,60 @@ export function SettingsPanel({ settings: options }: { settings: Settings }) {
           </button>
         </header>
         <section>
-          <h3>{t('一般', 'General')}</h3>
+          <h3>{labels.general}</h3>
           <SettingMenu
             id="ui-language"
-            label={t('表示言語', 'Display language')}
+            label={labels.language}
             selection={displayLanguage}
             choose={options.chooseLanguage}
             choices={[
-              ['en', 'English', 'en'],
-              ['ja', '日本語', 'ja'],
+              ['en', languageNames.en, 'en'],
+              ['ja', languageNames.ja, 'ja'],
             ]}
           />
           <SettingMenu
             id="theme"
-            label={t('テーマ', 'Theme')}
+            label={labels.theme}
             selection={options.theme}
             choose={options.chooseTheme}
             choices={[
-              ['system', t('システムに合わせる', 'Use system setting')],
-              ['light', t('ライト', 'Light')],
-              ['dark', t('ダーク', 'Dark')],
+              ['system', labels.system],
+              ['light', labels.light],
+              ['dark', labels.dark],
             ]}
           />
         </section>
         <section>
-          <h3>{t('一覧表示', 'Lists')}</h3>
+          <h3>{labels.lists}</h3>
           <SettingSwitch {...switches} id="show-open-tabs" controls="open-tabs-panel">
-            {t('開いているタブを表示', 'Show open tabs')}
+            {labels.showOpenTabs}
           </SettingSwitch>
           <SettingSwitch {...switches} id="card-scroll" help="scroll-help">
-            {t('カード内でスクロール', 'Scroll within cards')}
+            {labels.scrollCards}
           </SettingSwitch>
-          <p id="scroll-help">
-            {t(
-              'オフにするとタブ・サイト一覧が広がります。ブックマークフォルダーは常に個別にスクロールできます。',
-              'Turn off to expand the tab and site lists. Bookmark folders always scroll independently.',
-            )}
-          </p>
+          <p id="scroll-help">{labels.scrollHelp}</p>
           <SettingSwitch
             {...switches}
             id="show-urls"
             controls="dashboard-grid saved-section"
             help="urls-help"
           >
-            {t('URLを表示', 'Show URLs')}
+            {labels.showUrls}
           </SettingSwitch>
-          <p id="urls-help">
-            {t(
-              '開いているタブ、最近閉じたタブ、よく見るサイト、ブックマークフォルダーでタイトルの下にURLを表示します。',
-              'Show URLs below titles in open tabs, recently closed tabs, top sites and bookmark folders.',
-            )}
-          </p>
+          <p id="urls-help">{labels.urlsHelp}</p>
         </section>
         <section>
-          <h3>{t('ブックマークフォルダー', 'Bookmark folders')}</h3>
+          <h3>{messages.value.bookmarks.heading}</h3>
           <SettingMenu
             id="saved-limit"
-            label={t('フォルダーの表示行数', 'Visible rows per folder')}
+            label={labels.folderRows}
             describedBy="rows-help"
             selection={options.limit}
             choose={options.chooseLimit}
-            choices={([3, 5, 10] as const).map((n) => [n, t(n + '行', n + ' rows')])}
+            choices={([3, 5, 10] as const).map((n) => [n, labels.rows(n)])}
             wrapTab
           />
-          <p id="rows-help">
-            {t(
-              '各フォルダー内をスクロールして、すべての項目を確認できます。',
-              'Scroll inside each folder to see all its items.',
-            )}
-          </p>
+          <p id="rows-help">{labels.rowsHelp}</p>
         </section>
       </dialog>
     </>
@@ -179,11 +166,12 @@ export function SettingsPanel({ settings: options }: { settings: Settings }) {
 }
 
 export function TopSitesLimit({ settings }: { settings: Settings }) {
+  const labels = messages.value.settings;
   return (
     <select
       id="top-sites-limit"
       hidden={!supportsTopSitesLimit()}
-      aria-label={t('よく見るサイトの表示上限', 'Maximum frequently visited sites shown')}
+      aria-label={labels.topSitesLimit}
       value={settings.topLimit.value}
       onChange={({ currentTarget }) => {
         if (!settings.chooseTopLimit(Number(currentTarget.value)))
@@ -192,7 +180,7 @@ export function TopSitesLimit({ settings }: { settings: Settings }) {
     >
       {topSiteLimits.map((n) => (
         <option key={n} value={n}>
-          {t('最大' + n + '件', 'Up to ' + n)}
+          {labels.upTo(n)}
         </option>
       ))}
     </select>

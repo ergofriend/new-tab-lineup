@@ -1,11 +1,12 @@
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { supportsTopSitesLimit } from '@/shared/browser/history';
-import { type Language, getDisplayLanguage } from '@/shared/browser/runtime';
+import { getDisplayLanguage } from '@/shared/browser/runtime';
+import type { Language } from '@/shared/i18n';
 import { readSetting, watchSetting, storagePrefix } from '@/shared/local-settings';
 import { createRequestGuard } from '@/shared/scheduling';
 import { applyTheme, readTheme, themeKey, type Theme } from '@/shared/theme';
 import type { Notices } from '../../ui/actions';
-import { displayLanguage, setLanguage, t } from '../../ui/language';
+import { displayLanguage, messages, setLanguage } from '../../ui/language';
 import { loadPageLimit, onPageLimitChanged, savePageLimit, type PageLimit } from './page-limit';
 
 export const topSiteLimits = [5, 12, 25, 50, 100];
@@ -66,7 +67,7 @@ function bindPageLimit(onError: () => void) {
 
 export function createSettings(showStatus: Notices['showStatus']): Settings {
   function settingsFailed() {
-    showStatus('表示設定を保存できませんでした', 'Could not save view settings', 'error');
+    showStatus((text) => text.settings.saveError, 'error');
   }
 
   function saveSetting(key: string, value: string) {
@@ -123,7 +124,7 @@ export function createSettings(showStatus: Notices['showStatus']): Settings {
   setLanguage(getDisplayLanguage(readSetting(languageKey)));
   displayLanguage.subscribe((language) => {
     document.documentElement.lang = language;
-    document.title = t('新しいタブ', 'New Tab');
+    document.title = messages.value.title;
   });
 
   return {

@@ -12,11 +12,12 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
+    "lint:i18n": "oxlint --config scripts/ci/oxlint-i18n.json entrypoints/newtab",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "vitest run",
     "test:e2e": "node --test --test-concurrency=2 \"entrypoints/newtab/__tests__/*.e2e.ts\"",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "check": "pnpm lint && pnpm lint:i18n && pnpm format:check && pnpm typecheck && pnpm test",
     "screenshots": "playwright install --only-shell chromium firefox && node scripts/store-assets/capture.ts --artwork && wxt build -b chrome && wxt build -b firefox && node scripts/store-assets/capture.ts",
     "store:images": "pnpm screenshots"
   },
