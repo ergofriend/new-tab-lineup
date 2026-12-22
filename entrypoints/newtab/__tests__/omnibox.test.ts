@@ -109,6 +109,28 @@ describe('omnibox', () => {
     },
   );
 
+  it.each([
+    ['en-US', 1, '1 tab (Docs)'],
+    ['en-US', 2, '2 tabs (Docs)'],
+    ['ja-JP', 2, '2個のタブ (Docs)'],
+  ] as const)(
+    'uses the browser locale %s for a closed window of %i tabs',
+    async (locale, count, title) => {
+      vi.spyOn(fakeBrowser.i18n, 'getUILanguage').mockReturnValue(locale);
+      const tabs = Array.from({ length: count }, (_, id) => ({
+        ...mockTab,
+        id,
+        title: 'Docs',
+        url: 'https://example.org/' + id,
+      }));
+      vi.spyOn(fakeBrowser.sessions, 'getRecentlyClosed').mockResolvedValue([
+        { lastModified: 1, window: { ...mockWindow, sessionId: 'window-1', tabs } },
+      ]);
+      const results = await searchOmniboxEntries('Docs');
+      expect(results[0]).toMatchObject({ kind: 'closed', sessionId: 'window-1', title });
+    },
+  );
+
   it('searches across tabs, closed tabs, bookmarks, and history with priority, deduplication, and limit', async () => {
     vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([
       {

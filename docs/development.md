@@ -14,7 +14,9 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 `entrypoints/newtab/main.ts` connects the features, coordinates bookmark refreshes, and handles page-wide keyboard shortcuts. The feature modules own their state and event listeners.
 
-- `settings.ts` applies preferences and translates the static template. `settings-panel.tsx` renders the controls. `setting-menu.tsx` handles keyboard navigation and focus.
+- `settings.ts` writes preferences to storage before publishing them through Preact Signals. `settings-panel.tsx` mounts once. Each switch and menu reads its own signal. `setting-menu.tsx` handles keyboard navigation and focus.
+- `dashboard.ts` batches updates to open tabs and closed sessions. `main.ts` combines their read-only signals with the bookmark index for `search-box.ts`. A language change translates visible results without querying history again.
+- `language.ts` exposes the new tab's display language. Keep the background worker independent of Preact by passing the browser locale to `fetchClosedTabs`. Page subscriptions live for the lifetime of the document. Keep temporary UI state in its component so Preact can release it on unmount.
 - `bookmark-cards.ts` keeps the current folder path, scroll position, and focus for each card. `bookmark-card.tsx` renders rows in batches of 48 and stops watching the list when Preact unmounts it.
 - `bulk-open.ts` confirms and opens links in batches. `legacy-folders.ts` handles folders saved by older versions. Both use `dialogs.ts` to reset the confirmation before each operation.
 - `toaster.tsx` manages active messages, translation and clipboard actions. `notifications.tsx` loads Sonner on first use. Pass a lookup by ID to Sonner so dismissed file paths stay out of its history.
@@ -23,7 +25,7 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 ## Dependency updates
 
-Pin direct dependencies to exact stable versions. Keep the three-day minimum release age, regenerate the lockfile with the pinned pnpm version, and run `pnpm audit` and `pnpm check`.
+Pin direct dependencies to exact stable versions. Keep the three-day minimum release age, regenerate the lockfile with the pinned pnpm version, and run `pnpm audit` and `pnpm check`. The shared MIT notice in `public/Preact-Signals-LICENSE.txt` covers `@preact/signals` and `@preact/signals-core`.
 
 Sonner imports React and React DOM. WXT maps both imports to `preact/compat`. The matching `sonner>` overrides in `pnpm-workspace.yaml` prevent pnpm from installing a second renderer.
 
