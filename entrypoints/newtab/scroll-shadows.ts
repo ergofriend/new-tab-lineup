@@ -1,4 +1,4 @@
-import { onNextFrame } from './render';
+import { onNextFrame } from './scheduling';
 
 // Read every dirty list before changing card backgrounds. A row batch can
 // change the scroll range without resizing the visible part of the list.

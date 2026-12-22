@@ -1,3 +1,5 @@
+import { lazy } from './scheduling';
+
 export type FaviconTone = 'light-mono' | 'dark-mono' | 'normal';
 
 const SAMPLE_SIZE = 16;
@@ -23,7 +25,6 @@ const DETAIL_CONTRAST_THRESHOLD = 2.5;
 const MAX_DETAIL_PIXEL_RATIO = 0.05;
 
 const toneCache = new Map<string, FaviconTone>();
-let sharedCanvas: HTMLCanvasElement | null = null;
 
 function toLinear(channel: number): number {
   const s = channel / 255;
@@ -134,15 +135,13 @@ export function isDarkColorScheme(): boolean {
   return typeof document !== 'undefined' && document.documentElement?.dataset.theme === 'dark';
 }
 
-function getOffscreenContext(): CanvasRenderingContext2D | null {
+const getOffscreenContext = lazy(() => {
   if (typeof document === 'undefined') return null;
-  if (!sharedCanvas) {
-    sharedCanvas = document.createElement('canvas');
-    sharedCanvas.width = SAMPLE_SIZE;
-    sharedCanvas.height = SAMPLE_SIZE;
-  }
-  return sharedCanvas.getContext('2d', { willReadFrequently: true });
-}
+  const canvas = document.createElement('canvas');
+  canvas.width = SAMPLE_SIZE;
+  canvas.height = SAMPLE_SIZE;
+  return canvas.getContext('2d', { willReadFrequently: true });
+});
 
 function analyzeImageElement(img: HTMLImageElement): FaviconTone {
   try {

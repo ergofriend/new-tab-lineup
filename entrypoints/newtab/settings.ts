@@ -1,5 +1,5 @@
 import { refreshFaviconContrast } from './favicon-contrast';
-import { setLanguage, t } from './language';
+import { getLanguage, setLanguage, t, type Language } from './language';
 import { readSetting, watchSetting } from './local-settings';
 import { getRequiredElement } from './render';
 import { createRequestGuard } from './scheduling';
@@ -172,7 +172,6 @@ export function bindSettings({
   }
 
   const languageKey = 'clean-new-tab:language';
-  let language = getDisplayLanguage(readSetting(languageKey));
   let theme = readTheme();
   const switches = { ...switchDefaults };
   const openTabsPanel = getRequiredElement('open-tabs-panel', HTMLElement);
@@ -188,10 +187,10 @@ export function bindSettings({
 
   for (const id of ['show-open-tabs', 'card-scroll', 'show-urls'] as const) {
     const key = 'clean-new-tab:' + id;
-    function restore() {
+    const restore = () => {
       const stored = readSetting(key, String(switches[id]));
       applySwitch(id, stored === null ? switchDefaults[id] : stored === 'true');
-    }
+    };
     restore();
     watchSetting(key, () => {
       restore();
@@ -199,18 +198,18 @@ export function bindSettings({
     });
   }
 
-  function syncTheme() {
-    theme = readTheme();
+  function syncTheme(next = readTheme()) {
+    theme = next;
     applyTheme(theme);
     refreshFaviconContrast();
     redraw();
   }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (theme === 'system') syncTheme();
+    if (theme === 'system') syncTheme(theme);
   });
   watchSetting(themeKey, syncTheme);
 
-  function applyLanguage() {
+  function applyLanguage(language: Language) {
     setLanguage(language);
     document.documentElement.lang = language;
     document.title = t('新しいタブ', 'New Tab');
@@ -224,16 +223,15 @@ export function bindSettings({
 
   function redraw() {
     renderSettings(settingsDialog, {
-      language,
+      language: getLanguage(),
       theme,
       limit: pageLimit.value,
       switches,
       chooseLimit: pageLimit.chooseLimit,
       chooseLanguage(value) {
         // An explicit choice overrides future browser locale changes, even if it matches today.
-        if (!saveSetting(languageKey, value) || value === language) return;
-        language = getDisplayLanguage(value);
-        applyLanguage();
+        if (!saveSetting(languageKey, value) || value === getLanguage()) return;
+        applyLanguage(getDisplayLanguage(value));
         redraw();
         onLanguageChange();
       },
@@ -247,7 +245,7 @@ export function bindSettings({
     });
   }
 
-  applyLanguage();
-  syncTheme();
+  applyLanguage(getDisplayLanguage(readSetting(languageKey)));
+  syncTheme(theme);
   bindTopSitesLimit();
 }

@@ -15,12 +15,40 @@ export function createRequestGuard() {
 
 export function debounce(callback: () => void, delay: number) {
   let timer: number | undefined;
-  const cancel = () => window.clearTimeout(timer);
+  function cancel() {
+    window.clearTimeout(timer);
+    timer = undefined;
+  }
   return {
     schedule() {
       cancel();
-      timer = window.setTimeout(callback, delay);
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        callback();
+      }, delay);
     },
     cancel,
+  };
+}
+
+// Layout writes inside a resize notification can resize an already measured ancestor.
+export function onNextFrame(callback: () => void) {
+  let pending = false;
+  return () => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      callback();
+    });
+  };
+}
+
+// Share the first result, including an in-flight import or a null fallback.
+export function lazy<T>(initialize: () => T) {
+  let value: T | undefined;
+  return () => {
+    if (value === undefined) value = initialize();
+    return value;
   };
 }

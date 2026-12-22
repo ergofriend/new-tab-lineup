@@ -1,12 +1,23 @@
 import { render } from 'preact';
 import { t } from './language';
+import { lazy } from './scheduling';
 import type { mountNotifications } from './notifications';
 
-type Notice =
+type Notice = Readonly<
   | { kind: 'status'; ja: string; en: string; tone: 'default' | 'error' }
-  | { kind: 'file'; urls: readonly string[]; copied?: boolean };
+  | { kind: 'file'; urls: readonly string[]; copied?: boolean }
+>;
 
 export type Toaster = ReturnType<typeof bindToaster>;
+
+async function writeUrls(urls: readonly string[]) {
+  try {
+    await navigator.clipboard.writeText(urls.join('\n'));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function fileMessage(urls: readonly string[]) {
   return urls.length === 1
@@ -23,7 +34,6 @@ function fileMessage(urls: readonly string[]) {
 export function bindToaster(root: HTMLElement, status: HTMLElement) {
   const active = new Map<number, Notice>();
   let sequence = 0;
-  let started = false;
   let view: ReturnType<typeof mountNotifications> | undefined;
 
   function dismiss(id: number) {
@@ -37,13 +47,10 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
     // A retry or dismissal supersedes any clipboard request still in flight.
     const attempt = { ...notice };
     active.set(id, attempt);
-    try {
-      await navigator.clipboard.writeText(attempt.urls.join('\n'));
-      attempt.copied = true;
-    } catch {
-      attempt.copied = false;
-    }
-    if (active.get(id) === attempt) publish(id);
+    const copied = await writeUrls(attempt.urls);
+    if (active.get(id) !== attempt) return;
+    active.set(id, { ...attempt, copied });
+    publish(id);
   }
 
   // Sonner keeps dismissed toasts in memory. Resolve private file paths only while active.
@@ -116,8 +123,7 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
     for (const id of active.keys()) publish(id);
   }
 
-  async function load() {
-    started = true;
+  const load = lazy(async () => {
     try {
       const { mountNotifications } = await import('./notifications');
       view = mountNotifications(root, (id) => active.delete(id), redraw);
@@ -141,7 +147,7 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
       view = { show: fallback, dismiss: fallback, redraw: fallback, cancelSwipe: () => false };
     }
     for (const id of active.keys()) publish(id);
-  }
+  });
 
   function show(notice: Notice) {
     const last = Array.from(active.keys()).at(-1);
@@ -165,8 +171,8 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
     if (active.size >= 3 && oldest !== undefined) dismiss(oldest);
     const id = ++sequence;
     active.set(id, notice);
-    if (!started) void load();
-    else publish(id);
+    if (view) publish(id);
+    else void load();
   }
 
   return {

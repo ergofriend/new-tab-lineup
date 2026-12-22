@@ -1,6 +1,10 @@
 export type Language = 'ja' | 'en';
 let language: Language = 'ja';
 
+export function getLanguage(): Language {
+  return language;
+}
+
 export function setLanguage(value: Language): void {
   language = value;
 }

@@ -1,7 +1,7 @@
 import type { LegacyFolder } from './services/browser-data';
 import { attachFaviconContrast } from './favicon-contrast';
-import type * as Floating from './floating';
 import { t, quantity } from './language';
+import { lazy, onNextFrame } from './scheduling';
 import { getEntryIdentity } from './search';
 import { isComposing } from './shortcuts';
 import {
@@ -31,19 +31,6 @@ export interface RowRenderOptions {
 
 export function getSearchOptionId(index: number): string {
   return `search-option-${index}`;
-}
-
-// Layout writes inside a resize notification can resize an already measured ancestor.
-export function onNextFrame(callback: () => void) {
-  let pending = false;
-  return () => {
-    if (pending) return;
-    pending = true;
-    requestAnimationFrame(() => {
-      pending = false;
-      callback();
-    });
-  };
 }
 
 export function observeDashboardLayout(grid: HTMLElement) {
@@ -117,10 +104,7 @@ function listAddress(target: HTMLElement, url: string) {
 }
 
 // Keep positioning off the startup path and share the first load across menus and previews.
-let positioning: Promise<typeof Floating | null> | undefined;
-export function loadPositioning() {
-  return (positioning ??= import('./floating').catch(() => null));
-}
+export const loadPositioning = lazy(() => import('./floating').catch(() => null));
 
 export function renderUrlTooltip(tooltip: HTMLElement, target: HTMLElement) {
   const title = target.querySelector<HTMLElement>('.item-title, .bm-pill > span');

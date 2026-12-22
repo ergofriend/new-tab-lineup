@@ -7,11 +7,10 @@ import { bindLegacyFolders } from './legacy-folders';
 import {
   getRequiredElement,
   observeDashboardLayout,
-  onNextFrame,
   renderBookmarksBar,
   type RowRenderOptions,
 } from './render';
-import { createRequestGuard, debounce } from './scheduling';
+import { createRequestGuard, debounce, onNextFrame } from './scheduling';
 import { watchList } from './scroll-shadows';
 import { bindSearchBox } from './search-box';
 import { bookmarkShortcut, fetchBookmarks, openEntry } from './services/browser-data';
