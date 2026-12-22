@@ -13,7 +13,7 @@ export interface SearchSources {
   readonly allBookmarks: readonly BookmarkEntry[];
 }
 
-export interface UnifiedSearchParams extends SearchSources {
+interface UnifiedSearchParams extends SearchSources {
   query: string;
   historyEntries: readonly HistoryEntry[];
   limit?: number;

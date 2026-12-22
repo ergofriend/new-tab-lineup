@@ -7,9 +7,9 @@ import type { EntryKind, UnifiedEntry } from '@/shared/entries';
 import { buildUnifiedSearchResults } from '@/shared/search';
 import { normalizeDedupUrl, formatHost, isNavigableUrl } from '@/shared/urls';
 
-export type OmniboxDisposition = 'currentTab' | 'newForegroundTab' | 'newBackgroundTab';
+type OmniboxDisposition = 'currentTab' | 'newForegroundTab' | 'newBackgroundTab';
 
-export const OMNIBOX_MAX_RESULTS = 6;
+const OMNIBOX_MAX_RESULTS = 6;
 
 const KIND_LABELS: Record<EntryKind, { ja: string; en: string }> = {
   tab: { ja: 'タブ', en: 'Tab' },
@@ -28,7 +28,7 @@ export function escapeOmniboxXml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-export function supportsOmniboxXmlMarkup(): boolean {
+function supportsOmniboxXmlMarkup(): boolean {
   return !import.meta.env.FIREFOX;
 }
 

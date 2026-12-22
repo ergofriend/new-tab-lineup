@@ -26,7 +26,7 @@ export function resolveFolderPath(root: BookmarkFolder, childIds: readonly strin
 }
 
 // Each browser supplies its own permanent roots (toolbar, menu, other, mobile…).
-export function bookmarkFolders(tree: readonly BookmarkNode[]): BookmarkRoot[] {
+function bookmarkFolders(tree: readonly BookmarkNode[]): BookmarkRoot[] {
   return (tree[0]?.children ?? []).flatMap((root) =>
     (root.children ?? []).filter(isFolder).map((folder) => ({ folder, source: root.title })),
   );

@@ -25,7 +25,7 @@ export interface SearchInputLike {
   dispatchEvent(event: Event): boolean;
 }
 
-export interface SearchShortcutContext {
+interface SearchShortcutContext {
   searchInput: SearchInputLike;
   activeElement: EventTarget | ShortcutTargetLike | null;
   isDialogOpen: boolean;
@@ -36,7 +36,7 @@ export function isComposing(event: Pick<ShortcutEventLike, 'isComposing' | 'keyC
   return event.isComposing || event.keyCode === 229;
 }
 
-export function isEditableTarget(target: EventTarget | ShortcutTargetLike | null): boolean {
+function isEditableTarget(target: EventTarget | ShortcutTargetLike | null): boolean {
   if (!target || typeof target !== 'object') return false;
   if ('isContentEditable' in target && target.isContentEditable === true) {
     return true;
