@@ -46,9 +46,13 @@ function useModal() {
   return { ref, ...backdrop };
 }
 
-interface Question {
+interface ConfirmationLabels {
   description: string;
   confirmLabel: string;
+}
+
+interface Question {
+  labels: () => ConfirmationLabels;
   answer: (accepted: boolean) => void;
 }
 
@@ -56,12 +60,11 @@ export function createConfirmation() {
   const question = signal<Question>();
   return {
     question,
-    ask(description: string, confirmLabel: string) {
+    ask(labels: () => ConfirmationLabels) {
       if (question.peek()) return Promise.resolve(false);
       return new Promise<boolean>((resolve) => {
         const current: Question = {
-          description,
-          confirmLabel,
+          labels,
           answer(accepted) {
             // A canceled dialog can emit its native close event after the next ask.
             if (question.peek() !== current) return;
@@ -81,11 +84,15 @@ export function createConfirmation() {
 export function ConfirmationDialog({
   id,
   question,
+  disabled = false,
 }: {
   id: 'bulk' | 'legacy';
   question: Question;
+  disabled?: boolean;
 }) {
   const dialog = useModal();
+  // The user can switch languages in another tab while this dialog is open.
+  const { description, confirmLabel } = question.labels();
   const action = id === 'bulk' ? 'open' : 'delete';
   return (
     <dialog
@@ -100,13 +107,13 @@ export function ConfirmationDialog({
         <h2 id={id + '-title'}>
           {id === 'bulk' ? messages.value.bulk.title : messages.value.legacy.title}
         </h2>
-        <p id={id + '-description'}>{question.description}</p>
+        <p id={id + '-description'}>{description}</p>
         <div class="folder-actions">
           <button class="btn-secondary" id={'cancel-' + id} value="cancel" autofocus>
             {messages.value.cancel}
           </button>
-          <button class="btn-secondary" id={'confirm-' + id} value={action}>
-            {question.confirmLabel}
+          <button class="btn-secondary" id={'confirm-' + id} value={action} disabled={disabled}>
+            {confirmLabel}
           </button>
         </div>
       </form>

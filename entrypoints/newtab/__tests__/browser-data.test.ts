@@ -31,16 +31,7 @@ describe('browser-data', () => {
     vi.restoreAllMocks();
   });
 
-  const mockTab = {
-    ...tabDefaults,
-    id: 1,
-    index: 0,
-    windowId: 1,
-    highlighted: false,
-    active: true,
-    pinned: false,
-    incognito: false,
-  };
+  const mockTab = { ...tabDefaults, id: 1, active: true };
 
   it.each([
     ['ja', 'ja'],
@@ -280,22 +271,32 @@ describe('browser-data', () => {
     ]);
   });
 
+  it('skips closed windows that contain only new tab pages', async () => {
+    vi.spyOn(fakeBrowser.sessions, 'getRecentlyClosed').mockResolvedValue([
+      {
+        lastModified: 1,
+        window: {
+          alwaysOnTop: false,
+          focused: false,
+          incognito: false,
+          sessionId: 'blank-window',
+          tabs: [
+            { ...mockTab, url: 'chrome://newtab/' },
+            { ...tabDefaults, index: 1, url: 'about:newtab' },
+            { ...tabDefaults, index: 2, url: fakeBrowser.runtime.getURL('/newtab.html') },
+          ],
+        },
+      },
+    ]);
+    expect(await fetchClosedTabs(() => 'ja')).toEqual([]);
+  });
+
   it('filters new tab URLs in recently closed tabs and selects a valid representative tab for windows', async () => {
+    const newTab = { ...tabDefaults, url: 'chrome://newtab/', title: 'New Tab' };
     vi.spyOn(fakeBrowser.sessions, 'getRecentlyClosed').mockResolvedValue([
       {
         lastModified: 3,
-        tab: {
-          ...tabDefaults,
-          active: false,
-          highlighted: false,
-          incognito: false,
-          index: 0,
-          pinned: false,
-          windowId: 1,
-          url: 'chrome://newtab/',
-          title: 'New Tab',
-          sessionId: 's-newtab',
-        },
+        tab: { ...newTab, sessionId: 's-newtab' },
       },
       {
         lastModified: 2,
@@ -304,30 +305,7 @@ describe('browser-data', () => {
           focused: false,
           incognito: false,
           sessionId: 'w-1',
-          tabs: [
-            {
-              ...tabDefaults,
-              active: false,
-              highlighted: false,
-              incognito: false,
-              index: 0,
-              pinned: false,
-              windowId: 2,
-              url: 'chrome://newtab/',
-              title: 'New Tab',
-            },
-            {
-              ...tabDefaults,
-              active: true,
-              highlighted: true,
-              incognito: false,
-              index: 1,
-              pinned: false,
-              windowId: 2,
-              url: 'https://wxt.dev/',
-              title: 'WXT',
-            },
-          ],
+          tabs: [newTab, { ...mockTab, index: 1, title: 'WXT', url: 'https://wxt.dev/' }],
         },
       },
     ]);

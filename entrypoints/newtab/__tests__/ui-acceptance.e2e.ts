@@ -364,6 +364,77 @@ for (const engine of engines) {
       await expect(results).toHaveCount(0);
       await page.close();
     });
+    await t.test(
+      'arrows apply to the pending query before Enter, with a single history read',
+      async () => {
+        const page = await open();
+        const input = page.locator('#search-input');
+        const start = new Date();
+        await page.clock.install({ time: start });
+        await page.clock.pauseAt(new Date(start.getTime() + 500));
+        await page.evaluate(() => {
+          window.browser.history.search = ({ text }) => {
+            window.calls.push('history:' + text);
+            return [];
+          };
+        });
+        await input.fill('https://');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await page.clock.runFor(100);
+        await expect(input).toHaveAttribute('aria-activedescendant', 'search-option-1');
+        expect(await page.evaluate(() => window.calls)).toEqual(['history:https://', 2]);
+
+        await input.fill('Spotify');
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Enter');
+        await page.clock.runFor(100);
+        expect(await page.evaluate(() => window.calls)).toEqual([
+          'history:https://',
+          2,
+          'history:Spotify',
+          3,
+        ]);
+        await page.close();
+      },
+    );
+    await t.test(
+      'distinguishes pending history from no matches without a delayed navigation',
+      async () => {
+        const page = await open();
+        const input = page.locator('#search-input');
+        const results = page.locator('#search-results-list');
+        await page.evaluate(() => {
+          window.browser.history.search = ({ text }) =>
+            new Promise((resolve) => {
+              window.finish = () =>
+                resolve(
+                  text === 'archive-only'
+                    ? [{ id: 100, title: text, url: 'https://example.org/archive' }]
+                    : [],
+                );
+            });
+        });
+        await input.fill('archive-only');
+        await expect(results).toHaveAttribute('aria-busy', 'true');
+        await expect(results).toHaveText('履歴を検索中…');
+        await input.press('Enter');
+        await page.evaluate(() => window.finish());
+        await expect(results.getByRole('option')).toContainText('archive-only');
+        await expect(results).not.toHaveAttribute('aria-busy', 'true');
+        expect(await page.evaluate(() => window.calls)).toEqual([]);
+        await input.press('Enter');
+        expect(await page.evaluate(() => window.calls)).toEqual([
+          { url: 'https://example.org/archive' },
+        ]);
+
+        await input.fill('missing-only');
+        await expect(results).toHaveAttribute('aria-busy', 'true');
+        await page.evaluate(() => window.finish());
+        await expect(results).toHaveText('一致する項目がありません');
+        await page.close();
+      },
+    );
     await t.test('fast Enter uses the typed query and ignores older history', async () => {
       const page = await open();
       const input = page.locator('#search-input');

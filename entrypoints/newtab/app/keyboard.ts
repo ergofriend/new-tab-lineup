@@ -25,18 +25,12 @@ export function bindPageShortcuts({ search, toasts }: Pick<Page, 'search' | 'toa
 
   function handleShortcuts(event: KeyboardEvent) {
     const searchInput = search.input.current;
-    if (!searchInput || event.defaultPrevented || isComposing(event)) return;
-    const isDialogOpen = !!document.querySelector('dialog[open]');
-    if (
-      isDialogOpen ||
-      handleSearchShortcut(event, {
-        searchInput,
-        activeElement: document.activeElement,
-        isDialogOpen,
-      })
-    )
-      return;
-    if (!inBookmarks(event)) search.handleKeydown(event);
+    if (!searchInput || event.defaultPrevented) return;
+    handleSearchShortcut(event, {
+      searchInput,
+      activeElement: document.activeElement,
+      isDialogOpen: !!document.querySelector('dialog[open]'),
+    });
   }
 
   document.addEventListener('keydown', handleEscape, { capture: true });

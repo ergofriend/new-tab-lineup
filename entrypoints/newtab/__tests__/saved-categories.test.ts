@@ -125,6 +125,39 @@ it('keeps a pre-existing local limit when extension storage becomes available', 
   await savePageLimit(5);
   expect(setItem).toHaveBeenCalledWith('clean-new-tab:saved-page-limit', '5');
 });
+it('uses extension storage for row limits when access to Web Storage is denied', async () => {
+  const local = fakeBrowser.storage.local;
+  await local.set({ 'saved-page-limit': 10 });
+  vi.stubGlobal('window', {
+    get localStorage() {
+      throw new DOMException('Storage unavailable', 'SecurityError');
+    },
+  });
+  expect(await loadPageLimit()).toBe(10);
+  await savePageLimit(3);
+  expect(await loadPageLimit()).toBe(3);
+  expect(await local.get('saved-page-limit')).toEqual({ 'saved-page-limit': 3 });
+});
+it('reads the existing web preference even if extension storage rejects reads', async () => {
+  getItem.mockReturnValue('3');
+  vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(new Error('unavailable'));
+  expect(await loadPageLimit()).toBe(3);
+});
+it('does not silently replace a failed read with the default row count', async () => {
+  getItem.mockImplementation(() => {
+    throw new Error('Web Storage unavailable');
+  });
+  vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(new Error('unavailable'));
+  await expect(loadPageLimit()).rejects.toThrow('unavailable');
+});
+it('does not write a shadowed extension value if the authoritative web write fails', async () => {
+  getItem.mockReturnValue('10');
+  setItem.mockImplementation(() => {
+    throw new Error('quota');
+  });
+  await expect(savePageLimit(3)).rejects.toThrow('quota');
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
 it('uses the legacy always mode only when the row setting is absent', async () => {
   const local = fakeBrowser.storage.local;
   await local.set({ 'saved-contents': 'always' });

@@ -29,7 +29,20 @@ declare const window: DemoWindow & {
   fixture: Fixture;
   other: HTMLElement | null;
   finishBatch: () => void;
+  releaseReads: (() => void)[];
 };
+
+function holdBookmarkReads() {
+  const { bookmarks } = window.browser;
+  const snapshot = bookmarks.getTree;
+  window.releaseReads = [];
+  bookmarks.getTree = () => {
+    const tree = snapshot();
+    return new Promise((resolve) => {
+      window.releaseReads.push(() => resolve(tree));
+    });
+  };
+}
 
 /* oxlint-disable unicorn/consistent-function-scoping -- Serialized by addInitScript. */
 function seed({ api }: Demo) {
@@ -479,6 +492,40 @@ for (const engine of engines) {
         await expect(input).toBeFocused();
       });
       await t.test(
+        'only the latest bookmark read can unlock bulk opening after removals',
+        async () => {
+          await go('n=3');
+          await expect(bulk).toBeEnabled();
+          await bulk.focus();
+          await page.evaluate(holdBookmarkReads);
+          await page.evaluate(() => {
+            window.fixture.root.children.shift();
+            window.fixture.refresh();
+            // Trigger a click before Preact has painted the disabled state.
+            document.getElementById('open-all-a')!.click();
+          });
+          await page.waitForFunction(() => window.releaseReads.length === 1);
+          await expect(bulk).toBeDisabled();
+          await expect(bulk).toBeFocused();
+          await page.keyboard.press('Enter');
+          expect(await calls()).toEqual([]);
+          await page.evaluate(() => {
+            window.fixture.root.children.shift();
+            window.fixture.refresh();
+          });
+          await page.waitForFunction(() => window.releaseReads.length === 2);
+          await page.evaluate(() => window.releaseReads[0]());
+          await expect(bulk).toBeDisabled();
+          await expect(page.locator('#page-count-a')).toHaveText('4 件');
+          await page.evaluate(() => window.releaseReads[1]());
+          await expect(bulk).toBeEnabled();
+          await expect(bulk).toBeFocused();
+          await expect(page.locator('#page-count-a')).toHaveText('2 件');
+          await bulk.click();
+          expect(await calls()).toEqual(['https://example.org/2']);
+        },
+      );
+      await t.test(
         'resync cancels a confirmation only when its selected links change',
         async () => {
           await go('floating&n=4');
@@ -722,7 +769,13 @@ for (const engine of engines) {
             window.fixture.fail = false;
             window.fixture.root.title = '復帰';
           });
+          await page.evaluate(holdBookmarkReads);
           await page.click('#retry-bookmarks');
+          await page.waitForFunction(() => window.releaseReads.length === 1);
+          await expect(page.locator('#bookmark-warning')).toBeVisible();
+          await expect(page.locator('#retry-bookmarks')).toBeDisabled();
+          await expect(bulk).toBeDisabled();
+          await page.evaluate(() => window.releaseReads[0]());
           await expect(page.locator('#bookmark-warning')).toBeHidden();
           await expect(page.locator('#heading-a')).toContainText('復帰');
           await expect(bulk).toBeEnabled();

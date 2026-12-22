@@ -30,7 +30,7 @@ function bindPageLimit(onError: () => void) {
   // A second choice can restore the displayed limit while the first write is pending.
   let pendingLimit: Promise<void> | undefined;
   function chooseLimit(limit: PageLimit) {
-    if (!pendingLimit && limit === pageLimit.value) return;
+    if (!pendingLimit && limit === pageLimit.peek()) return;
     const write = persistLimit(limit)
       .catch(onError)
       .finally(() => {
@@ -40,14 +40,16 @@ function bindPageLimit(onError: () => void) {
   }
 
   async function persistLimit(limit: PageLimit) {
-    if (pendingLimit) await pendingLimit;
-    const isCurrent = requests.begin();
+    // Yield even on the first write so its storage events see pendingLimit.
+    await pendingLimit;
     await savePageLimit(limit);
-    // Extension storage may already have notified us. Local storage skips this tab.
-    if (isCurrent()) pageLimit.value = limit;
+    requests.invalidate();
+    pageLimit.value = limit;
   }
 
   async function refreshLimit() {
+    // A storage event or visibility change can arrive before the write resolves.
+    if (pendingLimit) await pendingLimit;
     const isCurrent = requests.begin();
     try {
       const value = await loadPageLimit();
@@ -72,7 +74,7 @@ export function createSettings(showStatus: Notices['showStatus']): Settings {
 
   function saveSetting(key: string, value: string) {
     try {
-      localStorage.setItem(key, value);
+      window.localStorage.setItem(key, value);
       return true;
     } catch {
       settingsFailed();
@@ -83,16 +85,14 @@ export function createSettings(showStatus: Notices['showStatus']): Settings {
   const topLimitKey = storagePrefix + 'top-sites-limit';
   const topLimit = signal(12);
   if (supportsTopSitesLimit()) {
-    const restore = () => {
-      const saved = readSetting(topLimitKey, String(topLimit.value));
+    watchSetting(topLimitKey, () => {
+      const saved = readSetting(topLimitKey, String(topLimit.peek()));
       topLimit.value = topSiteLimits.find((limit) => String(limit) === saved) ?? 12;
-    };
-    restore();
-    watchSetting(topLimitKey, restore);
+    });
   }
 
   const languageKey = storagePrefix + 'language';
-  const theme = signal(readTheme());
+  const theme = signal<Theme>('system');
   const switches = {
     'show-open-tabs': signal(true),
     'card-scroll': signal(true),
@@ -101,27 +101,27 @@ export function createSettings(showStatus: Notices['showStatus']): Settings {
 
   for (const [id, enabled] of Object.entries(switches)) {
     const key = storagePrefix + id;
-    const fallback = enabled.value;
-    const restore = () => {
-      const stored = readSetting(key, String(enabled.value));
+    const fallback = enabled.peek();
+    watchSetting(key, () => {
+      const stored = readSetting(key, String(enabled.peek()));
       enabled.value = stored === null ? fallback : stored === 'true';
-    };
-    restore();
-    watchSetting(key, restore);
+    });
   }
   switches['show-urls'].subscribe((enabled) => {
     document.documentElement.classList.toggle('show-urls', enabled);
   });
 
-  theme.subscribe(applyTheme);
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (theme.value === 'system') applyTheme('system');
-  });
   watchSetting(themeKey, () => {
     theme.value = readTheme();
   });
+  theme.subscribe(applyTheme);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (theme.peek() === 'system') applyTheme('system');
+  });
 
-  setLanguage(getDisplayLanguage(readSetting(languageKey)));
+  watchSetting(languageKey, () => {
+    setLanguage(getDisplayLanguage(readSetting(languageKey)));
+  });
   displayLanguage.subscribe((language) => {
     document.documentElement.lang = language;
     document.title = messages.value.title;

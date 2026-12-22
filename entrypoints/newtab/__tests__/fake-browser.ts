@@ -17,6 +17,12 @@ type APIs = 'runtime' | 'tabs' | 'windows' | 'sessions' | 'bookmarks' | 'history
 export const fakeBrowser: Omit<Fake, APIs> & { [K in APIs]: SpyApi<Fake[K]> } = source;
 
 export const tabDefaults = {
+  active: false,
+  highlighted: false,
+  incognito: false,
+  pinned: false,
+  index: 0,
+  windowId: 1,
   frozen: false,
   autoDiscardable: true,
   discarded: false,

@@ -174,6 +174,30 @@ for (const engine of engines) {
       }),
     );
 
+    await t.test('preserves arrow navigation in the manual copy field during search', () =>
+      run(async (page) => {
+        await page.evaluate(() => {
+          window.denyCopy = true;
+        });
+        await page.locator('#open-all-docs').click();
+        await page.locator('.toast-message').first().hover();
+        await page.locator('.toast-action-btn').press('Enter');
+        const source = page.locator('.toast-copy-source');
+        await expect(source).toBeVisible();
+        const input = page.locator('#search-input');
+        await input.fill('https://');
+        await expect(input).toHaveAttribute('aria-activedescendant', 'search-option-0');
+        await source.focus();
+        await source.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(0, 0));
+        await page.keyboard.press('ArrowDown');
+        await expect(source).toBeFocused();
+        expect(
+          await source.evaluate((field: HTMLTextAreaElement) => field.selectionStart),
+        ).toBeGreaterThan(0);
+        await expect(input).toHaveAttribute('aria-activedescendant', 'search-option-0');
+      }),
+    );
+
     await t.test(
       'reports denial, keeps the latest copy result, and updates language in place',
       () =>

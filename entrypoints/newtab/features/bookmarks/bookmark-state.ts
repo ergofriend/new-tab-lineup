@@ -10,16 +10,26 @@ export type Bookmarks = ReturnType<typeof createBookmarks>;
 
 export function createBookmarks(toasts: Notices) {
   const data = signal<Awaited<ReturnType<typeof fetchBookmarks>>>();
-  const unavailable = signal(false);
+  const status = signal<'pending' | 'ready' | 'failed'>('pending');
   const shortcut = signal('');
-  const bulk = createBulkOpen(toasts);
+  const bulk = createBulkOpen(
+    toasts,
+    computed(() => status.value === 'ready'),
+  );
   const legacy = createLegacyFolders(toasts.showStatus);
   const reads = createRequestGuard();
   const updates = debounce(() => {
     if (!document.hidden) void refresh();
   }, 120);
 
+  function markPending() {
+    // Keep an existing error and its retry button visible until a read succeeds.
+    if (status.peek() === 'ready') status.value = 'pending';
+  }
+
   function schedule() {
+    // Block new batches immediately, including clicks before the next render.
+    markPending();
     bulk.invalidate();
     reads.invalidate();
     if (!document.hidden) updates.schedule();
@@ -27,19 +37,20 @@ export function createBookmarks(toasts: Notices) {
 
   async function refresh() {
     updates.cancel();
+    markPending();
     const isCurrent = reads.begin();
     const next = await fetchBookmarks().catch(() => undefined);
     if (!isCurrent()) return;
     if (!next) {
       // Keep the last readable folders, but don't open a batch from a stale tree.
       bulk.invalidate();
-      unavailable.value = true;
+      status.value = 'failed';
       return;
     }
     batch(() => {
       bulk.revalidate(next.folders);
       data.value = next;
-      unavailable.value = false;
+      status.value = 'ready';
     });
   }
 
@@ -56,7 +67,7 @@ export function createBookmarks(toasts: Notices) {
     bar: computed(() => data.value?.bookmarksBar ?? []),
     index: computed(() => data.value?.allBookmarks ?? []),
     shortcut,
-    unavailable,
+    unavailable: computed(() => status.value === 'failed'),
     bulk,
     legacy,
     refresh,

@@ -13,7 +13,7 @@ interface CardProps {
   open: OpenEntry;
   unavailable: boolean;
   bulk: BulkOpen;
-  showPath: (path: string) => void;
+  showPath: (getPath: () => string) => void;
 }
 
 function bulkLabel(count: number) {
@@ -51,9 +51,11 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
   );
   const depth = folders.length - 1;
   const name = folderName(folder.title);
-  const path = [root.source, ...folders.map(({ title }) => folderName(title))]
-    .filter((part) => part.trim())
-    .join(' / ');
+  const getPath = () =>
+    [root.source, ...folders.map(({ title }) => folderName(title))]
+      .filter((part) => part.trim())
+      .join(' / ');
+  const path = getPath();
 
   const enter = useCallback(
     (childId: string) => {
@@ -104,7 +106,8 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
   }, [restore]);
 
   const action = bulkLabel(links.length);
-  const busy = bulk.busy.value;
+  // Keep focus during a refresh. The action also guards against stale clicks.
+  const disabled = unavailable || !links.length;
   return (
     <div
       class="saved-folder"
@@ -152,7 +155,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
           class="btn-ghost folder-info"
           aria-label={messages.value.bookmarks.showPath}
           aria-haspopup="dialog"
-          onClick={() => showPath(path)}
+          onClick={() => showPath(getPath)}
         >
           <BookmarkIcon name="info" />
         </button>
@@ -160,13 +163,11 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath }: CardPr
           id={'open-all-' + id}
           class="btn-ghost open-all-btn"
           data-empty={!links.length}
-          disabled={unavailable || !links.length}
-          aria-disabled={unavailable || !links.length || busy}
+          disabled={disabled}
+          aria-disabled={disabled || !bulk.ready.value || bulk.busy.value}
           aria-label={name + ' · ' + action}
           aria-haspopup={links.length >= CONFIRM_BULK_LINKS ? 'dialog' : undefined}
-          onClick={() => {
-            if (!unavailable) void bulk.open(folders, path, links);
-          }}
+          onClick={() => void bulk.open(folders, getPath, links)}
         >
           <BookmarkIcon name="open" />
           <span>{action}</span>

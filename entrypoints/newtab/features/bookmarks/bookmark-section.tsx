@@ -21,7 +21,7 @@ interface ListProps extends LibraryProps {
   folders?: readonly BookmarkRoot[];
   unavailable: boolean;
   limit: number;
-  showPath: (path: string) => void;
+  showPath: (getPath: () => string) => void;
 }
 
 interface CardFocus {
@@ -165,7 +165,7 @@ interface SectionProps extends LibraryProps {
 
 export function BookmarkSection({ searching, limit, status, ...library }: SectionProps) {
   const { bookmarks, onOpen, searchInput } = library;
-  const path = useSignal<string>();
+  const path = useSignal<() => string>();
   return (
     <section id="saved-section" aria-labelledby="saved-heading" hidden={searching}>
       <FolderHeader bookmarks={bookmarks} onOpen={onOpen} />
@@ -183,7 +183,7 @@ export function BookmarkSection({ searching, limit, status, ...library }: Sectio
       <LegacyFolders legacy={bookmarks.legacy} />
       {path.value !== undefined && (
         <PathDialog
-          path={path.value}
+          path={path.value()}
           onClose={() => {
             path.value = undefined;
           }}

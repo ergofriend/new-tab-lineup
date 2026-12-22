@@ -21,12 +21,14 @@ WXT starts the page in [entrypoints/newtab](../entrypoints/newtab/). `index.html
 | Page layout, feature wiring or keyboard priority | [app/](../entrypoints/newtab/app/)                                       | `new-tab.tsx` composes the view, `page.ts` connects signals and actions, and `keyboard.ts` routes shortcuts after the preview mounts.                                                             |
 | Bookmark bar, folders or bulk actions            | [features/bookmarks/](../entrypoints/newtab/features/bookmarks/)         | `bookmark-state.ts` publishes the bar, folders and search index from one read. Cards own their paths and scroll positions. `legacy-storage.ts` reads and removes folders saved by older versions. |
 | Open tabs, recent sessions or top sites          | [features/dashboard/](../entrypoints/newtab/features/dashboard/)         | `dashboard-state.ts` batches updates and keeps the latest successful read per panel. `panels.tsx` restores focus after reordering or removing rows.                                               |
-| Search box and suggestions                       | [features/search/](../entrypoints/newtab/features/search/)               | `search-state.ts` combines local matches with the latest history response. A language change translates visible results without another history read.                                             |
-| Preferences and menus                            | [features/settings/](../entrypoints/newtab/features/settings/)           | `settings-state.ts` writes preferences before publishing them through signals. Each switch or menu reads its own signal. `page-limit.ts` handles both storage formats for folder row counts.      |
+| Search box and suggestions                       | [features/search/](../entrypoints/newtab/features/search/)               | The search input handles arrows and Enter. `search-state.ts` flushes pending input, shows local matches and applies only the latest history response.                                             |
+| Preferences and menus                            | [features/settings/](../entrypoints/newtab/features/settings/)           | `settings-state.ts` saves preferences before updating signals and watches for changes from other tabs. `page-limit.ts` handles both storage formats for folder row counts.                        |
 | Toasts and clipboard actions                     | [features/notifications/](../entrypoints/newtab/features/notifications/) | `toaster.tsx` owns the active messages. `notifications.tsx` loads Sonner on demand. Resolve content by ID to keep dismissed file paths out of Sonner's history.                                   |
 | Reusable controls and presentation               | [ui/](../entrypoints/newtab/ui/)                                         | Share rows, favicons, dialogs, language, shortcuts and focus helpers here. Menus and URL previews use the same lazy Floating UI import.                                                           |
 
 ### Dependencies and lifetimes
+
+Block bulk opening as soon as the bookmark tree changes. During a visibility refresh, check the selected links against the latest tree before starting the next batch.
 
 Connect features in `app/`. Pass a read-only signal, a callback or a child component when one feature needs input from another. For example, the settings feature supplies the top-sites selector that the dashboard renders. Keep `ui/` independent of the features.
 
@@ -62,7 +64,7 @@ PRs and manual CI runs, including [patch release candidates](RELEASE.md#automate
 
 ## Run dashboard E2E tests
 
-Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 77 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 24 and 53 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 83 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 26 and 57 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 

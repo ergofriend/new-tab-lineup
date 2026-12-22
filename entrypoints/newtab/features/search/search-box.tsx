@@ -42,6 +42,7 @@ export function SearchBox({ search, children }: { search: Search; children: Comp
           id="search-input"
           ref={search.input}
           onInput={search.onInput}
+          onKeyDown={search.onKeyDown}
           type="search"
           role="combobox"
           list={undefined}
@@ -69,7 +70,8 @@ export function SearchBox({ search, children }: { search: Search; children: Comp
 export function SearchResults({ search }: { search: Search }) {
   const list = useRef<HTMLUListElement>(null);
   const view = search.view.value;
-  const { heading, hint, empty } = messages.value.results;
+  const { heading, hint, empty, searching } = messages.value.results;
+  const waiting = view?.historyPending && !view.results.length;
   useLayoutEffect(() => {
     if (view?.results.length)
       list.current?.children[view.activeIndex]?.scrollIntoView({ block: 'nearest' });
@@ -83,7 +85,14 @@ export function SearchResults({ search }: { search: Search }) {
         <span>{heading}</span>
         <span class="hint">{hint}</span>
       </div>
-      <ul id="search-results-list" ref={list} class="item-list" role="listbox" aria-label={heading}>
+      <ul
+        id="search-results-list"
+        ref={list}
+        class="item-list"
+        role="listbox"
+        aria-label={heading}
+        aria-busy={waiting}
+      >
         {view?.results.map((entry, index) => (
           <EntryRow
             key={getEntryIdentity(entry)}
@@ -95,7 +104,7 @@ export function SearchResults({ search }: { search: Search }) {
         ))}
         {view && !view.results.length && (
           <li class="empty-state" role="presentation">
-            {empty}
+            {waiting ? searching : empty}
           </li>
         )}
       </ul>

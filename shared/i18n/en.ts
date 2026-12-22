@@ -26,6 +26,7 @@ export const page: typeof ja.page = {
     label: search.omnibox,
     heading: 'Search results',
     hint: '↑↓ Navigate · Enter Open · Esc Clear',
+    searching: 'Searching history…',
     empty: 'No matches',
   },
   dashboard: {

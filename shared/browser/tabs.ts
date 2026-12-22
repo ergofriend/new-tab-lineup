@@ -40,9 +40,7 @@ export async function fetchClosedTabs(readLanguage: () => Language): Promise<Clo
         favIconUrl: session.tab.favIconUrl,
       });
     } else if (session.window?.tabs && session.window.sessionId) {
-      const representative =
-        session.window.tabs.find((tab) => tab.url && !isNewTabUrl(tab.url)) ??
-        session.window.tabs.find((tab) => tab.url);
+      const representative = session.window.tabs.find((tab) => tab.url && !isNewTabUrl(tab.url));
 
       if (representative?.url) {
         const count = session.window.tabs.length;

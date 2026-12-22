@@ -38,11 +38,14 @@ export function createLegacyFolders(showStatus: Notices['showStatus']) {
   async function requestDelete(folder: LegacyFolder, index: number) {
     if (phase) return;
     phase = 'confirming';
-    const { name, detail } = legacyLabel(folder, index);
-    const labels = messages.value.legacy;
-    const description =
-      labels.description(name, detail) + (folder.incomplete ? labels.deleteIncomplete : '');
-    if (!(await confirmation.ask(description, labels.confirm))) {
+    const confirmed = await confirmation.ask(() => {
+      const { name, detail } = legacyLabel(folder, index);
+      const labels = messages.value.legacy;
+      const description =
+        labels.description(name, detail) + (folder.incomplete ? labels.deleteIncomplete : '');
+      return { description, confirmLabel: labels.confirm };
+    });
+    if (!confirmed) {
       phase = undefined;
       return;
     }

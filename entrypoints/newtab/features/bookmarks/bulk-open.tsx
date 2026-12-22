@@ -1,4 +1,4 @@
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal, type ReadonlySignal } from '@preact/signals';
 import {
   resolveFolderPath,
   type BookmarkFolder,
@@ -28,7 +28,7 @@ interface Selection {
   links: readonly PageLink[];
 }
 
-export function createBulkOpen(toasts: Notices) {
+export function createBulkOpen(toasts: Notices, ready: ReadonlySignal<boolean>) {
   const confirmation = createConfirmation();
   const selection = signal<Selection>();
   const progress = signal<{ completed: number; total: number }>();
@@ -38,6 +38,18 @@ export function createBulkOpen(toasts: Notices) {
     if (!selection.peek()) return;
     stopped.value = 'changed';
     confirmation.cancel();
+  }
+
+  // A visibility refresh can start between batches. A stop must also release
+  // the wait, even when the browser never finishes reading the new tree.
+  function waitForValidation() {
+    return new Promise<void>((resolve) => {
+      effect(function () {
+        if (!ready.value && !stopped.value) return;
+        this.dispose();
+        resolve();
+      });
+    });
   }
 
   // A tab can miss bookmark events in the background. Recheck the original
@@ -56,21 +68,24 @@ export function createBulkOpen(toasts: Notices) {
       invalidate();
   }
 
-  function confirmBulk(path: string, total: number, count: number) {
-    const labels = messages.value.bulk;
-    const description =
-      total > count
-        ? labels.limitedDescription(path, count, total)
-        : labels.description(path, count);
-    return confirmation.ask(description, labels.confirm(count));
+  function confirmBulk(getPath: () => string, total: number, count: number) {
+    return confirmation.ask(() => {
+      const labels = messages.value.bulk;
+      const path = getPath();
+      const description =
+        total > count
+          ? labels.limitedDescription(path, count, total)
+          : labels.description(path, count);
+      return { description, confirmLabel: labels.confirm(count) };
+    });
   }
 
   async function openFolderLinks(
     folders: readonly BookmarkFolder[],
-    path: string,
+    getPath: () => string,
     links: readonly PageLink[],
   ) {
-    if (selection.peek() || !links.length) return;
+    if (!ready.peek() || selection.peek() || !links.length) return;
     const folderIds = folders.map(({ id }) => id);
     selection.value = { folderIds, links };
     stopped.value = undefined;
@@ -78,7 +93,7 @@ export function createBulkOpen(toasts: Notices) {
     try {
       if (
         links.length >= CONFIRM_BULK_LINKS &&
-        !(await confirmBulk(path, links.length, selected.length))
+        !(await confirmBulk(getPath, links.length, selected.length))
       ) {
         if (stopped.peek() === 'changed') toasts.showStatus((text) => text.bulk.changed);
         return;
@@ -88,6 +103,11 @@ export function createBulkOpen(toasts: Notices) {
       while (results.length < selected.length && !stopped.peek()) {
         if (selected.length > batchSize)
           progress.value = { completed: results.length, total: selected.length };
+        if (!ready.peek()) {
+          // oxlint-disable-next-line no-await-in-loop -- recheck the selection before the next group
+          await waitForValidation();
+          continue;
+        }
         const batch = selected.slice(results.length, results.length + batchSize);
         // oxlint-disable-next-line no-await-in-loop -- bound concurrent browser requests
         const completed = await Promise.all(
@@ -127,6 +147,7 @@ export function createBulkOpen(toasts: Notices) {
   }
 
   return {
+    ready,
     busy: computed(() => !!selection.value),
     progress,
     stopped,
@@ -161,7 +182,9 @@ export function BulkControls({ bulk }: { bulk: BulkOpen }) {
           {messages.value.bulk.stop}
         </button>
       </div>
-      {question && <ConfirmationDialog id="bulk" question={question} />}
+      {question && (
+        <ConfirmationDialog id="bulk" question={question} disabled={!bulk.ready.value} />
+      )}
     </>
   );
 }

@@ -4,8 +4,8 @@ import { readTheme, themeKey } from '@/shared/theme';
 afterEach(() => vi.unstubAllGlobals());
 
 it('uses the system theme if local settings cannot be read at startup', () => {
-  vi.stubGlobal('localStorage', {
-    getItem() {
+  vi.stubGlobal('window', {
+    get localStorage() {
       throw new DOMException('Storage unavailable', 'SecurityError');
     },
   });
@@ -14,7 +14,7 @@ it('uses the system theme if local settings cannot be read at startup', () => {
 
 it.each(['dark', 'light', 'system'] as const)('preserves the saved %s theme', (value) => {
   const getItem = vi.fn<(key: string) => string>(() => value);
-  vi.stubGlobal('localStorage', { getItem });
+  vi.stubGlobal('window', { localStorage: { getItem } });
   expect(readTheme()).toBe(value);
   expect(getItem).toHaveBeenCalledWith(themeKey);
 });

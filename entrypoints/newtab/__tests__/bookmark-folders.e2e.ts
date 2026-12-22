@@ -172,6 +172,29 @@ for (const engine of engines) {
     );
   }
 
+  void test(name + ' keeps committed rows when a refresh overlaps a write', () =>
+    withDemo(async (page) => {
+      await page.evaluate(() => {
+        const local = window.browser.storage.local;
+        const stored: Record<string, unknown> = {};
+        local.get = () => {
+          if (stored['saved-page-limit'] === 10) throw new Error('Failed to reread rows');
+          return { ...stored };
+        };
+        local.set = (data) => {
+          document.dispatchEvent(new Event('visibilitychange'));
+          Object.assign(stored, data);
+        };
+      });
+      await page.locator('#open-settings').click();
+      await choose(page, 'saved-limit', '3');
+      await expectSelection(page, 'saved-limit', '3', '3行');
+      await choose(page, 'saved-limit', '10');
+      await expectSelection(page, 'saved-limit', '10', '10行');
+      await expect(page.locator('#saved-list')).toHaveCSS('--visible-rows', '10');
+    }),
+  );
+
   for (const [next, fail] of [
     ['5', false],
     ['10', true],
@@ -248,6 +271,38 @@ for (const engine of engines) {
       await page.keyboard.press('Escape');
       await expect(child).toBeFocused();
     }),
+  );
+
+  void test(
+    name + ' updates an open confirmation when another tab changes or clears language',
+    () =>
+      withDemo(async (page) => {
+        const other = await page.context().newPage();
+        await other.goto(page.url());
+        await other.evaluate(() => {
+          window.browser.i18n = { getUILanguage: () => 'ja-JP' };
+          window.tree[0].children[1].children[0].title = '';
+          window.refreshTree();
+        });
+        await expect(other.locator('#heading-many')).toContainText('名前のないフォルダー');
+        await other.locator('#open-all-many').click();
+        const dialog = other.locator('#bulk-dialog');
+        await expect(dialog).toBeVisible();
+        await page.locator('#open-settings').click();
+        await choose(page, 'ui-language', 'en');
+        await expect(other.locator('html')).toHaveAttribute('lang', 'en');
+        await expect(other).toHaveTitle('New Tab');
+        await expect(dialog).toHaveAccessibleName('Open links in new tabs?');
+        await expect(dialog).toHaveAccessibleDescription(/Only links 1–50 of 75 .*Unnamed folder/);
+        await expect(other.locator('#confirm-bulk')).toHaveText('Open 50 links');
+        await page.evaluate(() => localStorage.removeItem('clean-new-tab:language'));
+        await expect(other.locator('html')).toHaveAttribute('lang', 'ja');
+        await expect(other).toHaveTitle('新しいタブ');
+        await expect(dialog).toHaveAccessibleDescription(/名前のないフォルダー.*全75件/);
+        await expect(other.locator('#confirm-bulk')).toHaveText('50件を開く');
+        await other.locator('#cancel-bulk').click();
+        expect(await other.evaluate(() => window.opened)).toEqual([]);
+      }),
   );
 
   void test(name + ' applies theme before startup, across tabs and on system changes', () =>

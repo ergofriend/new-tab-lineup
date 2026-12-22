@@ -25,6 +25,7 @@ export const page = {
     label: 'タブ、ブックマーク、履歴を検索',
     heading: '検索結果',
     hint: '↑↓ 移動 · Enter 開く · Esc クリア',
+    searching: '履歴を検索中…',
     empty: '一致する項目がありません',
   },
   dashboard: {
