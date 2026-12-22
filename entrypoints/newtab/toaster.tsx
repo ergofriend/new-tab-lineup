@@ -31,6 +31,16 @@ function fileMessage(urls: readonly string[]) {
       );
 }
 
+function copyButtonText(count: number, copied: boolean | undefined) {
+  if (copied === undefined) return t('URL をコピー', count > 1 ? 'Copy URLs' : 'Copy URL');
+  return copied ? t('コピー済み', 'Copied') : t('コピー失敗', 'Copy failed');
+}
+
+function noticeDuration(notice: Notice) {
+  if (notice.kind === 'file') return notice.copied ? 2000 : 6000;
+  return notice.tone === 'error' ? 6000 : 4000;
+}
+
 export function bindToaster(root: HTMLElement, status: HTMLElement) {
   const active = new Map<number, Notice>();
   let sequence = 0;
@@ -100,11 +110,7 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
           aria-label={copied === undefined ? label : undefined}
           onClick={() => void copy(id)}
         >
-          {copied === undefined
-            ? t('URL をコピー', extra ? 'Copy URLs' : 'Copy URL')
-            : copied
-              ? t('コピー済み', 'Copied')
-              : t('コピー失敗', 'Copy failed')}
+          {copyButtonText(urls.length, copied)}
         </button>
       </div>
     );
@@ -114,8 +120,7 @@ export function bindToaster(root: HTMLElement, status: HTMLElement) {
     const notice = active.get(id);
     if (!notice || !view) return;
     const error = notice.kind === 'status' && notice.tone === 'error';
-    const duration = notice.kind === 'file' ? (notice.copied ? 2000 : 6000) : error ? 6000 : 4000;
-    view.show(id, () => content(id), error, duration);
+    view.show(id, () => content(id), error, noticeDuration(notice));
   }
 
   function redraw() {

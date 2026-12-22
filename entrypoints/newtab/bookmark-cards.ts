@@ -169,8 +169,9 @@ export function bindBookmarkCards({
 
   function updateCard(root: BookmarkRoot) {
     const { id } = root.folder;
-    const state = cards.get(id) ?? createCard(root);
-    if (state.view) updatePath(state, root);
+    const existing = cards.get(id);
+    const state = existing ?? createCard(root);
+    if (existing) updatePath(existing, root);
     else cards.set(id, state);
     const signature = cardSignature(state);
     if (signature !== state.view?.signature) {

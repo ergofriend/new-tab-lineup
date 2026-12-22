@@ -30,6 +30,7 @@
       "files": ["entrypoints/**/*.{ts,tsx}"],
       "excludeFiles": ["**/__tests__/**"],
       "rules": {
+        "no-nested-ternary": "error",
         "no-promise-executor-return": "error",
         "typescript/no-non-null-assertion": "error",
         "typescript/no-unsafe-member-access": "error",
