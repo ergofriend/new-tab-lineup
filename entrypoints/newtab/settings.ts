@@ -65,9 +65,7 @@ function bindPageLimit(savedList: HTMLElement, onError: () => void) {
   const requests = createRequestGuard();
   // A second choice can restore the displayed limit while the first write is pending.
   let pendingLimit: Promise<void> | undefined;
-  function chooseLimit(value: string) {
-    const limit = Number(value);
-    if (limit !== 3 && limit !== 5 && limit !== 10) return;
+  function chooseLimit(limit: PageLimit) {
     if (!pendingLimit && limit === pageLimit.value) return;
     const write = persistLimit(limit)
       .catch(onError)
@@ -216,10 +214,10 @@ export function bindSettings({
     switches,
     chooseLanguage(value) {
       // An explicit choice overrides future browser locale changes, even if it matches today.
-      if (saveSetting(languageKey, value)) setLanguage(getDisplayLanguage(value));
+      if (saveSetting(languageKey, value)) setLanguage(value);
     },
     chooseTheme(value) {
-      if (saveSetting(themeKey, value)) theme.value = readTheme();
+      if (saveSetting(themeKey, value)) theme.value = value;
     },
     toggle(id, enabled) {
       if (!saveSetting('clean-new-tab:' + id, String(enabled))) return false;

@@ -1,15 +1,16 @@
+import type { ReadonlySignal } from '@preact/signals';
 import type { TargetedKeyboardEvent } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Language } from './language';
 import { loadPositioning } from './render';
 import { isComposing } from './shortcuts';
 
-interface SettingMenuProps {
+interface SettingMenuProps<T extends string | number> {
   id: string;
   label: string;
-  value: string;
-  choices: readonly [string, string, Language?][];
-  choose: (value: string) => void;
+  selection: ReadonlySignal<T>;
+  choices: readonly [T, string, Language?][];
+  choose: (value: T) => void;
   describedBy?: string;
   wrapTab?: boolean;
 }
@@ -66,15 +67,16 @@ async function position(trigger: HTMLButtonElement | null, menu: HTMLElement) {
     document.activeElement?.scrollIntoView({ block: 'nearest' });
 }
 
-export function SettingMenu({
+export function SettingMenu<T extends string | number>({
   id,
   label,
-  value,
+  selection,
   choices,
   choose,
   describedBy,
   wrapTab,
-}: SettingMenuProps) {
+}: SettingMenuProps<T>) {
+  const value = selection.value;
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);

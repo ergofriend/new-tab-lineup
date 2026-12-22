@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { render } from 'preact';
-import { displayLanguage, t } from './language';
+import { displayLanguage, t, type Language } from './language';
 import { SettingMenu } from './setting-menu';
 import type { PageLimit } from './services/browser-data';
 import type { Theme } from './theme';
@@ -11,9 +11,9 @@ interface PanelOptions {
   theme: ReadonlySignal<Theme>;
   limit: ReadonlySignal<PageLimit>;
   switches: Record<SwitchId, ReadonlySignal<boolean>>;
-  chooseLanguage: (value: string) => void;
-  chooseTheme: (value: string) => void;
-  chooseLimit: (value: string) => void;
+  chooseLanguage: (value: Language) => void;
+  chooseTheme: (value: Theme) => void;
+  chooseLimit: (value: PageLimit) => void;
   toggle: (id: SwitchId, enabled: boolean) => boolean;
 }
 
@@ -21,28 +21,36 @@ export function mountSettings(dialog: HTMLDialogElement, options: PanelOptions) 
   render(<SettingsPanel {...options} close={() => dialog.close()} />, dialog);
 }
 
-function SettingsPanel(options: PanelOptions & { close: () => void }) {
-  function toggle(id: SwitchId, label: string, controls?: string, help?: string) {
-    return (
-      <label class="switch-option">
-        <span>{label}</span>
-        <input
-          type="checkbox"
-          role="switch"
-          id={id}
-          aria-controls={controls}
-          aria-describedby={help}
-          checked={options.switches[id].value}
-          onChange={({ currentTarget }) => {
-            // The native checkbox already flipped. A failed write leaves the signal unchanged.
-            if (!options.toggle(id, currentTarget.checked))
-              currentTarget.checked = options.switches[id].peek();
-          }}
-        />
-      </label>
-    );
-  }
+interface SwitchProps extends Pick<PanelOptions, 'switches' | 'toggle'> {
+  id: SwitchId;
+  children: string;
+  controls?: string;
+  help?: string;
+}
 
+function SettingSwitch({ id, children, controls, help, switches, toggle }: SwitchProps) {
+  const checked = switches[id];
+  return (
+    <label class="switch-option">
+      <span>{children}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        id={id}
+        aria-controls={controls}
+        aria-describedby={help}
+        checked={checked.value}
+        onChange={({ currentTarget }) => {
+          // The native checkbox already flipped. A failed write leaves the signal unchanged.
+          if (!toggle(id, currentTarget.checked)) currentTarget.checked = checked.peek();
+        }}
+      />
+    </label>
+  );
+}
+
+function SettingsPanel(options: PanelOptions & { close: () => void }) {
+  const switches = { switches: options.switches, toggle: options.toggle };
   return (
     <>
       <header>
@@ -74,7 +82,7 @@ function SettingsPanel(options: PanelOptions & { close: () => void }) {
         <SettingMenu
           id="ui-language"
           label={t('表示言語', 'Display language')}
-          value={displayLanguage.value}
+          selection={displayLanguage}
           choose={options.chooseLanguage}
           choices={[
             ['en', 'English', 'en'],
@@ -84,7 +92,7 @@ function SettingsPanel(options: PanelOptions & { close: () => void }) {
         <SettingMenu
           id="theme"
           label={t('テーマ', 'Theme')}
-          value={options.theme.value}
+          selection={options.theme}
           choose={options.chooseTheme}
           choices={[
             ['system', t('システムに合わせる', 'Use system setting')],
@@ -95,25 +103,26 @@ function SettingsPanel(options: PanelOptions & { close: () => void }) {
       </section>
       <section>
         <h3>{t('一覧表示', 'Lists')}</h3>
-        {toggle('show-open-tabs', t('開いているタブを表示', 'Show open tabs'), 'open-tabs-panel')}
-        {toggle(
-          'card-scroll',
-          t('カード内でスクロール', 'Scroll within cards'),
-          undefined,
-          'scroll-help',
-        )}
+        <SettingSwitch {...switches} id="show-open-tabs" controls="open-tabs-panel">
+          {t('開いているタブを表示', 'Show open tabs')}
+        </SettingSwitch>
+        <SettingSwitch {...switches} id="card-scroll" help="scroll-help">
+          {t('カード内でスクロール', 'Scroll within cards')}
+        </SettingSwitch>
         <p id="scroll-help">
           {t(
             'オフにするとタブ・サイト一覧が広がります。ブックマークフォルダーは常に個別にスクロールできます。',
             'Turn off to expand the tab and site lists. Bookmark folders always scroll independently.',
           )}
         </p>
-        {toggle(
-          'show-urls',
-          t('URLを表示', 'Show URLs'),
-          'dashboard-grid saved-section',
-          'urls-help',
-        )}
+        <SettingSwitch
+          {...switches}
+          id="show-urls"
+          controls="dashboard-grid saved-section"
+          help="urls-help"
+        >
+          {t('URLを表示', 'Show URLs')}
+        </SettingSwitch>
         <p id="urls-help">
           {t(
             '開いているタブ、最近閉じたタブ、よく見るサイト、ブックマークフォルダーでタイトルの下にURLを表示します。',
@@ -127,9 +136,9 @@ function SettingsPanel(options: PanelOptions & { close: () => void }) {
           id="saved-limit"
           label={t('フォルダーの表示行数', 'Visible rows per folder')}
           describedBy="rows-help"
-          value={String(options.limit.value)}
+          selection={options.limit}
           choose={options.chooseLimit}
-          choices={[3, 5, 10].map((n) => [String(n), t(n + '行', n + ' rows')])}
+          choices={([3, 5, 10] as const).map((n) => [n, t(n + '行', n + ' rows')])}
           wrapTab
         />
         <p id="rows-help">
