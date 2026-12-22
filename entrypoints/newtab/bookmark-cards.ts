@@ -2,7 +2,7 @@ import { effect, signal } from '@preact/signals';
 import { render } from 'preact';
 import { folderName, renderFolder, renderFolderPlaceholder } from './bookmark-card';
 import { bindBulkOpen } from './bulk-open';
-import { displayLanguage, quantity } from './language';
+import { displayLanguage, quantity, type Language } from './language';
 import { getRequiredElement, revealFocus, type RowRenderOptions } from './render';
 import { isFolder, type BookmarkFolder, type BookmarkRoot } from './services/browser-data';
 import type { Toaster } from './toaster';
@@ -26,6 +26,7 @@ interface CardState {
   levels: Level[];
   view?: {
     signature: string;
+    language: Language;
     members: HTMLUListElement;
   };
 }
@@ -70,7 +71,6 @@ function restoreCardFocus(card: HTMLElement, targetId: string) {
 function cardSignature(state: CardState) {
   const current = state.levels[state.levels.length - 1];
   return JSON.stringify([
-    displayLanguage.value,
     state.source,
     state.levels.map((level) => [level.folder.id, level.folder.title]),
     current.folder.children.map((node) => [node.id, node.title, node.url, isFolder(node)]),
@@ -127,7 +127,8 @@ export function bindBookmarkCards({
       drawCard(state);
       restoreCardFocus(card, focusId);
     }
-    const members = renderFolder(card, signature, current.folder, {
+    const language = displayLanguage.value;
+    const members = renderFolder(card, language + signature, current.folder, {
       rootId: id,
       path: [state.source, ...levels.map((level) => folderName(level.folder))]
         .filter((part) => part?.trim())
@@ -165,7 +166,7 @@ export function bindBookmarkCards({
       },
     });
     if (!members.hasAttribute('aria-busy')) members.scrollTop = current.scroll;
-    state.view = { signature, members };
+    state.view = { signature, language, members };
   }
 
   function updateCard(root: BookmarkRoot) {
@@ -175,10 +176,10 @@ export function bindBookmarkCards({
     if (existing) updatePath(existing, root);
     else cards.set(id, state);
     const signature = cardSignature(state);
-    if (signature !== state.view?.signature) {
-      if (bulk.activeFolderId === id) bulk.invalidate();
-      drawCard(state, signature);
-    }
+    // Translating labels does not change the links the user chose to open.
+    const changed = signature !== state.view?.signature;
+    if (changed && bulk.activeFolderId === id) bulk.invalidate();
+    if (changed || state.view?.language !== displayLanguage.value) drawCard(state, signature);
     return state.element;
   }
 

@@ -169,7 +169,10 @@
           <button id="retry-bookmarks" class="btn-secondary" data-en="Retry">再試行</button>
         </div>
         <div id="bulk-progress" class="folder-notice" hidden>
-          <span role="status" id="bulk-count"></span>
+          <span role="status" id="bulk-count">
+            <span data-en="Opening links">リンクを開いています</span> ·
+            <span id="bulk-progress-value"></span>
+          </span>
           <button id="stop-bulk" class="btn-secondary" data-en="Stop opening links">
             残りを中止
           </button>

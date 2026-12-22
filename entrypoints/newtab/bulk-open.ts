@@ -1,5 +1,5 @@
 import { confirmDialog } from './dialogs';
-import { quantity, t } from './language';
+import { t } from './language';
 import { getRequiredElement } from './render';
 import { openEntry, type OpenEntryResult } from './services/browser-data';
 import type { Toaster } from './toaster';
@@ -17,7 +17,7 @@ const batchSize = 5;
 export function bindBulkOpen(toasts: Toaster, onBusyChange: () => void) {
   const bulkDialog = getRequiredElement('bulk-dialog', HTMLDialogElement);
   const progress = getRequiredElement('bulk-progress', HTMLElement);
-  const progressText = getRequiredElement('bulk-count', HTMLElement);
+  const progressValue = getRequiredElement('bulk-progress-value', HTMLElement);
   const stopBulk = getRequiredElement('stop-bulk', HTMLButtonElement);
   let bulkJob: BulkJob | undefined;
 
@@ -73,12 +73,7 @@ export function bindBulkOpen(toasts: Toaster, onBusyChange: () => void) {
       // Promise.all preserves bookmark order even when browser calls finish out of order.
       const results: OpenEntryResult[] = [];
       while (results.length < selected.length && !job.stopped) {
-        progressText.textContent =
-          t('リンクを開いています', 'Opening links') +
-          ' · ' +
-          results.length +
-          ' / ' +
-          selected.length;
+        progressValue.textContent = results.length + ' / ' + selected.length;
         const batch = selected.slice(results.length, results.length + batchSize);
         // oxlint-disable-next-line no-await-in-loop -- bound concurrent browser requests
         const completed = await Promise.all(
@@ -110,7 +105,7 @@ export function bindBulkOpen(toasts: Toaster, onBusyChange: () => void) {
       } else
         toasts.showStatus(
           opened + '件のタブを開きました',
-          'Opened ' + quantity(opened, '件', 'tab'),
+          opened === 1 ? 'Opened 1 tab' : 'Opened ' + opened + ' tabs',
         );
     } finally {
       const restore = progress.contains(document.activeElement);

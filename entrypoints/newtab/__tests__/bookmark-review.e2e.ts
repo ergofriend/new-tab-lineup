@@ -3,7 +3,12 @@ import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect, type Page } from '@playwright/test';
 import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
-import type { Demo, DemoBookmark, DemoFolder } from '../../../scripts/store-assets/demo.ts';
+import type {
+  Demo,
+  DemoBookmark,
+  DemoFolder,
+  DemoWindow,
+} from '../../../scripts/store-assets/demo.ts';
 
 interface Fixture {
   root: DemoFolder;
@@ -19,10 +24,11 @@ interface Fixture {
   deleteFails?: boolean;
 }
 
-declare const window: Window & {
+declare const window: DemoWindow & {
   firstBatch: number;
   fixture: Fixture;
   other: HTMLElement | null;
+  finishBatch: () => void;
 };
 
 /* oxlint-disable unicorn/consistent-function-scoping -- Serialized by addInitScript. */
@@ -63,9 +69,9 @@ function seed({ api }: Demo) {
     ];
     roots[2].children = [];
   }
+  if (params.has('english')) localStorage.setItem('clean-new-tab:language', 'en');
   if (params.has('floating')) {
     child.children = Array.from({ length: 16 }, (_, i) => link(700 + i));
-    if (params.has('english')) localStorage.setItem('clean-new-tab:language', 'en');
   }
   if (params.has('names')) {
     root.title = '   ';
@@ -535,6 +541,41 @@ for (const engine of engines) {
           });
           await bulk.click();
           await expect(page.locator('.toast-message').first()).toContainText('失敗 1件');
+        },
+      );
+      await t.test(
+        'translates bulk progress and results without stopping the next batch',
+        async () => {
+          await go('n=6&english');
+          await page.evaluate(() => {
+            const first = Promise.withResolvers<void>();
+            window.finishBatch = first.resolve;
+            window.browser.tabs.create = ({ url }) => {
+              window.fixture.calls.push(url);
+              return first.promise;
+            };
+          });
+          async function chooseLanguage(language: 'ja' | 'en') {
+            await page.click('#open-settings');
+            await page.click('#ui-language');
+            await page.click('#ui-language-menu [value=' + language + ']');
+            await page.click('#close-settings');
+          }
+          await bulk.click();
+          const progress = page.locator('#bulk-count');
+          await expect(progress).toHaveText('Opening links · 0 / 6');
+          expect(await calls()).toHaveLength(5);
+          await chooseLanguage('ja');
+          await expect(progress).toHaveText('リンクを開いています · 0 / 6');
+          await page.evaluate(() => window.finishBatch());
+          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          expect(await calls()).toHaveLength(6);
+          const summary = page.locator('.toast-message').first();
+          await expect(summary).toHaveText('6件のタブを開きました');
+          await chooseLanguage('en');
+          await expect(summary).toHaveText('Opened 6 tabs');
+          await page.click('#open-all-card1');
+          await expect(summary).toHaveText('Opened 1 tab');
         },
       );
       await t.test('3. reordered focus stays visible and external focus is respected', async () => {
