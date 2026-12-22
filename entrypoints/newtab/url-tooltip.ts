@@ -1,4 +1,6 @@
 import { getRequiredElement, loadPositioning, renderUrlTooltip } from './render';
+import { debounce } from './scheduling';
+import { isComposing } from './shortcuts';
 
 function urlTooltipOwner(node: EventTarget | null) {
   if (!(node instanceof Element) || node.closest('button')) return null;
@@ -11,46 +13,56 @@ function urlLineFits(owner: HTMLElement) {
   return !!line && line.clientWidth > 0 && line.scrollWidth <= line.clientWidth;
 }
 
+interface Preview {
+  readonly owner: HTMLElement;
+  readonly address: string | null;
+  readonly keyboard: boolean;
+}
+
+function canShow({ owner, address, keyboard }: Preview) {
+  return (
+    owner.isConnected &&
+    owner.getClientRects().length > 0 &&
+    owner.getAttribute('aria-description') === address &&
+    (keyboard || !urlLineFits(owner))
+  );
+}
+
 export function bindUrlTooltip() {
   const tooltip = getRequiredElement('url-tooltip', HTMLDivElement);
-  let target: HTMLElement | null = null;
-  let preview = 0;
-  let pointerTarget: HTMLElement | null = null;
-  let timer: number | undefined;
+  let preview: Preview | undefined;
+  let hovered: { readonly owner: HTMLElement; readonly width?: number } | undefined;
   let focusFrame = 0;
   let instantUntil = 0;
   let ignoreMouseUntil = 0;
-  let address: string | null = null;
-  let keyboardPreview = false;
-  let pointerWidth = 0;
+  const hoverDelay = debounce(() => {
+    if (preview) void open(preview);
+  }, 500);
   const lineSize = new ResizeObserver(([entry]) => {
-    if (entry && entry.target.clientWidth !== pointerWidth) leaveRow();
+    if (
+      entry &&
+      hovered?.owner.contains(entry.target) &&
+      entry.target.clientWidth !== hovered.width
+    )
+      leaveRow();
   });
 
   function leaveRow() {
     lineSize.disconnect();
-    if (pointerTarget && target === pointerTarget) dismiss();
-    pointerTarget = null;
+    if (hovered && preview?.owner === hovered.owner) dismiss();
+    hovered = undefined;
   }
 
   const changes = new MutationObserver(() => {
-    if (
-      target &&
-      (!target.isConnected ||
-        !target.getClientRects().length ||
-        target.getAttribute('aria-description') !== address ||
-        (!keyboardPreview && urlLineFits(target)))
-    )
-      dismiss();
+    if (preview && !canShow(preview)) dismiss();
   });
 
   function dismiss() {
-    window.clearTimeout(timer);
+    hoverDelay.cancel();
     cancelAnimationFrame(focusFrame);
     focusFrame = 0;
     changes.disconnect();
-    target = null;
-    preview++;
+    preview = undefined;
     if (!tooltip.hidden) {
       instantUntil = performance.now() + 300;
       tooltip.hidden = true;
@@ -58,55 +70,53 @@ export function bindUrlTooltip() {
     }
   }
 
-  function show(next: HTMLElement, keyboard: boolean) {
+  async function open(request: Preview) {
+    const floating = await loadPositioning();
+    // A second visit to the same element is still a different preview.
+    if (request !== preview) return;
+    if (!canShow(request)) {
+      dismiss();
+      return;
+    }
+    renderUrlTooltip(tooltip, request.owner);
+    if (floating) await floating.positionFloating(request.owner, tooltip, 'tooltip');
+    else tooltip.style.inset = 'auto auto 8px 8px';
+  }
+
+  function show(owner: HTMLElement, keyboard: boolean) {
     dismiss();
-    if (!keyboard && urlLineFits(next)) return;
-    keyboardPreview = keyboard;
-    target = next;
-    address = next.getAttribute('aria-description');
+    if (!keyboard && urlLineFits(owner)) return;
+    const request = { owner, keyboard, address: owner.getAttribute('aria-description') };
+    preview = request;
     changes.observe(document.body, {
       childList: true,
       subtree: true,
       attributeFilter: ['hidden', 'aria-description', 'class'],
     });
-    const request = preview;
-    const open = async () => {
-      const floating = await loadPositioning();
-      if (preview !== request) return;
-      if (!next.isConnected || !next.getClientRects().length || (!keyboard && urlLineFits(next))) {
-        dismiss();
-        return;
-      }
-      renderUrlTooltip(tooltip, next);
-      if (floating) await floating.positionFloating(next, tooltip, 'tooltip');
-      else tooltip.style.inset = 'auto auto 8px 8px';
-    };
     // Tab can scroll the focused row into view before the next paint.
     if (keyboard) {
       focusFrame = requestAnimationFrame(() => {
         focusFrame = 0;
-        void open();
+        void open(request);
       });
-    } else if (performance.now() < instantUntil) void open();
-    else timer = window.setTimeout(() => void open(), 500);
+    } else if (performance.now() < instantUntil) void open(request);
+    else hoverDelay.schedule();
   }
 
   document.addEventListener('pointermove', (event) => {
     if (event.pointerType !== 'mouse' || event.buttons || performance.now() < ignoreMouseUntil)
       return;
     const next = urlTooltipOwner(event.target);
-    if (next === pointerTarget) return;
+    if (next === (hovered?.owner ?? null)) return;
     leaveRow();
-    pointerTarget = next;
-    const line = next?.querySelector<HTMLElement>('.item-url');
-    if (line && line.clientWidth > 0) {
-      pointerWidth = line.clientWidth;
-      lineSize.observe(line);
-    }
-    if (next && next !== target) show(next, false);
+    if (!next) return;
+    const line = next.querySelector<HTMLElement>('.item-url');
+    hovered = { owner: next, width: line?.clientWidth };
+    if (line && hovered.width) lineSize.observe(line);
+    if (next !== preview?.owner) show(next, false);
   });
   document.addEventListener('pointerout', (event) => {
-    if (!pointerTarget || urlTooltipOwner(event.relatedTarget) === pointerTarget) return;
+    if (!hovered || urlTooltipOwner(event.relatedTarget) === hovered.owner) return;
     leaveRow();
   });
   document.addEventListener('pointerup', (event) => {
@@ -121,7 +131,7 @@ export function bindUrlTooltip() {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (!target || event.isComposing) return;
+      if (!preview || isComposing(event)) return;
       if (event.key === 'Escape') {
         if (!tooltip.hidden) {
           event.preventDefault();
@@ -154,6 +164,6 @@ export function bindUrlTooltip() {
     dismiss();
   });
   return () => {
-    if (pointerTarget?.querySelector('.item-url')) leaveRow();
+    if (hovered?.owner.querySelector('.item-url')) leaveRow();
   };
 }

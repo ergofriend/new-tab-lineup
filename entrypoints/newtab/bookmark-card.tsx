@@ -4,6 +4,7 @@ import { CONFIRM_BULK_LINKS, MAX_BULK_LINKS } from './bulk-open';
 import { quantity, t } from './language';
 import { initFavicon, type RowRenderOptions } from './render';
 import { watchList } from './scroll-shadows';
+import { isComposing } from './shortcuts';
 import {
   formatHost,
   isFolder,
@@ -156,7 +157,7 @@ function Rows({ entries, start, open, enter }: RowsProps) {
 function jump(event: TargetedKeyboardEvent<HTMLUListElement>) {
   if (
     event.target !== event.currentTarget ||
-    event.isComposing ||
+    isComposing(event) ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||

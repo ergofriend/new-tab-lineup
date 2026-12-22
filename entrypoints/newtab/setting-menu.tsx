@@ -1,6 +1,8 @@
+import type { TargetedKeyboardEvent } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Language } from './language';
 import { loadPositioning } from './render';
+import { isComposing } from './shortcuts';
 
 interface SettingMenuProps {
   id: string;
@@ -13,8 +15,8 @@ interface SettingMenuProps {
 }
 
 function checkTrigger(trigger: HTMLButtonElement, menu: HTMLElement) {
-  const settingsDialog = trigger.closest('dialog')!;
-  if (!menu.matches(':popover-open')) return false;
+  const settingsDialog = trigger.closest('dialog');
+  if (!settingsDialog?.open || !menu.matches(':popover-open')) return false;
   const box = trigger.getBoundingClientRect();
   const dialog = settingsDialog.getBoundingClientRect();
   const top = Math.max(0, dialog.top + settingsDialog.clientTop);
@@ -45,8 +47,8 @@ function checkTrigger(trigger: HTMLButtonElement, menu: HTMLElement) {
   return true;
 }
 
-async function position(trigger: HTMLButtonElement, menu: HTMLElement) {
-  if (!menu.matches(':popover-open')) return;
+async function position(trigger: HTMLButtonElement | null, menu: HTMLElement) {
+  if (!trigger || !menu.matches(':popover-open')) return;
   const floating = await loadPositioning();
   if (!checkTrigger(trigger, menu)) return;
   if (floating) await floating.positionFloating(trigger, menu, 'menu');
@@ -81,10 +83,10 @@ export function SettingMenu({
   const valueId = id + '-value';
 
   useLayoutEffect(() => {
-    if (!open) return undefined;
-    const trigger = button.current!;
-    const menu = popover.current!;
-    const dialog = trigger.closest('dialog')!;
+    const trigger = button.current;
+    const menu = popover.current;
+    const dialog = trigger?.closest('dialog');
+    if (!open || !trigger || !menu || !dialog) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     const update = () => void position(trigger, menu);
@@ -94,10 +96,10 @@ export function SettingMenu({
     return () => controller.abort();
   }, [open]);
 
-  function navigate(event: KeyboardEvent) {
-    if (event.isComposing) return;
-    const menu = popover.current!;
-    const trigger = button.current!;
+  function navigate(event: TargetedKeyboardEvent<HTMLDivElement>) {
+    const trigger = button.current;
+    if (!trigger || isComposing(event)) return;
+    const menu = event.currentTarget;
     if (event.key === 'Tab' || event.key === 'Escape') {
       const wrap = event.key === 'Tab' && !event.shiftKey && wrapTab;
       if (event.key === 'Escape' || wrap) event.preventDefault();
@@ -139,14 +141,14 @@ export function SettingMenu({
         ref={button}
         onBlur={() => {
           // Tab can move on before the positioning module loads.
-          const menu = popover.current!;
-          if (menu.style.visibility === 'hidden' && menu.matches(':popover-open'))
+          const menu = popover.current;
+          if (menu?.style.visibility === 'hidden' && menu.matches(':popover-open'))
             menu.hidePopover();
         }}
         onKeyDown={(event) => {
-          if (event.isComposing || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          if (isComposing(event) || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
           event.preventDefault();
-          if (!popover.current!.matches(':popover-open')) event.currentTarget.click();
+          if (!popover.current?.matches(':popover-open')) event.currentTarget.click();
         }}
       >
         <span id={valueId}>{choices.find(([key]) => key === value)?.[1]}</span>
@@ -179,7 +181,7 @@ export function SettingMenu({
             event.currentTarget.style.maxHeight = '';
           }
         }}
-        onToggle={(event) => void position(button.current!, event.currentTarget)}
+        onToggle={(event) => void position(button.current, event.currentTarget)}
         onKeyDown={navigate}
       >
         {choices.map(([key, text, lang]) => (
@@ -192,9 +194,9 @@ export function SettingMenu({
             value={key}
             aria-checked={value === key}
             onClick={() => {
-              const trigger = button.current!;
-              const menu = popover.current!;
-              if (!checkTrigger(trigger, menu)) return;
+              const trigger = button.current;
+              const menu = popover.current;
+              if (!trigger || !menu || !checkTrigger(trigger, menu)) return;
               menu.hidePopover();
               trigger.focus();
               choose(key);

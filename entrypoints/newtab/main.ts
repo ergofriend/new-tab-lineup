@@ -16,7 +16,7 @@ import { watchList } from './scroll-shadows';
 import { bindSearchBox } from './search-box';
 import { bookmarkShortcut, fetchBookmarks, openEntry } from './services/browser-data';
 import { bindSettings } from './settings';
-import { handleSearchShortcut } from './shortcuts';
+import { handleSearchShortcut, isComposing } from './shortcuts';
 import { bindToaster } from './toaster';
 import type { UnifiedEntry } from './types';
 import { bindUrlTooltip } from './url-tooltip';
@@ -148,7 +148,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
 
-  if (event.isComposing || event.keyCode === 229) return;
+  if (isComposing(event)) return;
 
   const inSaved = event.target instanceof Element && savedSection.contains(event.target);
   if (event.key === 'Escape') {

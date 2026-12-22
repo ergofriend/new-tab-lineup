@@ -31,6 +31,11 @@ export interface SearchShortcutContext {
   isDialogOpen: boolean;
 }
 
+// Some browsers report the IME process key before isComposing becomes true.
+export function isComposing(event: Pick<ShortcutEventLike, 'isComposing' | 'keyCode'>) {
+  return event.isComposing || event.keyCode === 229;
+}
+
 export function isEditableTarget(target: EventTarget | ShortcutTargetLike | null): boolean {
   if (!target || typeof target !== 'object') return false;
   if ('isContentEditable' in target && target.isContentEditable === true) {
@@ -73,12 +78,7 @@ export function handleSearchShortcut(
   event: ShortcutEventLike,
   context: SearchShortcutContext,
 ): boolean {
-  if (
-    event.isComposing ||
-    event.keyCode === 229 ||
-    context.isDialogOpen ||
-    isInOpenDialog(event.target)
-  ) {
+  if (isComposing(event) || context.isDialogOpen || isInOpenDialog(event.target)) {
     return false;
   }
 

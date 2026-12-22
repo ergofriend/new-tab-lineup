@@ -333,6 +333,14 @@ for (const engine of engines) {
       });
       await expect(items.nth(5)).toBeFocused();
       await expect(items.nth(5)).toBeInViewport({ ratio: 0.99 });
+      await items.nth(5).evaluate((row) => {
+        for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
+          row.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...composition }),
+          );
+        }
+      });
+      expect(await page.evaluate(() => window.calls)).toEqual([]);
       await page.keyboard.press('Enter');
       expect(await page.evaluate(() => window.calls)).toEqual(['selected']);
       await page.close();

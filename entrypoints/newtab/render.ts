@@ -3,6 +3,7 @@ import { attachFaviconContrast } from './favicon-contrast';
 import type * as Floating from './floating';
 import { t, quantity } from './language';
 import { getEntryIdentity } from './search';
+import { isComposing } from './shortcuts';
 import {
   formatHost,
   getFaviconUrl,
@@ -161,6 +162,7 @@ export function renderRow(entry: UnifiedEntry, options: RowRenderOptions): HTMLL
 
   if (!options.optionId) {
     li.addEventListener('keydown', (event) => {
+      if (isComposing(event)) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         options.onOpen(entry, { openInNewTab: event.ctrlKey || event.metaKey });
