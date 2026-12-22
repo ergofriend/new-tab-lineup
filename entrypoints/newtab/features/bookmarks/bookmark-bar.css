@@ -1,0 +1,46 @@
+.bookmarks-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+  min-height: 28px;
+}
+
+.bm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 12.5px;
+  max-width: 180px;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.bm-pill[aria-disabled='true'],
+.saved-page-link[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.bm-pill:any-link:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.bm-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.bm-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -12,17 +12,27 @@ For store submissions, see the [release guide](RELEASE.md) and [English and Japa
 
 ## New tab code
 
-`entrypoints/newtab/main.tsx` mounts the new tab once inside `#app`. It connects the features and coordinates page-wide keyboard shortcuts. `index.html` loads the theme before first paint. Preact owns the visible page, including dialogs, previews and notifications.
+WXT starts the page in [entrypoints/newtab](../entrypoints/newtab/). `index.html` loads the theme before first paint. `main.tsx` creates one page per document, mounts Preact in `#app` and registers page-wide events. `style.css` imports the base styles, common controls and feature styles in that order. Keep styles alongside the components that use them.
 
-- `settings.ts` writes preferences to storage before publishing them through Preact Signals. `settings-panel.tsx` mounts once. Each switch and menu reads its own signal. `setting-menu.tsx` handles keyboard navigation and focus.
-- `dashboard.ts` batches updates to open tabs and closed sessions. `panels.tsx` and `search-box.tsx` share `EntryRow` from `entry-row.tsx`. Stable keys keep rows and favicons in place during title changes.
-- `main.tsx` combines the tab and session signals with the bookmark index for search. A language change translates visible results without querying history again.
-- `language.ts` exposes the new tab's display language. Keep the background worker independent of Preact by passing the browser locale to `fetchClosedTabs`. Page subscriptions live for the lifetime of the document. Keep temporary UI state in its component so Preact can release it on unmount.
-- `bookmarks.ts` publishes the bar, folders and search index from the same bookmark read. `bookmark-section.tsx` restores focus after a reorder or removal. Each `BookmarkCard` keeps its own path and scroll position. `bookmark-members.tsx` renders rows in batches of 48 and stops watching the list on unmount.
-- `bulk-open.tsx` confirms and opens links in batches. It checks the selected destinations again when the tab returns to the foreground. `legacy-folders.tsx` handles folders saved by older versions. Both use `dialogs.tsx` for confirmation.
-- `toaster.tsx` manages active messages, translation and clipboard actions. `notifications.tsx` loads Sonner on first use. Pass a lookup by ID to Sonner so dismissed file paths stay out of its history.
-- `dom.ts` provides layout and focus helpers. `setting-menu.tsx` and `url-tooltip.tsx` call `loadPositioning()` to load Floating UI on demand. Disconnect observers and temporary event listeners when the owning component unmounts.
-- `scheduling.ts` groups rapid events with `debounce` and layout updates with `onNextFrame`. Give independent data sources separate request guards. Check `isCurrent()` after awaiting a read and invalidate it when the user clears or cancels the operation. Dashboard panels keep the most recent successful read so a failed refresh can leave useful results in place.
+### Where to make a change
+
+| Change                                           | Start in                                                                 | Responsibility                                                                                                                                                                                    |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Page layout, feature wiring or keyboard priority | [app/](../entrypoints/newtab/app/)                                       | `new-tab.tsx` composes the view, `page.ts` connects signals and actions, and `keyboard.ts` routes shortcuts after the preview mounts.                                                             |
+| Bookmark bar, folders or bulk actions            | [features/bookmarks/](../entrypoints/newtab/features/bookmarks/)         | `bookmark-state.ts` publishes the bar, folders and search index from one read. Cards own their paths and scroll positions. `legacy-storage.ts` reads and removes folders saved by older versions. |
+| Open tabs, recent sessions or top sites          | [features/dashboard/](../entrypoints/newtab/features/dashboard/)         | `dashboard-state.ts` batches updates and keeps the latest successful read per panel. `panels.tsx` restores focus after reordering or removing rows.                                               |
+| Search box and suggestions                       | [features/search/](../entrypoints/newtab/features/search/)               | `search-state.ts` combines local matches with the latest history response. A language change translates visible results without another history read.                                             |
+| Preferences and menus                            | [features/settings/](../entrypoints/newtab/features/settings/)           | `settings-state.ts` writes preferences before publishing them through signals. Each switch or menu reads its own signal. `page-limit.ts` handles both storage formats for folder row counts.      |
+| Toasts and clipboard actions                     | [features/notifications/](../entrypoints/newtab/features/notifications/) | `toaster.tsx` owns the active messages. `notifications.tsx` loads Sonner on demand. Resolve content by ID to keep dismissed file paths out of Sonner's history.                                   |
+| Reusable controls and presentation               | [ui/](../entrypoints/newtab/ui/)                                         | Share rows, favicons, dialogs, language, shortcuts and focus helpers here. Menus and URL previews use the same lazy Floating UI import.                                                           |
+
+### Dependencies and lifetimes
+
+Connect features in `app/`. Pass a read-only signal, a callback or a child component when one feature needs input from another. For example, the settings feature supplies the top-sites selector that the dashboard renders. Keep `ui/` independent of the features.
+
+[shared/](../shared/) is accessible through `@/shared/`. It contains browser adapters, entry identities, URL policy, search ranking, scheduling and the first-paint theme. The [background worker](../entrypoints/background/) uses the same ranking and URL checks as the new tab. It reads only the bookmark search index and uses the browser locale for closed windows. Oxlint checks import cycles and protects these boundaries. Node runs E2E tests directly, so use relative paths with explicit extensions in those tests.
+
+Browser subscriptions live for the document's lifetime. Release component observers and temporary listeners on unmount. Use a separate request guard for each independent source. Check `isCurrent()` after an asynchronous read and invalidate pending reads when the user cancels. `debounce` groups bursts of browser events and `onNextFrame` batches layout work.
 
 ## Dependency updates
 

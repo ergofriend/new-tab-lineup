@@ -1,0 +1,114 @@
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.dashboard-grid .item-list {
+  --list-height: calc(
+    var(--dashboard-rows, 5) * (var(--row-height) + var(--row-gap)) - var(--row-gap)
+  );
+  gap: var(--row-gap);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
+.dashboard-grid:not(.expand-cards) .item-list {
+  max-height: var(--list-height);
+}
+
+.dashboard-grid .item-row {
+  gap: 8px;
+  min-height: var(--row-height);
+  height: var(--row-height);
+  padding-block: 0;
+  flex-shrink: 0;
+}
+
+@media (any-pointer: coarse) {
+  .dashboard-grid .close-btn,
+  .panel-header select {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (701px <= width < 1040px) {
+  .dashboard-grid:not(:has(> [hidden])) {
+    grid-template-rows: auto 1fr;
+  }
+  .dashboard-grid:not(:has(> [hidden])) > .panel-tallest {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .dashboard-grid:not(:has(> [hidden])) > .panel-tallest:first-child {
+    grid-column: 1;
+  }
+}
+
+@media (width < 701px) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+}
+
+@media (width >= 1040px) {
+  .dashboard-grid:not(:has(> [hidden])) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dashboard-grid:not(.expand-cards) {
+    align-items: stretch;
+  }
+
+  .dashboard-grid:not(.expand-cards) .item-list {
+    height: var(--list-height);
+    overscroll-behavior: contain;
+  }
+
+  .dashboard-grid .item-row {
+    flex-basis: var(--row-height);
+  }
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 9px 7px;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  gap: 8px;
+  /* Balance the card's top border above the text, excluding the divider. */
+  padding: 0 8px 1px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 5px;
+}
+
+.panel-header h2 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.panel-header .count {
+  margin-inline-end: auto;
+}
+
+.panel-header select {
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}

@@ -1,0 +1,253 @@
+:is(.dashboard-grid .item-list, .saved-members) {
+  --row-height: 38px;
+  --row-gap: 2px;
+}
+
+.show-urls :is(.dashboard-grid .item-list, .saved-members) {
+  --row-height: 50px;
+}
+
+:root:not(.show-urls) :is(.dashboard-grid, .saved-members) .item-url {
+  display: none;
+}
+
+#url-tooltip {
+  position: fixed;
+  z-index: calc(var(--z-toast) + 1);
+  width: max-content;
+  max-width: min(480px, 100% - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  scrollbar-width: thin;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  padding: 6px 9px;
+  color: var(--text);
+  background: var(--tooltip-bg);
+  box-shadow: var(--tooltip-shadow);
+  border-radius: 6px;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  #url-tooltip {
+    border: 1px solid CanvasText;
+  }
+}
+
+.dashboard-grid:not(.expand-cards) .item-list,
+.saved-members {
+  --surface-hover: var(--row-highlight);
+}
+
+@media (any-pointer: coarse) {
+  :is(.dashboard-grid .item-list, .saved-members) {
+    --row-height: 44px;
+  }
+}
+
+.panel-header :is(h2, .count),
+.category-title .category-name,
+.saved-row .count {
+  line-height: 20px;
+}
+
+.count {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  min-height: 38px;
+  border-radius: 7px;
+  cursor: pointer;
+  text-decoration: none;
+  color: var(--text);
+  transition: background-color 0.1s ease;
+}
+
+.item-row:hover,
+.item-row.active {
+  background: var(--surface-hover);
+}
+
+:root[data-theme='light'] .item-row:is(.active, :hover, :focus-within) .item-url {
+  color: #63636c;
+}
+
+.item-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--surface-hover);
+}
+
+.favicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+:root[data-theme='light'] .favicon[data-favicon-tone='light-mono'],
+:root[data-theme='dark'] .favicon[data-favicon-tone='dark-mono'] {
+  filter: invert(1);
+}
+
+.item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.item-title {
+  font-size: 13.5px;
+  font-weight: 450;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-url {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.badge-tab {
+  background: var(--badge-tab);
+  color: var(--badge-tab-text);
+}
+
+.badge-bm {
+  background: var(--badge-bm);
+  color: var(--badge-bm-text);
+}
+
+.badge-hist {
+  background: var(--badge-hist);
+  color: var(--badge-hist-text);
+}
+
+.badge-closed {
+  background: var(--badge-closed);
+  color: var(--badge-closed-text);
+}
+
+.close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  /* Leave a pixel for hit-test rounding on each edge without growing the row. */
+  margin-block: -1px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.1s ease,
+    background-color 0.1s ease,
+    color 0.1s ease;
+}
+
+.item-row:hover .close-btn,
+.item-row:focus-within .close-btn {
+  opacity: 1;
+}
+
+.close-btn:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+.close-btn:focus-visible {
+  background: var(--border);
+  color: var(--text);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+@media (hover: none) {
+  .close-btn {
+    opacity: 1;
+    min-width: 34px;
+    min-height: 34px;
+  }
+}
+
+.empty-state {
+  padding: 16px 8px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+/* Anchor the same shadow to the divider and card edge, behind the rows. */
+.dashboard-grid:not(.expand-cards) .panel,
+.saved-folder {
+  position: relative;
+  isolation: isolate;
+}
+.dashboard-grid:not(.expand-cards) .panel-header {
+  position: relative;
+}
+.dashboard-grid:not(.expand-cards) :is(.panel, .panel-header)::after,
+:is(.saved-folder, .folder-body)::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset-inline: 0;
+  bottom: 0;
+  height: 16px;
+  opacity: var(--bottom-strength, 0);
+  background: radial-gradient(
+    ellipse 50% 100% at bottom,
+    var(--scroll-shadow),
+    color-mix(in srgb, var(--scroll-shadow) 60%, transparent) 30%,
+    color-mix(in srgb, var(--scroll-shadow) 20%, transparent) 65%,
+    transparent
+  );
+}
+.dashboard-grid:not(.expand-cards) .panel-header::after,
+.saved-folder .folder-body::after {
+  opacity: var(--top-strength, 0);
+  transform: scaleY(-1);
+  top: calc(100% + 1px);
+  bottom: auto;
+}
+.saved-folder .folder-body::after {
+  top: 1px;
+}

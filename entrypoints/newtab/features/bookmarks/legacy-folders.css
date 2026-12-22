@@ -1,0 +1,82 @@
+#legacy-notice {
+  margin-block: 24px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#legacy-notice summary {
+  cursor: pointer;
+  padding: 12px 8px;
+  min-height: 44px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+#legacy-notice summary::marker {
+  color: var(--text-muted);
+}
+#legacy-notice summary span {
+  margin-inline-start: 6px;
+}
+#legacy-notice p,
+#legacy-notice small {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+#legacy-notice p {
+  margin: 0 8px 14px;
+}
+#legacy-notice small {
+  display: inline-block;
+  margin-inline-start: 14px;
+}
+#legacy-list {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding-inline: 8px;
+}
+#legacy-list details + details {
+  border-top: 1px solid var(--border);
+}
+#legacy-list ul {
+  padding: 0 16px;
+  max-height: 36vh;
+  overflow: auto;
+  list-style: none;
+}
+#legacy-list li {
+  padding: 6px 0;
+}
+#legacy-list li > :last-child {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+#legacy-list a {
+  text-underline-offset: 3px;
+}
+#legacy-list .legacy-delete {
+  display: block;
+  margin: 10px 8px 14px auto;
+  color: var(--danger);
+  min-height: 40px;
+}
+#saved-section #confirm-legacy {
+  background: var(--danger-btn-bg);
+  color: var(--danger-btn-text);
+  border-color: transparent;
+}
+@media (hover: hover) {
+  #legacy-notice summary:hover {
+    background: var(--surface-hover);
+  }
+  #legacy-list .legacy-delete:hover {
+    background: var(--danger-hover-bg);
+  }
+  #saved-section #confirm-legacy:hover {
+    background: var(--danger-btn-hover);
+  }
+}

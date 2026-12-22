@@ -1,0 +1,83 @@
+/* Sonner provides stacking, swipe animations and reduced-motion styles. */
+#notifications [data-sonner-toaster] {
+  --normal-bg: var(--sonner-bg);
+  --normal-border: var(--sonner-border);
+  --normal-text: var(--sonner-title);
+  font-family: inherit;
+  z-index: var(--z-toast);
+}
+
+/* A text selection started on the first drag frame cancels Sonner's swipe. */
+#notifications .toast {
+  user-select: none;
+}
+
+#notifications .toast[data-type='error'] {
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--sonner-border));
+}
+
+#notifications [data-icon] {
+  color: var(--danger);
+}
+
+.file-notice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.file-notice > div {
+  min-width: 0;
+}
+
+#notifications .toast-message {
+  display: block;
+  text-wrap: balance;
+}
+
+.toast-copy-source {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  resize: none;
+  font: inherit;
+  user-select: text;
+}
+
+.toast-url {
+  display: block;
+  font-weight: 400;
+  color: var(--sonner-desc);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#notifications .toast-action-btn {
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+#notifications :is(button, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.notice-fallback {
+  position: fixed;
+  inset: auto 16px 16px auto;
+  z-index: var(--z-toast);
+  width: min(356px, 100vw - 32px);
+}
+
+.notice-fallback > div {
+  border-radius: 8px;
+  padding: 16px;
+  background: var(--surface-elevated);
+  box-shadow: var(--elevation-popover);
+}

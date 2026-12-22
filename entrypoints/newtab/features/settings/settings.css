@@ -1,0 +1,251 @@
+.settings-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  color: var(--text-muted);
+  background: transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#open-settings {
+  margin: 0 0 4px auto;
+}
+#settings-dialog header,
+.switch-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#settings-dialog header {
+  margin: -10px -12px 0 0;
+}
+#settings-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#settings-dialog section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 12px;
+}
+#settings-dialog section:first-of-type {
+  gap: 12px;
+}
+#settings-dialog section + section {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+#settings-dialog h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+#settings-dialog {
+  --settings-inset: clamp(16px, 4vw, 24px);
+  width: min(576px, calc(100vw - 32px));
+  max-height: calc(100dvh - 2 * var(--settings-inset));
+  padding: 20px var(--settings-inset) 24px;
+}
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(208px, 50%, 248px);
+  gap: 8px 16px;
+  align-items: center;
+}
+.setting-row label,
+.setting-choice,
+.setting-menu button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.setting-choice,
+.setting-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.setting-choice {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding-inline: 14px;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.setting-choice svg {
+  flex: none;
+  color: var(--text-muted);
+  pointer-events: none;
+  transition: transform 150ms var(--ease-out-strong);
+}
+.setting-choice[aria-expanded='true'] {
+  border-color: var(--input-border-hover);
+}
+.setting-choice[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.setting-menu {
+  position: fixed;
+  inset: auto;
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  padding: 8px 5px;
+  border: 0;
+  box-shadow: var(--elevation-popover);
+  border-radius: 13px;
+  background: var(--surface-elevated);
+  color: var(--text);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  opacity: 0;
+  translate: 0 -3px;
+  transition:
+    opacity 110ms ease-out,
+    translate 110ms ease-out;
+}
+.setting-menu:popover-open {
+  opacity: 1;
+  translate: 0 0;
+}
+.setting-menu:not(:popover-open) {
+  pointer-events: none;
+}
+@starting-style {
+  .setting-menu:popover-open {
+    opacity: 0;
+    translate: 0 -3px;
+  }
+}
+.setting-menu button::after {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 12px;
+  transform: translate(-4px, -1px) rotate(45deg);
+  border: solid transparent;
+  border-width: 0 2px 2px 0;
+}
+.setting-menu button[aria-checked='true']::after {
+  border-color: var(--accent);
+}
+.setting-menu button:focus-visible {
+  background: var(--surface-hover);
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .setting-menu button:hover,
+  .setting-choice:hover {
+    background: var(--surface-hover);
+  }
+}
+@media (max-width: 470px) {
+  .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (pointer: coarse) {
+  .setting-choice,
+  .setting-menu {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setting-menu,
+  .setting-choice,
+  .setting-choice svg {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .setting-menu,
+  .setting-choice {
+    outline: 1px solid ButtonText;
+  }
+}
+.switch-option {
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#urls-help,
+#scroll-help,
+#rows-help {
+  margin: 0;
+  line-height: 1.6;
+  text-wrap: pretty;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+#urls-help,
+#scroll-help {
+  margin-top: -4px;
+}
+.switch-option input {
+  appearance: none;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  border-radius: 20px;
+  margin: 0;
+  background: var(--text-muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.switch-option input::before {
+  content: '';
+  display: block;
+  margin: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+.switch-option input:checked {
+  background: var(--accent);
+}
+.switch-option input:checked::before {
+  transform: translateX(16px);
+}
+@media (forced-colors: active) {
+  .switch-option input {
+    appearance: auto;
+  }
+  .switch-option input::before {
+    display: none;
+  }
+}
+.settings-icon:focus-visible,
+.setting-choice:focus-visible,
+.switch-option input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+html:has(#settings-dialog[open]) {
+  overflow: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-icon:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
