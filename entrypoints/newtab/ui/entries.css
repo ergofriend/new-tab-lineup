@@ -1,10 +1,10 @@
-:is(.dashboard-grid .item-list, .saved-members, .expanded-members) {
+:is(.dashboard-grid .item-list, .saved-members, .folder-overlay) {
   --row-height: 38px;
   --row-gap: 2px;
   --row-step: calc(var(--row-height) + var(--row-gap));
 }
 
-.show-urls :is(.dashboard-grid .item-list, .saved-members, .expanded-members) {
+.show-urls :is(.dashboard-grid .item-list, .saved-members, .folder-overlay) {
   --row-height: 50px;
 }
 
@@ -44,7 +44,7 @@
 }
 
 @media (any-pointer: coarse) {
-  :is(.dashboard-grid .item-list, .saved-members, .expanded-members) {
+  :is(.dashboard-grid .item-list, .saved-members, .folder-overlay) {
     --row-height: 44px;
   }
 }

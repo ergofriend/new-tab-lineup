@@ -10,7 +10,7 @@ Type part of a title or URL. In the search box, use the up and down arrows to se
 
 Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
 
-- Select a card heading or the **Expand folder** icon beside any subfolder to browse it in a larger dialog. It uses the same row size as the cards and shows up to three columns. Select **×**, click outside the dialog, or press Escape to return to your place in the original card.
+- Select a card heading or the **Expand folder** icon beside any subfolder. The dialog fits the number of items and the available screen space, keeping the same row size as the cards. Larger folders use up to three columns. Select **×**, click outside the dialog, or press Escape to return to your place in the original card.
 - Select a subfolder name to browse it in place. In a card, use the back arrow to go up one level.
 - In the expanded view, the folder path ends with the current folder in bold. Select a folder in the path to jump back to it, or open **…** to see intermediate folders. The left arrow key goes up one level when you're outside the search field.
 - Hover over or focus the card heading to see the full path. You can also select **…** on the right of a card or beside the search field in the expanded view.

@@ -96,9 +96,11 @@ function seed({ api }: Demo) {
   }
   if (params.has('breadcrumbs')) {
     child.title = '資料 京都';
-    child.children = [
-      folder('maps', '地図', [folder('routes', '路線図', [folder('bus', '市バス')])]),
-    ];
+    const routes = folder('routes', '路線図', [
+      folder('bus', '市バス'),
+      ...Array.from({ length: 20 }, (_, i) => link(7200 + i)),
+    ]);
+    child.children = [folder('maps', '地図', [routes])];
   }
   if (params.has('names')) {
     root.title = '   ';
@@ -812,11 +814,12 @@ for (const engine of engines) {
           await expect(child).toBeInViewport({ ratio: 0.98 });
         },
       );
-      await t.test('the folder dialog keeps the card density and the overview width', async () => {
-        await go('n=4', 1600, 1000);
+      await t.test('the dialog fits the folder and keeps the search field still', async () => {
+        await go('n=14', 1600, 1000);
         const heading = page.locator('#heading-a');
         const view = page.locator('#expanded-folder');
         const grid = page.locator('#members-expanded');
+        const search = page.locator('#folder-search');
         const cards = await boundingBox(page.locator('#saved-list'));
         for (const urls of [false, true]) {
           if (urls) {
@@ -826,15 +829,30 @@ for (const engine of engines) {
           }
           await heading.click();
           const bounds = await boundingBox(view);
-          expect(bounds.width).toBeCloseTo(cards.width);
-          expect(bounds.x).toBeCloseTo(cards.x);
-          expect(bounds.height).toBeLessThan(800);
+          expect(bounds.width).toBeLessThan(cards.width);
+          await expect(grid).toHaveAttribute('data-columns', '2');
           const row = grid.locator('.item-row').first();
           const original = page.locator('#members-a .item-row').first();
-          expect((await boundingBox(row)).height).toBe((await boundingBox(original)).height);
+          const height = (await boundingBox(original)).height;
+          expect((await boundingBox(row)).height).toBe(height);
+          const step =
+            height + (await grid.evaluate((el) => parseFloat(getComputedStyle(el).rowGap)));
+          expect((await boundingBox(grid)).height).toBe(8 * step);
+          expect(bounds.height).toBeLessThan(8 * step + 100);
           await expect(row.locator('.item-url')).toBeVisible({ visible: urls });
           await expect(grid).toHaveCSS('background-image', /gradient/);
-          await page.locator('#folder-search').fill('missing');
+          const field = await boundingBox(search);
+          await search.fill('missing');
+          expect(await boundingBox(search)).toEqual(field);
+          expect((await boundingBox(view)).height).toBe(bounds.height - 7 * step);
+          await expect(grid.locator('.saved-members-empty')).toBeInViewport();
+          await expect(grid).toHaveCSS('background-image', 'none');
+          await search.fill('');
+          expect(await boundingBox(view)).toEqual(bounds);
+          await page.locator('#expanded-child-child').click();
+          await expect(grid).toHaveAttribute('data-columns', '1');
+          expect((await boundingBox(view)).width).toBeLessThan(bounds.width);
+          expect((await boundingBox(grid)).height).toBe(step);
           await expect(grid).toHaveCSS('background-image', 'none');
           await page.mouse.click(5, 5);
           await expect(heading).toBeFocused();
@@ -913,7 +931,12 @@ for (const engine of engines) {
           });
           await heading.focus();
           const y = await page.evaluate(() => scrollY);
+          const cards = await boundingBox(page.locator('#saved-list'));
           await heading.press('Enter');
+          const bounds = await boundingBox(page.locator('#expanded-folder'));
+          expect(bounds.width).toBeCloseTo(cards.width);
+          expect(bounds.x).toBeCloseTo(cards.x);
+          expect(bounds.height).toBeLessThan(800);
           const overview = page.getByRole('button', { name: '一覧に戻る' });
           await expect(overview).toBeFocused();
           await expect(page.locator('#newtab')).toHaveJSProperty('inert', true);

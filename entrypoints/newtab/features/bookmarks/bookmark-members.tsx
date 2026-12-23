@@ -290,7 +290,7 @@ export function MemberList({
       ref={list}
       aria-labelledby={'heading-' + id}
       aria-busy={busy || undefined}
-      style={columns ? { '--columns': perRow } : { '--item-count': String(entries.length) }}
+      style={columns ? undefined : { '--item-count': String(entries.length) }}
       onKeyDown={jump}
       onFocusOut={({ currentTarget, relatedTarget }) => {
         // Tab needs the next row to survive the blur of its neighbour.
