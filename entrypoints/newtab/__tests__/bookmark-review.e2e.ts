@@ -803,6 +803,17 @@ for (const engine of engines) {
           await expect(page.getByRole('main')).toHaveCount(1);
           await expect(page.getByRole('region', { name: '調査資料', exact: true })).toBeVisible();
           await expect(grid.locator('li').first()).toHaveAttribute('aria-setsize', '1285');
+          // Resize before the browser delivers the pending scroll event.
+          const gap = await grid.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+            el.style.height = el.clientHeight - el.firstElementChild!.clientHeight + 'px';
+            window.dispatchEvent(new Event('resize'));
+            const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+            el.style.removeProperty('height');
+            window.dispatchEvent(new Event('resize'));
+            return remaining;
+          });
+          expect(gap).toBe(0);
           await grid.evaluate((el) => {
             el.scrollTop = 200 * el.firstElementChild!.clientHeight;
           });

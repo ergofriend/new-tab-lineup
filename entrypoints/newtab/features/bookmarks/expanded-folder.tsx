@@ -73,11 +73,15 @@ export function ExpandedFolder({ root, path, origin, input, open, close }: Props
     const resize = () => {
       const next = columnCount();
       const reflow = next !== columns.peek();
-      // End can move the grid before its scroll event. Read that position only
-      // while the offset still refers to the old layout.
-      if (rowHeight() === previous.row && maxScroll() === previous.max) rememberScroll();
+      const max = maxScroll();
+      if (rowHeight() === previous.row && max === previous.max) rememberScroll();
       const first = Math.ceil(previous.top / previous.row) * columns.peek();
-      const atEnd = previous.top > 0 && previous.top >= previous.max - 1;
+      // Resize can precede the scroll event from End. A taller viewport may
+      // already have clamped that jump to the new, shorter scroll range.
+      const top = grid.scrollTop;
+      const atEnd =
+        (previous.top > 0 && previous.top >= previous.max - 1) ||
+        (top > previous.top && top >= Math.min(previous.max, max) - 1);
       if (reflow) {
         flushSync(() => {
           columns.value = next;
