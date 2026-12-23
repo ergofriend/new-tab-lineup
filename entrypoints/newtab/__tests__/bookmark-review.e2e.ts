@@ -2,7 +2,14 @@
 import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect, type Locator, type Page } from '@playwright/test';
-import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import {
+  boundingBox,
+  engines,
+  initDemo,
+  launch,
+  openFolderLinks,
+  serveBuild,
+} from './e2e-engines.ts';
 import { changeSetting } from './e2e-settings.ts';
 import type {
   Demo,
@@ -219,7 +226,16 @@ for (const engine of engines) {
       };
       const child = page.locator('#child-child');
 
+      const actions = page.locator('#actions-a');
       const bulk = page.locator('#open-all-a');
+      const checkBulk = async (enabled: boolean, target = page) => {
+        await target.locator('#actions-a').click();
+        await expect(target.locator('#open-all-a')).toHaveAttribute(
+          'aria-disabled',
+          String(!enabled),
+        );
+        await target.keyboard.press('Escape');
+      };
       const dialog = page.locator('#bulk-dialog');
       const calls = () => page.evaluate(() => window.fixture.calls);
       const scroll = () => page.locator('#members-a').evaluate((el) => el.scrollTop);
@@ -271,7 +287,7 @@ for (const engine of engines) {
               el.closest('.saved-folder')!.scrollIntoView({ block: 'center' }),
             );
             await list.press('Shift+Tab');
-            await expect(p.locator('#open-all-a')).toBeFocused();
+            await expect(p.locator('#actions-a')).toBeFocused();
             await p.keyboard.press('Tab');
             await expect(list).toBeFocused();
             const placement = () =>
@@ -340,9 +356,10 @@ for (const engine of engines) {
             await p.keyboard.press('Escape');
             await expect(expand).toBeFocused();
             expect(await list.evaluate((el) => el.scrollTop)).toBe(parentScroll);
-            const chevron = await boundingBox(last.locator('.folder-chevron'));
-            expect(chevron.x + chevron.width).toBeLessThan((await boundingBox(top)).x);
-            await p.mouse.click(chevron.x + chevron.width / 2, chevron.y + chevron.height / 2);
+            await expect(last.locator('.folder-chevron')).toHaveCount(0);
+            const label = await boundingBox(last.locator('.folder-label'));
+            expect(label.x + label.width).toBeLessThan(button.x);
+            await last.click();
             await expect(p.locator('#back-a')).toBeFocused();
             await expect(top).toBeHidden();
             await list.press('End');
@@ -531,6 +548,7 @@ for (const engine of engines) {
         'only the latest bookmark read can unlock bulk opening after removals',
         async () => {
           await go('n=3');
+          await actions.click();
           await expect(bulk).toBeEnabled();
           await bulk.focus();
           await page.evaluate(holdBookmarkReads);
@@ -566,7 +584,7 @@ for (const engine of engines) {
         async () => {
           await go('floating&n=4');
           await child.click();
-          await bulk.click();
+          await openFolderLinks(page, 'a');
           await expect(dialog).toBeVisible();
           await page.evaluate(() => {
             window.fixture.root.title = 'Updated';
@@ -581,7 +599,7 @@ for (const engine of engines) {
             document.dispatchEvent(new Event('visibilitychange'));
           });
           await expect(dialog).toHaveCount(0);
-          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          await checkBulk(true);
           expect(await calls()).toHaveLength(0);
         },
       );
@@ -596,6 +614,7 @@ for (const engine of engines) {
           await batchPage.clock.install();
           for (const n of [9, 10, 50, 51, 1284]) {
             await go('n=' + n, 1440, 850, batchPage);
+            await batchPage.locator('#actions-a').click();
             await batchButton.evaluate((el: HTMLButtonElement) => {
               el.click();
               el.click();
@@ -611,29 +630,29 @@ for (const engine of engines) {
               await batchPage.keyboard.press('Enter');
               await expect(confirmation).toBeHidden();
               expect(await opened()).toHaveLength(0);
-              await batchButton.click();
+              await openFolderLinks(batchPage, 'a');
               await batchPage.locator('#confirm-bulk').click();
             } else await expect(confirmation).toBeHidden();
             // Ten groups at most, with a 15 ms API delay and 80 ms between groups.
             await batchPage.clock.runFor(1000);
-            await expect(batchButton).toHaveAttribute('aria-disabled', 'false');
+            await checkBulk(true, batchPage);
             expect(await opened()).toEqual(
               Array.from({ length: Math.min(n, 50) }, (_, i) => 'https://example.org/' + i),
             );
             expect(await batchPage.evaluate(() => window.fixture.peak)).toBeLessThanOrEqual(5);
           }
           await go('n=51');
-          await bulk.click();
+          await openFolderLinks(page, 'a');
           await refresh();
           await expect(dialog).toBeHidden();
           expect(await calls()).toHaveLength(0);
-          await bulk.click();
+          await openFolderLinks(page, 'a');
           await page.locator('#confirm-bulk').click();
           await page.locator('#stop-bulk').click();
-          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          await checkBulk(true);
           expect((await calls()).length).toBeLessThan(50);
           const beforeDismiss = await calls();
-          await bulk.click();
+          await openFolderLinks(page, 'a');
           await expect(page.locator('#cancel-bulk')).toBeFocused();
           // A drag out of the dialog must not count as a click on its backdrop.
           await page.locator('#bulk-description').hover();
@@ -643,23 +662,25 @@ for (const engine of engines) {
           await expect(dialog).toBeVisible();
           await page.mouse.click(2, 2);
           await expect(dialog).toBeHidden();
-          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          await checkBulk(true);
           expect(await calls()).toEqual(beforeDismiss);
           await go('n=50');
-          await bulk.click();
+          await openFolderLinks(page, 'a');
           await page.locator('#confirm-bulk').click();
+          await actions.click();
+          await expect(bulk).toBeDisabled();
           await page.evaluate(() => {
             document.getElementById('members-a')!.scrollTop = 90;
             document.getElementById('open-all-a')!.click();
             window.fixture.refresh();
           });
-          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          await expect(bulk).toBeEnabled();
           expect((await calls()).length).toBeLessThan(50);
           await go('n=9');
           await page.evaluate(() => {
             window.fixture.failedURL = 'https://example.org/3';
           });
-          await bulk.click();
+          await openFolderLinks(page, 'a');
           await expect(page.locator('.toast-message').first()).toContainText('失敗 1件');
         },
       );
@@ -675,20 +696,20 @@ for (const engine of engines) {
               return first.promise;
             };
           });
-          await bulk.click();
+          await openFolderLinks(page, 'a');
           const progress = page.locator('#bulk-count');
           await expect(progress).toHaveText('Opening links · 0 / 6');
           expect(await calls()).toHaveLength(5);
           await changeSetting(page, 'ui-language', 'ja');
           await expect(progress).toHaveText('リンクを開いています · 0 / 6');
           await page.evaluate(() => window.finishBatch());
-          await expect(bulk).toHaveAttribute('aria-disabled', 'false');
+          await checkBulk(true);
           expect(await calls()).toHaveLength(6);
           const summary = page.locator('.toast-message').first();
           await expect(summary).toHaveText('6件のタブを開きました');
           await changeSetting(page, 'ui-language', 'en');
           await expect(summary).toHaveText('Opened 6 tabs');
-          await page.click('#open-all-card1');
+          await openFolderLinks(page, 'card1');
           await expect(summary).toHaveText('Opened 1 tab');
         },
       );
@@ -733,13 +754,13 @@ for (const engine of engines) {
           expect(
             await p.locator('#heading-a .category-name').evaluate((el) => el.clientWidth),
           ).toBeGreaterThan(70);
-          await p.tap('#info-a');
-          await expect(p.locator('#path-content')).toContainText(
+          await p.tap('#actions-a');
+          await expect(p.locator('#folder-options-a p')).toContainText(
             'バー / 名前のないフォルダー / 関西',
           );
-          await expect(p.locator('#path-content')).toContainText('京都');
+          await expect(p.locator('#folder-options-a p')).toContainText('京都');
           await capture(p, 'path');
-          await p.tap('#path-dialog button');
+          await p.tap('#actions-a');
           await p.tap('#back-a');
           await expect(p.locator('#child-child')).toBeFocused();
         },
@@ -791,6 +812,96 @@ for (const engine of engines) {
           await expect(child).toBeInViewport({ ratio: 0.98 });
         },
       );
+      await t.test('the folder dialog keeps the card density and the overview width', async () => {
+        await go('n=4', 1600, 1000);
+        const heading = page.locator('#heading-a');
+        const view = page.locator('#expanded-folder');
+        const grid = page.locator('#members-expanded');
+        const cards = await boundingBox(page.locator('#saved-list'));
+        for (const urls of [false, true]) {
+          if (urls) {
+            await page.locator('#open-settings').click();
+            await page.locator('#show-urls').check();
+            await page.locator('#close-settings').click();
+          }
+          await heading.click();
+          const bounds = await boundingBox(view);
+          expect(bounds.width).toBeCloseTo(cards.width);
+          expect(bounds.x).toBeCloseTo(cards.x);
+          expect(bounds.height).toBeLessThan(800);
+          const row = grid.locator('.item-row').first();
+          const original = page.locator('#members-a .item-row').first();
+          expect((await boundingBox(row)).height).toBe((await boundingBox(original)).height);
+          await expect(row.locator('.item-url')).toBeVisible({ visible: urls });
+          await expect(grid).toHaveCSS('background-image', /gradient/);
+          await page.locator('#folder-search').fill('missing');
+          await expect(grid).toHaveCSS('background-image', 'none');
+          await page.mouse.click(5, 5);
+          await expect(heading).toBeFocused();
+        }
+      });
+      await t.test('changing URL visibility keeps the virtual row in place', async () => {
+        // Both row heights fit into the same 520px scrollport, so it won't fire a resize.
+        await go('n=1284', 1320, 675);
+        await page.locator('#heading-a').click();
+        const anchor = page.locator('#expanded-link-page-l600');
+        const grid = page.locator('#members-expanded');
+        const toggleUrls = (show: boolean) =>
+          page.evaluate((enabled) => {
+            const key = 'clean-new-tab:show-urls';
+            localStorage.setItem(key, String(enabled));
+            window.dispatchEvent(new StorageEvent('storage', { key }));
+          }, show);
+        await toggleUrls(false);
+        await grid.evaluate((el) => {
+          el.scrollTop = 200 * 40;
+        });
+        await expect(anchor).toBeInViewport({ ratio: 0.98 });
+        await toggleUrls(true);
+        await expect(anchor.locator('.item-url')).toBeInViewport({ ratio: 0.98 });
+        await grid.press('End');
+        const last = page.locator('#expanded-child-child');
+        await expect(last).toBeInViewport({ ratio: 0.98 });
+        await toggleUrls(false);
+        await expect(last).toBeInViewport({ ratio: 0.98 });
+      });
+      await t.test(
+        'expanded bulk opening follows the local filter and keeps confirmation inside the view',
+        async () => {
+          await go('n=134');
+          await page.locator('#heading-a').click();
+          const options = page.locator('#actions-expanded');
+          const openLinks = page.locator('#open-all-expanded');
+          const query = page.locator('#folder-search');
+          await query.fill('資料 EXAMPLE.ORG/12');
+          await options.press('Enter');
+          await page.keyboard.press('Tab');
+          await expect(openLinks).toBeFocused();
+          await expect(openLinks).toHaveText('検索結果のリンクを開く（11件）');
+          await openLinks.press('Enter');
+          await expect(dialog).toContainText('検索に一致したリンク11件');
+          await page.evaluate(() => {
+            window.fixture.root.title = '更新後';
+            document.dispatchEvent(new Event('visibilitychange'));
+          });
+          await expect(page.locator('#heading-expanded')).toHaveText('更新後');
+          await expect(page.locator('#cancel-bulk')).toBeFocused();
+          await page.keyboard.press('Escape');
+          await expect(options).toBeFocused();
+          await expect(query).toHaveValue('資料 EXAMPLE.ORG/12');
+          expect(await calls()).toHaveLength(0);
+          await query.fill('資料 EXAMPLE.ORG/133');
+          await openFolderLinks(page, 'expanded');
+          await expect.poll(calls).toEqual(['https://example.org/133']);
+          await query.fill('京都');
+          await options.click();
+          await expect(openLinks).toBeDisabled();
+          await page.keyboard.press('Escape');
+          await page.locator('#expanded-child-child').click();
+          await openFolderLinks(page, 'expanded');
+          await expect.poll(calls).toEqual(['https://example.org/133', 'https://example.org/5000']);
+        },
+      );
       await t.test(
         'expanded folders virtualize whole rows and restore both scroll positions',
         async () => {
@@ -807,7 +918,7 @@ for (const engine of engines) {
           await expect(overview).toBeFocused();
           await expect(page.locator('#newtab')).toHaveJSProperty('inert', true);
           await expect(page.getByRole('main')).toHaveCount(1);
-          await expect(page.getByRole('region', { name: '調査資料', exact: true })).toBeVisible();
+          await expect(page.getByRole('dialog', { name: '調査資料', exact: true })).toBeVisible();
           await expect(grid.locator('li').first()).toHaveAttribute('aria-setsize', '1285');
           // Resize before the browser delivers the pending scroll event.
           const gap = await grid.evaluate((el) => {
@@ -821,7 +932,8 @@ for (const engine of engines) {
           });
           expect(gap).toBe(0);
           await grid.evaluate((el) => {
-            el.scrollTop = 200 * el.firstElementChild!.clientHeight;
+            el.scrollTop =
+              200 * (el.firstElementChild!.clientHeight + parseFloat(getComputedStyle(el).rowGap));
           });
           const checkReflow = async (anchor: Locator) => {
             for (const [width, height, columns] of [
@@ -1041,7 +1153,7 @@ for (const engine of engines) {
           });
           await refresh();
           await expect(page.locator('#bookmark-warning')).toBeVisible();
-          await expect(bulk).toBeDisabled();
+          await checkBulk(false);
           await expect(page.locator('#page-count-a')).toHaveText('41 件');
           await capture(page, 'warning');
           await page.evaluate(() => {
@@ -1053,18 +1165,18 @@ for (const engine of engines) {
           await page.waitForFunction(() => window.releaseReads.length === 1);
           await expect(page.locator('#bookmark-warning')).toBeVisible();
           await expect(page.locator('#retry-bookmarks')).toBeDisabled();
-          await expect(bulk).toBeDisabled();
+          await checkBulk(false);
           await page.evaluate(() => window.releaseReads[0]());
           await expect(page.locator('#bookmark-warning')).toBeHidden();
           await expect(page.locator('#heading-a')).toContainText('復帰');
-          await expect(bulk).toBeEnabled();
+          await checkBulk(true);
           await go('failure&n=1');
           await expect(page.locator('.saved-empty-title')).toContainText('読み込めません');
           await page.evaluate(() => {
             window.fixture.fail = false;
           });
           await page.click('#retry-bookmarks');
-          await expect(bulk).toBeEnabled();
+          await checkBulk(true);
         },
       );
 

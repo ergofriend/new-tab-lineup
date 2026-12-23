@@ -3,7 +3,7 @@
   font-synthesis: none;
   margin-top: 24px;
 }
-:root[data-theme='light'] #saved-section {
+:root[data-theme='light'] :is(#saved-section, #expanded-folder) {
   --text-muted: #63636c;
 }
 #saved-section :is(button, a, summary) {
@@ -63,7 +63,7 @@
   }
 }
 
-#saved-section button,
+:is(#saved-section, #expanded-folder) button,
 #saved-section summary {
   font: inherit;
   cursor: pointer;
@@ -75,7 +75,7 @@
     transform 150ms ease-out;
 }
 
-#saved-section .btn-secondary {
+:is(#saved-section, #expanded-folder) .btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -88,7 +88,7 @@
   border: 1px solid var(--border-strong);
 }
 
-#saved-section .btn-ghost {
+:is(#saved-section, #expanded-folder) .btn-ghost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -143,20 +143,20 @@
   flex: 1 1 220px;
 }
 
-#saved-section dialog p {
+:is(#saved-section, #expanded-folder) dialog p {
   line-height: 1.65;
   font-size: 14px;
   white-space: pre-wrap;
 }
-#saved-section .folder-actions {
+:is(#saved-section, #expanded-folder) .folder-actions {
   margin-block-start: 20px;
   justify-content: flex-end;
 }
-#saved-section #confirm-bulk {
+:is(#saved-section, #expanded-folder) #confirm-bulk {
   background: var(--text);
   color: var(--bg);
 }
-#saved-section dialog {
+:is(#saved-section, #expanded-folder) dialog {
   max-height: 85dvh;
   overflow: auto;
 }
@@ -198,18 +198,18 @@
   text-wrap: pretty;
 }
 
-#saved-section :is(button, summary):focus-visible {
+:is(#saved-section, #expanded-folder) :is(button, summary):focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  #saved-section .btn-secondary:hover:not(:disabled) {
+  :is(#saved-section, #expanded-folder) .btn-secondary:hover:not(:disabled) {
     background: var(--surface-hover);
     border-color: var(--input-border-hover);
   }
 
-  #saved-section .btn-ghost:not(.folder-back):hover:not(:disabled),
+  :is(#saved-section, #expanded-folder) .btn-ghost:not(.folder-back):hover:not(:disabled),
   #saved-section .folder-back:hover:not(:active) svg {
     background: var(--surface-hover);
     color: var(--text);
@@ -244,9 +244,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #saved-section button,
-  #saved-section summary,
-  .folder-chevron {
+  :is(#saved-section, #expanded-folder) button,
+  #saved-section summary {
     transition: none;
   }
 

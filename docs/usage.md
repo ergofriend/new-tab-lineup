@@ -10,16 +10,18 @@ Type part of a title or URL. In the search box, use the up and down arrows to se
 
 Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
 
-- Select a card heading or the **Expand folder** icon beside any subfolder to fill the tab with up to three columns of bookmarks. Select **×** in the upper right or press Escape to return to your place in the original card.
+- Select a card heading or the **Expand folder** icon beside any subfolder to browse it in a larger dialog. It uses the same row size as the cards and shows up to three columns. Select **×**, click outside the dialog, or press Escape to return to your place in the original card.
 - Select a subfolder name to browse it in place. In a card, use the back arrow to go up one level.
 - In the expanded view, the folder path ends with the current folder in bold. Select a folder in the path to jump back to it, or open **…** to see intermediate folders. The left arrow key goes up one level when you're outside the search field.
-- Hover over or focus the heading to see the full path. On touch screens, tap the information button.
+- Hover over or focus the card heading to see the full path. You can also select **…** on the right of a card or beside the search field in the expanded view.
 - Scroll inside a card. After one row, an up arrow appears in the lower right. It returns just that card to the top. With the list focused, press Home or End to jump to the first or last item.
 - In the expanded view, use **Search this folder** to filter the current level by title or URL. Press `/` to focus the search field. The main search box on the overview searches across folders. Both searches include bookmarks outside the visible rows, which the browser’s Find command can miss.
 
 ![Three bookmark folders with a back-to-top button on the first card](../store-assets/chrome/en/03-folders.png)
 
-**Open direct links** opens up to 50 links in bookmark order, five at a time. It includes links outside the visible rows and skips subfolders. With 10 or more links, you can confirm or cancel first. Stopping leaves any tabs already opened in place.
+Select **…** on a card or in the expanded view, then **Open direct links**. If you searched within the folder, **Open matching links** opens only the matches. The count includes links outside the visible rows and skips subfolders and blocked URLs.
+
+With 10 or more links, you can confirm or cancel first. Up to 50 links open in bookmark order, five at a time. Stopping leaves any tabs already opened in place.
 
 While the browser refreshes your bookmarks, the button is unavailable. If the selected links change during a refresh, New Tab Lineup stops opening further tabs.
 
@@ -31,7 +33,7 @@ If the browser blocks a local file, select **Copy URL** in the notification to c
 
 - **Display language** switches all open New Tab Lineup pages between Japanese and English. Address bar suggestions follow the browser language.
 - **Theme** applies to all New Tab Lineup tabs in this browser profile. Choose Light, Dark, or Use system setting (the default).
-- **Show URLs** displays addresses under page titles on the overview. Expanded folders always show addresses. Hover to preview a hidden or truncated URL. Bookmarks on the top bar and keyboard focus always show the full URL. Press Escape to dismiss the preview.
+- **Show URLs** displays addresses under page titles on the overview and in expanded folders. Hover to preview a hidden or truncated URL. Bookmarks on the top bar and keyboard focus always show the full URL. Press Escape to dismiss the preview.
 - Folder cards show 3, 5 (default), or 10 rows. Previous settings of 0 and All display 5 and 10 rows respectively.
 
 ## Previously saved folders

@@ -3,7 +3,6 @@ import { Component, createRef, type RefObject } from 'preact';
 import { useRef } from 'preact/hooks';
 import type { BookmarkRoot } from '@/shared/browser/bookmarks';
 import type { OpenEntry } from '../../ui/actions';
-import { PathDialog } from '../../ui/dialogs';
 import { isInView, revealFocus } from '../../ui/dom';
 import { messages } from '../../ui/language';
 import { BookmarkCard, FolderPlaceholder } from './bookmark-card';
@@ -21,7 +20,6 @@ interface ListProps extends LibraryProps {
   folders?: readonly BookmarkRoot[];
   unavailable: boolean;
   limit: number;
-  showPath: (getPath: () => string) => void;
 }
 
 interface CardFocus {
@@ -64,7 +62,7 @@ class FolderList extends Component<ListProps> {
     else if (document.activeElement !== restored) restored.focus({ preventScroll: true });
   }
 
-  render({ folders, unavailable, limit, bookmarks, onOpen, showPath }: ListProps) {
+  render({ folders, unavailable, limit, bookmarks, onOpen }: ListProps) {
     return (
       <div ref={this.list} id="saved-list" style={{ '--visible-rows': String(limit) }}>
         {folders?.map((root) => (
@@ -73,8 +71,6 @@ class FolderList extends Component<ListProps> {
             root={root}
             open={onOpen}
             bulk={bookmarks.bulk}
-            unavailable={unavailable}
-            showPath={showPath}
             expand={(view) => {
               bookmarks.expanded.value = view;
             }}
@@ -171,30 +167,18 @@ interface SectionProps extends LibraryProps {
 
 export function BookmarkSection({ searching, limit, status, ...library }: SectionProps) {
   const { bookmarks, onOpen, searchInput } = library;
-  const path = useSignal<() => string>();
   return (
     <section id="saved-section" aria-labelledby="saved-heading" hidden={searching}>
       <FolderHeader bookmarks={bookmarks} onOpen={onOpen} />
       <BookmarkWarning bookmarks={bookmarks} searchInput={searchInput} />
-      <BulkControls bulk={bookmarks.bulk} />
+      {!bookmarks.expanded.value && <BulkControls bulk={bookmarks.bulk} />}
       <FolderList
         {...library}
         limit={limit.value}
         folders={bookmarks.folders.value}
         unavailable={bookmarks.unavailable.value}
-        showPath={(value) => {
-          path.value = value;
-        }}
       />
       <LegacyFolders legacy={bookmarks.legacy} />
-      {path.value !== undefined && (
-        <PathDialog
-          path={path.value()}
-          onClose={() => {
-            path.value = undefined;
-          }}
-        />
-      )}
       <p id="saved-status" class="sr-only" role="status" aria-live="polite">
         {status}
       </p>

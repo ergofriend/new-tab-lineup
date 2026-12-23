@@ -43,6 +43,7 @@ export const page = {
     bar: 'ブックマークバー',
     heading: 'ブックマークフォルダー',
     actions: 'フォルダー一覧の操作',
+    options: 'フォルダーの操作',
     manage: 'ブックマークを管理',
     unnamed: '名前のないフォルダー',
     folderCount: countItems,
@@ -65,13 +66,17 @@ export const page = {
     fileBlocked: 'ブラウザの制限で file:// を直接開けませんでした',
   },
   bulk: {
-    open: (count: number) => `直下のリンクを開く（${count}件）`,
-    openFirst: (count: number, total: number) => `直下の先頭${count}件を開く（全${total}件）`,
+    open: (count: number, filtered: boolean) => {
+      if (!count) return '開けるリンクがありません';
+      return filtered ? `検索結果のリンクを開く（${count}件）` : `直下のリンクを開く（${count}件）`;
+    },
+    openFirst: (count: number, total: number, filtered: boolean) =>
+      `${filtered ? '検索結果' : '直下'}の先頭${count}件を開く（全${total}件）`,
     title: 'リンクを新しいタブで開きますか？',
-    description: (path: string, count: number) =>
-      `「${path}」直下のリンク${count}件を開きます。子フォルダーは含みません。`,
-    limitedDescription: (path: string, count: number, total: number) =>
-      `「${path}」直下のリンク全${total}件のうち、先頭の1〜${count}件だけを開きます。残りは開きません。`,
+    description: (path: string, count: number, filtered = false) =>
+      `「${path}」直下の${filtered ? '検索に一致した' : ''}リンク${count}件を開きます。子フォルダーは含みません。`,
+    limitedDescription: (path: string, count: number, total: number, filtered = false) =>
+      `「${path}」直下の${filtered ? '検索に一致した' : ''}リンク全${total}件のうち、先頭の1〜${count}件だけを開きます。残りは開きません。`,
     confirm: (count: number) => `${count}件を開く`,
     opening: 'リンクを開いています',
     stop: '残りを中止',

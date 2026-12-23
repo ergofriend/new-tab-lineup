@@ -1,4 +1,6 @@
 :root {
+  --content-width: 1112px;
+  --page-gutter: 24px;
   --scroll-shadow: rgb(0 0 0 / 12%);
   --row-highlight: rgb(15 15 70 / 5.5%);
   --folder-shadow: 0 0 0 1px rgb(0 0 0 / 5%), 0 2px 5px rgb(0 0 0 / 4%);
@@ -193,9 +195,9 @@ body {
 }
 
 .shell {
-  max-width: 1160px;
+  max-width: calc(var(--content-width) + 2 * var(--page-gutter));
   margin: 0 auto;
-  padding: 16px 24px 0;
+  padding: 16px var(--page-gutter) 0;
 }
 
 /* End spacing must never be the reason the page scrolls. */
@@ -223,7 +225,7 @@ kbd {
 }
 
 @media (max-width: 700px) {
-  .shell {
-    padding-inline: 14px;
+  :root {
+    --page-gutter: 14px;
   }
 }

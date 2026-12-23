@@ -41,7 +41,7 @@ export function bindPageShortcuts({
     });
   }
 
-  // The full-page Escape command also closes any URL preview inside it.
+  // Closing the expanded folder also closes any URL preview inside it.
   window.addEventListener(
     'keydown',
     (event) => {

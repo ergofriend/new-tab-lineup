@@ -44,6 +44,7 @@ export const page: typeof ja.page = {
     bar: 'Bookmarks bar',
     heading: 'Bookmark folders',
     actions: 'Folder actions',
+    options: 'Folder options',
     manage: 'Manage bookmarks',
     unnamed: 'Unnamed folder',
     folderCount: (count) => quantity(count, 'folder'),
@@ -66,13 +67,17 @@ export const page: typeof ja.page = {
     fileBlocked: 'Browser restrictions prevented opening the file:// link',
   },
   bulk: {
-    open: (count) => `Open direct links (${count})`,
-    openFirst: (count, total) => `Open first ${count} of ${total} direct links`,
+    open: (count, filtered) => {
+      if (!count) return 'No links to open';
+      return filtered ? `Open matching links (${count})` : `Open direct links (${count})`;
+    },
+    openFirst: (count, total, filtered) =>
+      `Open first ${count} of ${total} ${filtered ? 'matching' : 'direct'} links`,
     title: 'Open links in new tabs?',
-    description: (path, count) =>
-      `Open all ${count} links directly in “${path}”, excluding subfolders.`,
-    limitedDescription: (path, count, total) =>
-      `Only links 1–${count} of ${total} directly in “${path}” will open. The rest will stay closed.`,
+    description: (path, count, filtered) =>
+      `Open all ${count} ${filtered ? 'matching ' : ''}links directly in “${path}”, excluding subfolders.`,
+    limitedDescription: (path, count, total, filtered) =>
+      `Only ${filtered ? 'matching ' : ''}links 1–${count} of ${total} directly in “${path}” will open. The rest will stay closed.`,
     confirm: (count) => `Open ${quantity(count, 'link')}`,
     opening: 'Opening links',
     stop: 'Stop opening links',

@@ -49,7 +49,7 @@ const FolderButtons = memo(function FolderButtons({
           </span>
           <span class="folder-suffix">{chars.length > 14 ? chars.slice(-5).join('') : ''}</span>
         </span>
-        <BookmarkIcon name="enter" />
+        {!expand && <BookmarkIcon name="enter" />}
       </button>
       {expand && (
         <button
@@ -122,17 +122,23 @@ const loadRows = lazy(async () => {
   );
 });
 
-function useRows(list: RefObject<HTMLUListElement | null>, length: number, columns: number) {
+function useRows(
+  list: RefObject<HTMLUListElement | null>,
+  length: number,
+  columns: number,
+  showUrls?: boolean,
+) {
   const count = Math.ceil(length / columns);
   const adapter = length > inlineLimit ? virtualRows.value : null;
   const visible = useSignal<readonly number[]>();
+  // A URL setting change can alter the row count without resizing the dialog.
   useLayoutEffect(() => {
     if (adapter === undefined) void loadRows();
     if (!adapter || !list.current) return undefined;
     return adapter(list.current, count, (indexes) => {
       visible.value = indexes;
     });
-  }, [adapter, list, count]);
+  }, [adapter, list, count, showUrls]);
   // An extension update can invalidate a chunk. Keep every link reachable.
   if (adapter === null) return { visible: null, busy: false };
   const indexes = visible.value?.filter((index) => index < count);
@@ -207,6 +213,7 @@ interface MembersProps extends Actions {
 
 interface ListProps extends MembersProps {
   columns?: number;
+  showUrls?: boolean;
   empty?: string;
   scrolling?: boolean;
   onScroll?: (event: TargetedEvent<HTMLUListElement>) => void;
@@ -221,13 +228,14 @@ export function MemberList({
   expand,
   returnTo,
   columns,
+  showUrls,
   empty,
   scrolling,
   onScroll,
 }: ListProps) {
   const perRow = columns ?? 1;
   const prefix = columns ? 'expanded-' : '';
-  const { visible, busy } = useRows(list, entries.length, perRow);
+  const { visible, busy } = useRows(list, entries.length, perRow, showUrls);
   const focused = useSignal(returnTo);
   const virtual = visible !== null;
   const active = virtual ? focused.value : undefined;

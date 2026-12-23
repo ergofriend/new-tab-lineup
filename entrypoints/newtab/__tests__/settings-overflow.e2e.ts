@@ -53,9 +53,12 @@ for (const engine of engines) {
                   const rect = (selector: string) =>
                     el.querySelector(selector)!.getBoundingClientRect();
                   const center = (el.getBoundingClientRect().top + rect('.saved-members').top) / 2;
-                  const boxes = ['.folder-icon', '.category-name', '.count', '.open-all-btn'].map(
-                    rect,
-                  );
+                  const boxes = [
+                    '.folder-icon',
+                    '.category-name',
+                    '.count',
+                    '.folder-options-trigger',
+                  ].map(rect);
                   const title = el.querySelector('.category-name');
                   const count = el.querySelector('.count');
                   if (!title || !count) throw new Error('Missing folder header');

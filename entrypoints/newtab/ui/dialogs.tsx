@@ -120,27 +120,3 @@ export function ConfirmationDialog({
     </dialog>
   );
 }
-
-export function PathDialog({ path, onClose }: { path: string; onClose: () => void }) {
-  const dialog = useModal();
-  return (
-    <dialog
-      {...dialog}
-      closedby="any"
-      id="path-dialog"
-      aria-labelledby="path-title"
-      aria-describedby="path-content"
-      onClose={onClose}
-    >
-      <form method="dialog">
-        <h2 id="path-title">{messages.value.bookmarks.path}</h2>
-        <p id="path-content" dir="auto">
-          {path}
-        </p>
-        <div class="folder-actions">
-          <button class="btn-secondary">{messages.value.close}</button>
-        </div>
-      </form>
-    </dialog>
-  );
-}

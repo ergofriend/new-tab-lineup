@@ -91,3 +91,8 @@ export async function boundingBox(locator: Locator) {
   if (!box) throw new Error('No bounding box for ' + locator);
   return box;
 }
+
+export async function openFolderLinks(page: Page, id: string) {
+  await page.locator('#actions-' + id).click();
+  await page.locator('#open-all-' + id).click();
+}

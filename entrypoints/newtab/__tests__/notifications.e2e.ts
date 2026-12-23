@@ -6,6 +6,7 @@ import {
   engines,
   initDemo,
   launch,
+  openFolderLinks,
   serveBuild,
 } from './e2e-engines.ts';
 import { changeSetting } from './e2e-settings.ts';
@@ -182,7 +183,7 @@ for (const engine of engines) {
         await page.evaluate(() => {
           window.denyCopy = true;
         });
-        await page.locator('#open-all-docs').click();
+        await openFolderLinks(page, 'docs');
         await expandBulkNotices(page);
         await page.locator('.toast-action-btn').press('Enter');
         const source = page.locator('.toast-copy-source');
@@ -266,7 +267,7 @@ for (const engine of engines) {
               return create(target);
             };
           });
-          await page.locator('#open-all-docs').click();
+          await openFolderLinks(page, 'docs');
           await expect.poll(() => page.evaluate(() => window.opened.length)).toBe(3);
           await page.evaluate(() => window.releaseFirstFile());
           const notice = page.locator('.toast-url');

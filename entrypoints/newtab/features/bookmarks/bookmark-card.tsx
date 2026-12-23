@@ -1,5 +1,4 @@
 import type { TargetedMouseEvent } from 'preact';
-import { useMemo } from 'preact/hooks';
 import type { BookmarkRoot } from '@/shared/browser/bookmarks';
 import type { OpenEntry } from '../../ui/actions';
 import { folderName, messages } from '../../ui/language';
@@ -7,32 +6,21 @@ import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
 import { BookmarkMembers } from './bookmark-members';
 import type { FolderExpansion } from './bookmark-state';
-import { CONFIRM_BULK_LINKS, MAX_BULK_LINKS, directLinks, type BulkOpen } from './bulk-open';
+import type { BulkOpen } from './bulk-open';
+import { FolderActions } from './folder-actions';
 import { useFolder } from './use-folder';
 
 interface CardProps {
   expand: (view: FolderExpansion) => void;
   root: BookmarkRoot;
   open: OpenEntry;
-  unavailable: boolean;
   bulk: BulkOpen;
-  showPath: (getPath: () => string) => void;
 }
 
-function bulkLabel(count: number) {
-  const { openFirst, open } = messages.value.bulk;
-  return count > MAX_BULK_LINKS ? openFirst(MAX_BULK_LINKS, count) : open(count);
-}
-
-export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }: CardProps) {
-  const { folders, folder, depth, back, members } = useFolder(root);
+export function BookmarkCard({ root, open, bulk, expand }: CardProps) {
+  const { folders, folder, depth, back, members, getPath } = useFolder(root);
   const { id, entries } = members;
-  const links = useMemo(() => directLinks(folder), [root, folder]);
   const name = folderName(folder.title);
-  const getPath = () =>
-    [root.source, ...folders.map(({ title }) => folderName(title))]
-      .filter((part) => part.trim())
-      .join(' / ');
   const path = getPath();
 
   function expandFolder(
@@ -48,9 +36,6 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }
     expand({ path: ids, openerId: currentTarget.id, origin });
   }
 
-  const action = bulkLabel(links.length);
-  // Keep focus during a refresh. The action also guards against stale clicks.
-  const disabled = unavailable || !links.length;
   return (
     <div
       class="saved-folder"
@@ -60,6 +45,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }
       onKeyDown={(event) => {
         if (!depth || event.defaultPrevented || isComposing(event)) return;
         if (event.key === 'Escape' || event.key === 'ArrowLeft') {
+          if (event.currentTarget.querySelector(':popover-open')) return;
           event.preventDefault();
           back();
         }
@@ -95,28 +81,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }
         <span class="folder-path" id={'heading-tip-' + id}>
           <span id={'path-' + id}>{path}</span> · {messages.value.bookmarks.expand}
         </span>
-        <button
-          id={'info-' + id}
-          class="btn-ghost folder-info"
-          aria-label={messages.value.bookmarks.showPath}
-          aria-haspopup="dialog"
-          onClick={() => showPath(getPath)}
-        >
-          <BookmarkIcon name="info" />
-        </button>
-        <button
-          id={'open-all-' + id}
-          class="btn-ghost open-all-btn"
-          data-empty={!links.length}
-          disabled={disabled}
-          aria-disabled={disabled || !bulk.ready.value || bulk.busy.value}
-          aria-label={name + ' · ' + action}
-          aria-haspopup={links.length >= CONFIRM_BULK_LINKS ? 'dialog' : undefined}
-          onClick={() => void bulk.open(folders, getPath, links)}
-        >
-          <BookmarkIcon name="open" />
-          <span>{action}</span>
-        </button>
+        <FolderActions id={id} folders={folders} getPath={getPath} bulk={bulk} />
       </div>
       <BookmarkMembers key={folder.id} {...members} open={open} expand={expandFolder} />
     </div>

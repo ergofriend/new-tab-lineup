@@ -2,7 +2,14 @@
 import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import {
+  boundingBox,
+  engines,
+  initDemo,
+  launch,
+  openFolderLinks,
+  serveBuild,
+} from './e2e-engines.ts';
 import { selectInDialog } from './e2e-settings.ts';
 import {
   sites,
@@ -277,7 +284,7 @@ for (const engine of engines) {
           window.refreshTree();
         });
         await expect(other.locator('#heading-many')).toContainText('名前のないフォルダー');
-        await other.locator('#open-all-many').click();
+        await openFolderLinks(other, 'many');
         const dialog = other.locator('#bulk-dialog');
         await expect(dialog).toBeVisible();
         await page.locator('#open-settings').click();
@@ -827,7 +834,7 @@ for (const engine of engines) {
       await expect(page.locator('#path-1')).toHaveText(
         'ブックマーク バー / 京都の週末旅行 / 交通とアクセス',
       );
-      await page.locator('#open-all-1').click();
+      await openFolderLinks(page, '1');
       expect(await page.evaluate(() => window.opened)).toEqual([sites[3][2]]);
       const expandBus = page.locator('#expand-bus');
       await expect(expandBus).toHaveAccessibleName('市バス · 大きく表示');
@@ -843,7 +850,10 @@ for (const engine of engines) {
       await expect(expandBus).toBeFocused();
       await expect(page.locator('#heading-1')).toContainText('交通とアクセス');
       await page.locator('#child-bus').press('Space');
+      await page.locator('#actions-1').press('Enter');
       await expect(page.locator('#open-all-1')).toBeDisabled();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#actions-1')).toBeFocused();
       await expect(page.locator('#members-1 .saved-members-empty')).toBeVisible();
       expect(await boxes()).toEqual(before);
       await page.keyboard.press('ArrowLeft');

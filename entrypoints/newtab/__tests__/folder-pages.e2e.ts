@@ -3,7 +3,7 @@ import test from 'node:test';
 import { expect } from '@playwright/test';
 import { sites, type Demo } from '../../../scripts/store-assets/demo.ts';
 import type { PageLimit } from '../features/settings/page-limit.ts';
-import { engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { engines, initDemo, launch, openFolderLinks, serveBuild } from './e2e-engines.ts';
 import { changeSetting } from './e2e-settings.ts';
 
 declare const window: Window & { openedPages: string[] };
@@ -57,7 +57,7 @@ for (const engine of engines) {
         ).toHaveCount(0);
         await expect(page.locator('#heading-6 .count')).toHaveText('6 件');
         await expect(page.locator('.saved-members-empty')).toBeVisible();
-        await page.locator('[data-folder-id="6"] .open-all-btn').click();
+        await openFolderLinks(page, '6');
         await expect
           .poll(() => page.evaluate(() => window.openedPages))
           .toEqual(sites.slice(0, 6).map((site) => site[2]));

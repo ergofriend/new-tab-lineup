@@ -2,6 +2,7 @@ import type { Signal } from '@preact/signals';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { isFolder, resolveFolderPath, type BookmarkRoot } from '@/shared/browser/bookmarks';
 import { revealFocus } from '../../ui/dom';
+import { folderName } from '../../ui/language';
 import type { FolderEntry } from './bookmark-members';
 
 interface Step {
@@ -27,7 +28,7 @@ function folderContents(root: BookmarkRoot, steps: readonly Step[]) {
   return { folders, folder, entries };
 }
 
-// The card and the full-page view each keep their own location in the same tree.
+// The card and the folder dialog each keep their own location in the same tree.
 export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
   const id = expanded ? 'expanded' : root.folder.id;
   const query = expanded?.query;
@@ -51,6 +52,11 @@ export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
     },
     [query],
   );
+
+  const getPath = () =>
+    [root.source, ...folders.map(({ title }) => folderName(title))]
+      .filter((part) => part.trim())
+      .join(' / ');
 
   function goToAncestor(index: number) {
     // Each step holds the state of the parent we left at that level.
@@ -85,6 +91,7 @@ export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
     folders,
     folder,
     depth,
+    getPath,
     back: () => goToAncestor(depth - 1),
     goToAncestor,
     members: { id, list, entries, enter, returnTo: pending.current?.childId },

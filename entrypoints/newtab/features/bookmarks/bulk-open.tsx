@@ -6,6 +6,7 @@ import {
 } from '@/shared/browser/bookmarks';
 import { openEntry, type OpenEntryResult } from '@/shared/browser/navigation';
 import type { PageLink } from '@/shared/entries';
+import { matchesQuery, tokenizeQuery } from '@/shared/search';
 import { isNavigableUrl } from '@/shared/urls';
 import type { Notices } from '../../ui/actions';
 import { createConfirmation, ConfirmationDialog } from '../../ui/dialogs';
@@ -17,14 +18,18 @@ const batchSize = 5;
 
 export type BulkOpen = ReturnType<typeof createBulkOpen>;
 
-export function directLinks(folder: BookmarkFolder) {
+export function directLinks(folder: BookmarkFolder, query = '') {
+  const tokens = tokenizeQuery(query);
   return folder.children.flatMap(({ title, url }) =>
-    url && isNavigableUrl(url) ? [{ title, url }] : [],
+    url && (!tokens.length || matchesQuery({ title, url }, tokens)) && isNavigableUrl(url)
+      ? [{ title, url }]
+      : [],
   );
 }
 
 interface Selection {
   folderIds: readonly string[];
+  query: string;
   links: readonly PageLink[];
 }
 
@@ -60,7 +65,7 @@ export function createBulkOpen(toasts: Notices, ready: ReadonlySignal<boolean>) 
     const [rootId, ...path] = active.folderIds;
     const root = roots.find(({ folder }) => folder.id === rootId);
     const folder = root && resolveFolderPath(root.folder, path)[path.length];
-    const next = folder ? directLinks(folder) : [];
+    const next = folder ? directLinks(folder, active.query) : [];
     if (
       next.length !== active.links.length ||
       next.some((link, i) => link.url !== active.links[i].url)
@@ -68,14 +73,14 @@ export function createBulkOpen(toasts: Notices, ready: ReadonlySignal<boolean>) 
       invalidate();
   }
 
-  function confirmBulk(getPath: () => string, total: number, count: number) {
+  function confirmBulk(getPath: () => string, total: number, count: number, filtered: boolean) {
     return confirmation.ask(() => {
       const labels = messages.value.bulk;
       const path = getPath();
       const description =
         total > count
-          ? labels.limitedDescription(path, count, total)
-          : labels.description(path, count);
+          ? labels.limitedDescription(path, count, total, filtered)
+          : labels.description(path, count, filtered);
       return { description, confirmLabel: labels.confirm(count) };
     });
   }
@@ -84,16 +89,17 @@ export function createBulkOpen(toasts: Notices, ready: ReadonlySignal<boolean>) 
     folders: readonly BookmarkFolder[],
     getPath: () => string,
     links: readonly PageLink[],
+    query = '',
   ) {
     if (!ready.peek() || selection.peek() || !links.length) return;
     const folderIds = folders.map(({ id }) => id);
-    selection.value = { folderIds, links };
+    selection.value = { folderIds, links, query };
     stopped.value = undefined;
     const selected = links.slice(0, MAX_BULK_LINKS);
     try {
       if (
         links.length >= CONFIRM_BULK_LINKS &&
-        !(await confirmBulk(getPath, links.length, selected.length))
+        !(await confirmBulk(getPath, links.length, selected.length, !!query))
       ) {
         if (stopped.peek() === 'changed') toasts.showStatus((text) => text.bulk.changed);
         return;
@@ -140,7 +146,10 @@ export function createBulkOpen(toasts: Notices, ready: ReadonlySignal<boolean>) 
       }
     } finally {
       if (document.activeElement?.id === 'stop-bulk')
-        document.getElementById('heading-' + folderIds[0])?.focus({ preventScroll: true });
+        (
+          document.getElementById('actions-expanded') ??
+          document.getElementById('actions-' + folderIds[0])
+        )?.focus({ preventScroll: true });
       progress.value = undefined;
       selection.value = undefined;
     }

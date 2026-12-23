@@ -80,6 +80,8 @@ export function NewTab({ page }: { page: Page }) {
           path={expanded.path}
           origin={expanded.origin}
           input={bookmarks.folderSearch}
+          showUrls={settings.switches['show-urls']}
+          bulk={bookmarks.bulk}
           open={openSavedEntry}
           close={() => {
             bookmarks.expanded.value = undefined;

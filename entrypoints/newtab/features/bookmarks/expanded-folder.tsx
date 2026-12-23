@@ -1,4 +1,4 @@
-import { useSignal } from '@preact/signals';
+import { useSignal, type ReadonlySignal } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { flushSync } from 'preact/compat';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
@@ -10,6 +10,8 @@ import { SearchIcon } from '../../ui/search-icon';
 import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
 import { MemberList, openBookmark, type FolderEntry } from './bookmark-members';
+import { BulkControls, type BulkOpen } from './bulk-open';
+import { FolderActions } from './folder-actions';
 import { useFolder } from './use-folder';
 
 function columnCount() {
@@ -18,7 +20,7 @@ function columnCount() {
   return 1;
 }
 
-// Fit the tab inside the source bounds without stretching text in a short row.
+// Start from the card or row without stretching the text.
 function expandFrom({ x, y, width, height }: DOMRectReadOnly) {
   const dx = x + (width - innerWidth) / 2;
   const dy = y + (height - innerHeight) / 2;
@@ -111,16 +113,22 @@ interface Props {
   path: readonly string[];
   origin?: DOMRectReadOnly;
   input: RefObject<HTMLInputElement | null>;
+  showUrls: ReadonlySignal<boolean>;
   open: OpenEntry;
+  bulk: BulkOpen;
   close: () => void;
 }
 
-export function ExpandedFolder({ root, path, origin, input, open, close }: Props) {
+export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk, close }: Props) {
   const columns = useSignal(columnCount());
   const query = useSignal('');
-  const { folders, folder, depth, back, goToAncestor, members } = useFolder(root, { path, query });
+  const { folders, folder, depth, back, goToAncestor, getPath, members } = useFolder(root, {
+    path,
+    query,
+  });
   const { entries, list } = members;
   const overview = useRef<HTMLButtonElement>(null);
+  const pressedOutside = useRef(false);
   const text = messages.value;
   const value = query.value;
   const matches = useMemo(() => filterFolder(entries, value), [value, entries, text]);
@@ -134,7 +142,9 @@ export function ExpandedFolder({ root, path, origin, input, open, close }: Props
   useLayoutEffect(() => {
     const grid = list.current;
     if (!grid) return undefined;
-    const rowHeight = () => grid.firstElementChild?.clientHeight || 1;
+    const style = getComputedStyle(grid);
+    const rowHeight = () =>
+      parseFloat(style.getPropertyValue('--row-height')) + parseFloat(style.rowGap);
     const maxScroll = () => grid.scrollHeight - grid.clientHeight;
     // Media queries can change the viewport before the resize event fires.
     const previous = { row: rowHeight(), max: maxScroll(), top: grid.scrollTop };
@@ -168,87 +178,110 @@ export function ExpandedFolder({ root, path, origin, input, open, close }: Props
     };
     grid.addEventListener('scroll', rememberScroll);
     window.addEventListener('resize', resize);
+    const unsubscribe = showUrls.subscribe(resize);
     return () => {
+      unsubscribe();
       grid.removeEventListener('scroll', rememberScroll);
       window.removeEventListener('resize', resize);
     };
-  }, [columns, list, folder.id, matches.length]);
+  }, [columns, list, folder.id, matches.length, showUrls]);
 
   return (
-    <section
-      id="expanded-folder"
-      class={origin && 'from-card'}
-      style={origin && { '--from': expandFrom(origin) }}
-      aria-labelledby="heading-expanded"
-      onKeyDown={(event) => {
-        if (event.defaultPrevented || isComposing(event)) return;
-        if (depth && event.key === 'ArrowLeft' && event.target !== input.current) {
-          event.preventDefault();
-          back();
-        }
+    <div
+      class="folder-overlay"
+      onPointerDown={(event) => {
+        pressedOutside.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (pressedOutside.current && event.target === event.currentTarget) close();
       }}
     >
-      <header class="expanded-header">
-        <FolderPath
-          folders={folders}
-          goToAncestor={goToAncestor}
-          count={matches.length}
-          wide={columns.value === 3}
-        />
-        <label class="search-box">
-          <SearchIcon />
-          <input
-            id="folder-search"
-            type="search"
-            ref={input}
-            aria-label={text.bookmarks.search}
-            placeholder={text.bookmarks.search}
-            aria-controls="members-expanded"
-            autocomplete="off"
-            spellcheck={false}
-            value={value}
-            onInput={({ currentTarget }) => {
-              if (list.current) list.current.scrollTop = 0;
-              query.value = currentTarget.value;
-            }}
-            onKeyDown={(event) => {
-              if (event.defaultPrevented || isComposing(event)) return;
-              if (event.key === 'ArrowDown') {
-                event.preventDefault();
-                list.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
-              } else if (event.key === 'Enter') {
-                event.preventDefault();
-                // The final input event and Enter can arrive before Preact renders.
-                const current = event.currentTarget.value;
-                if (!current.trim()) return;
-                const [first] = current === value ? matches : filterFolder(entries, current);
-                if (!first) return;
-                if (isFolder(first)) members.enter(first.id);
-                else openBookmark(first, open, event.ctrlKey || event.metaKey);
-              }
-            }}
+      <section
+        id="expanded-folder"
+        role="dialog"
+        aria-modal="true"
+        class={origin && 'from-card'}
+        style={origin && { '--from': expandFrom(origin) }}
+        aria-labelledby="heading-expanded"
+        onKeyDown={(event) => {
+          if (event.defaultPrevented || isComposing(event)) return;
+          if (depth && event.key === 'ArrowLeft' && event.target !== input.current) {
+            if (event.currentTarget.querySelector(':popover-open')) return;
+            event.preventDefault();
+            back();
+          }
+        }}
+      >
+        <header class="expanded-header">
+          <FolderPath
+            folders={folders}
+            goToAncestor={goToAncestor}
+            count={matches.length}
+            wide={columns.value === 3}
           />
-        </label>
-        <button
-          class="expanded-close"
-          ref={overview}
-          onClick={close}
-          title={text.bookmarks.overview}
-          aria-label={text.bookmarks.overview}
-          aria-keyshortcuts="Escape"
-        >
-          <kbd aria-hidden="true">{text.bookmarks.escape}</kbd>
-          <BookmarkIcon name="close" />
-        </button>
-      </header>
-      <MemberList
-        key={folder.id}
-        {...members}
-        columns={columns.value}
-        entries={matches}
-        empty={value.trim() ? text.results.empty : text.bookmarks.empty}
-        open={open}
-      />
-    </section>
+          <label class="search-box">
+            <SearchIcon />
+            <input
+              id="folder-search"
+              type="search"
+              ref={input}
+              aria-label={text.bookmarks.search}
+              placeholder={text.bookmarks.search}
+              aria-controls="members-expanded"
+              autocomplete="off"
+              spellcheck={false}
+              value={value}
+              onInput={({ currentTarget }) => {
+                if (list.current) list.current.scrollTop = 0;
+                query.value = currentTarget.value;
+              }}
+              onKeyDown={(event) => {
+                if (event.defaultPrevented || isComposing(event)) return;
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  list.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
+                } else if (event.key === 'Enter') {
+                  event.preventDefault();
+                  // The final input event and Enter can arrive before Preact renders.
+                  const current = event.currentTarget.value;
+                  if (!current.trim()) return;
+                  const [first] = current === value ? matches : filterFolder(entries, current);
+                  if (!first) return;
+                  if (isFolder(first)) members.enter(first.id);
+                  else openBookmark(first, open, event.ctrlKey || event.metaKey);
+                }
+              }}
+            />
+          </label>
+          <FolderActions
+            id={members.id}
+            folders={folders}
+            getPath={getPath}
+            bulk={bulk}
+            query={value.trim()}
+          />
+          <button
+            class="expanded-close"
+            ref={overview}
+            onClick={close}
+            title={text.bookmarks.overview + ' (' + text.bookmarks.escape + ')'}
+            aria-label={text.bookmarks.overview}
+            aria-keyshortcuts="Escape"
+          >
+            <BookmarkIcon name="close" />
+          </button>
+          <BulkControls bulk={bulk} />
+        </header>
+        <MemberList
+          key={folder.id}
+          {...members}
+          columns={columns.value}
+          showUrls={showUrls.value}
+          entries={matches}
+          empty={value.trim() ? text.results.empty : text.bookmarks.empty}
+          open={open}
+        />
+      </section>
+    </div>
   );
 }

@@ -69,7 +69,7 @@
   color: var(--text-muted);
 }
 .category-title .expand-icon {
-  margin-inline: auto 13px;
+  margin-inline: auto 9px;
 }
 .category-title:is(:hover, :focus-visible) .expand-icon {
   color: var(--text);
@@ -83,22 +83,12 @@
   width: 14px;
   height: 14px;
   color: var(--text-muted);
-  transform-origin: center;
-  transition: transform 160ms var(--ease-out-strong);
 }
 
 .saved-row .count {
   flex: none;
   white-space: nowrap;
   font-weight: 400;
-}
-
-#saved-section .open-all-btn {
-  position: relative;
-  font-size: 12.5px;
-  min-width: var(--control-size);
-  padding: 0 6px;
-  white-space: nowrap;
 }
 
 #saved-section .folder-back {
@@ -169,7 +159,7 @@
     transition: visibility 0s 450ms;
   }
 }
-#saved-section .child-folder {
+:is(#saved-section, #expanded-folder) .child-folder {
   display: flex;
   flex: 1;
   align-items: center;
@@ -204,14 +194,6 @@
   overflow: hidden;
   white-space: nowrap;
 }
-#saved-section .folder-info {
-  display: none;
-}
-#saved-section .open-all-btn[aria-disabled='true'] {
-  cursor: default;
-  color: var(--text-disabled);
-}
-
 #saved-section .saved-members button:focus-visible {
   outline-offset: -2px;
 }
@@ -283,7 +265,6 @@
   }
 }
 .saved-members {
-  --row-step: calc(var(--row-height) + var(--row-gap));
   height: calc(var(--visible-rows, 5) * var(--row-step) - var(--row-gap) + 6px);
   /* Keep a clear path for the floating control without shifting rows on scroll. */
   --top-clearance: clamp(0px, (var(--item-count) - var(--visible-rows, 5)) * 52px, 52px);
@@ -300,23 +281,13 @@
 .saved-members > li {
   flex-shrink: 0;
 }
-.saved-members .item-row,
-.saved-members .saved-page-link,
-#saved-section .child-folder {
+:is(.saved-members, .expanded-members) :is(.item-row, .saved-page-link, .child-folder) {
   height: var(--row-height);
 }
 #saved-section .saved-members .saved-page-link {
   padding-inline-end: calc(10px + var(--top-clearance));
 }
-#saved-section .open-all-btn {
-  min-height: var(--control-size);
-}
-
-.open-all-btn svg {
-  display: none;
-}
-
-.saved-members .item-row {
+:is(.saved-members, .expanded-members) .item-row {
   /* First and last stay mounted. Each gap represents the rows skipped between them. */
   margin-block-start: calc(var(--skipped, 0) * var(--row-step));
   position: relative;
@@ -360,57 +331,12 @@
   .saved-members .item-row:has(.expand-folder):hover {
     background: transparent;
   }
-  #saved-section .child-folder:hover,
+  :is(#saved-section, #expanded-folder) .child-folder:hover,
   .saved-members .item-row:hover {
     background: var(--surface-hover);
   }
   .expand-folder:hover .expand-icon {
     color: var(--text);
-  }
-}
-@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .open-all-btn svg {
-    display: block;
-  }
-
-  .open-all-btn span {
-    right: 0;
-    position: absolute;
-    bottom: calc(100% + 8px);
-    z-index: var(--z-dropdown);
-    padding: 4px 8px;
-    color: var(--bg);
-    background: var(--text);
-    border-radius: 6px;
-    pointer-events: none;
-    visibility: hidden;
-  }
-
-  .open-all-btn:is(:hover, :focus-visible):enabled span {
-    visibility: visible;
-  }
-}
-
-@media (any-pointer: coarse), (hover: none), (max-width: 700px) {
-  .category-title .expand-icon {
-    margin-inline-end: 0;
-  }
-  #saved-section .folder-info,
-  #saved-section .open-all-btn {
-    display: inline-flex;
-    flex: none;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-  }
-  .open-all-btn svg {
-    display: block;
-  }
-  .open-all-btn span {
-    display: none;
-  }
-  #saved-section .saved-row {
-    padding-inline-end: 6px;
   }
 }
 @media (max-width: 390px) {
