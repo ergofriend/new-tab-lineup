@@ -53,7 +53,6 @@ export const page: typeof ja.page = {
     overview: 'Back to overview',
     search: 'Search this folder',
     escape: 'Esc',
-    back: 'Back to parent folder',
     top: 'Back to top',
     path: 'Folder path',
     showPath: 'Show folder path',

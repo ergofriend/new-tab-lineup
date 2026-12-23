@@ -1,5 +1,4 @@
 #saved-section {
-  --control-size: 40px;
   font-synthesis: none;
   margin-top: 24px;
 }
@@ -108,7 +107,7 @@
   cursor: not-allowed;
 }
 
-#saved-section button:active:not(:disabled),
+#saved-section button:active:not(:disabled, .category-title, .folder-options-trigger),
 #saved-section summary:active {
   transform: scale(0.97);
 }
@@ -209,17 +208,13 @@
     border-color: var(--input-border-hover);
   }
 
-  :is(#saved-section, #expanded-folder) .btn-ghost:not(.folder-back):hover:not(:disabled),
-  #saved-section .folder-back:hover:not(:active) svg {
+  :is(#saved-section, #expanded-folder) .btn-ghost:hover:not(:disabled) {
     background: var(--surface-hover);
     color: var(--text);
   }
 }
 
 @media (any-pointer: coarse) {
-  #saved-section {
-    --control-size: 44px;
-  }
   #saved-section[aria-labelledby] :is(button, summary) {
     min-height: 44px;
   }
@@ -249,7 +244,7 @@
     transition: none;
   }
 
-  #saved-section button:active:not(:disabled),
+  #saved-section button:active:not(:disabled, .category-title, .folder-options-trigger),
   #saved-section summary:active {
     transform: none;
   }

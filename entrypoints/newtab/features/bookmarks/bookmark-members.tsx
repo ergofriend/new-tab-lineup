@@ -17,52 +17,36 @@ type LinkNode = BookmarkNode & { url: string };
 export type FolderEntry = BookmarkFolder | LinkNode;
 
 interface Actions {
-  enter: (childId: string) => void;
-  expand?: (event: TargetedMouseEvent<HTMLButtonElement>, childId: string) => void;
+  enter: (childId: string, event: TargetedMouseEvent<HTMLButtonElement>) => void;
   open: OpenEntry;
 }
 
 // Browser reads return fresh objects. Pass only the fields that affect each
 // row so an unchanged bookmark can keep its rendered title, URL and favicon.
-const FolderButtons = memo(function FolderButtons({
+const FolderButton = memo(function FolderButton({
   id,
   prefix,
   title,
   enter,
-  expand,
-}: Pick<BookmarkFolder, 'id' | 'title'> & { prefix: string } & Pick<Actions, 'enter' | 'expand'>) {
+}: Pick<BookmarkFolder, 'id' | 'title'> & { prefix: string } & Pick<Actions, 'enter'>) {
   const name = folderName(title);
   const chars = Array.from(name);
   return (
-    <>
-      <button
-        class="child-folder"
-        id={prefix + 'child-' + id}
-        aria-label={name}
-        title={name}
-        onClick={() => enter(id)}
-      >
-        <BookmarkIcon name="folder" />
-        <span class="folder-label">
-          <span class="category-name">
-            {chars.length > 14 ? chars.slice(0, -5).join('') : name}
-          </span>
-          <span class="folder-suffix">{chars.length > 14 ? chars.slice(-5).join('') : ''}</span>
-        </span>
-        {!expand && <BookmarkIcon name="enter" />}
-      </button>
-      {expand && (
-        <button
-          class="btn-ghost expand-folder"
-          id={'expand-' + id}
-          aria-label={name + ' · ' + messages.value.bookmarks.expand}
-          title={messages.value.bookmarks.expand}
-          onClick={(event) => expand(event, id)}
-        >
-          <BookmarkIcon name="expand" />
-        </button>
-      )}
-    </>
+    <button
+      class="child-folder"
+      id={prefix + 'child-' + id}
+      aria-label={name}
+      title={name}
+      aria-haspopup={prefix ? undefined : 'dialog'}
+      onClick={(event) => enter(id, event)}
+    >
+      <BookmarkIcon name="folder" />
+      <span class="folder-label">
+        <span class="category-name">{chars.length > 14 ? chars.slice(0, -5).join('') : name}</span>
+        <span class="folder-suffix">{chars.length > 14 ? chars.slice(-5).join('') : ''}</span>
+      </span>
+      <BookmarkIcon name="enter" />
+    </button>
   );
 });
 
@@ -225,7 +209,6 @@ export function MemberList({
   entries,
   open,
   enter,
-  expand,
   returnTo,
   columns,
   showUrls,
@@ -260,13 +243,7 @@ export function MemberList({
         }}
       >
         {isFolder(node) ? (
-          <FolderButtons
-            id={node.id}
-            prefix={prefix}
-            title={node.title}
-            enter={enter}
-            expand={expand}
-          />
+          <FolderButton id={node.id} prefix={prefix} title={node.title} enter={enter} />
         ) : (
           <BookmarkLink
             id={node.id}
@@ -313,8 +290,9 @@ export function MemberList({
   );
 }
 
-export function BookmarkMembers(props: MembersProps) {
-  const { id, list } = props;
+export function BookmarkMembers(props: Omit<MembersProps, 'list' | 'returnTo'>) {
+  const { id } = props;
+  const list = useRef<HTMLUListElement>(null);
   const top = useRef<HTMLButtonElement>(null);
   const showTop = useSignal(false);
   const scrolling = useSignal(false);
@@ -356,10 +334,11 @@ export function BookmarkMembers(props: MembersProps) {
       </button>
       <MemberList
         {...props}
+        list={list}
         scrolling={scrolling.value}
         onScroll={(event) => {
           const members = event.currentTarget;
-          // A queued scroll may arrive after the user entered another folder.
+          // A queued scroll can arrive after a sync removes the card.
           if (!top.current || members !== list.current) return;
           // Show after the first row leaves view, then keep it until the top.
           showTop.value = showTop.peek()

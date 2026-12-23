@@ -41,7 +41,11 @@ export function FolderActions({ id, folders, getPath, bulk, query = '' }: Props)
         class="folder-options"
         popover="auto"
         onBeforeToggle={(event) => {
-          visible.value = event.newState === 'open';
+          if (event.newState === 'open') visible.value = true;
+        }}
+        onToggle={(event) => {
+          // Keep the action mounted until the browser returns focus to the trigger.
+          if (event.newState === 'closed') visible.value = false;
         }}
       >
         {links && (

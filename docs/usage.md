@@ -10,11 +10,11 @@ Type part of a title or URL. In the search box, use the up and down arrows to se
 
 Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
 
-- Select a card heading or the **Expand folder** icon beside any subfolder. The dialog keeps the same height as you browse and search. Larger folders use up to three columns at the same row size as the cards. Scroll inside the dialog to see more items.
+- Click a card heading or empty space in the card to expand that folder. Click anywhere on a subfolder row to open that subfolder directly. With a heading or subfolder focused, press Enter or Space.
+- The dialog keeps the same height as you browse and search. Larger folders use up to three columns at the same row size as the cards. Scroll inside the dialog to see more items.
 - Select **×**, click outside the dialog, or press Escape to return to your place in the original card.
-- Select a subfolder name to browse it in place. In a card, use the back arrow to go up one level.
-- In the expanded view, the folder path ends with the current folder in bold. Select a folder in the path to jump back to it, or open **…** to see intermediate folders. The left arrow key goes up one level when you're outside the search field.
-- Hover over or focus the card heading to see the full path. You can also select **…** on the right of a card or beside the search field in the expanded view.
+- Select a subfolder in the dialog to go deeper. The path ends with the current folder in bold. Select a folder in the path to jump back to it, or open **…** to see intermediate folders. The left arrow key goes up one level when you're outside the search field.
+- Hover over a folder name or focus the card heading to see the full path. You can also select **…** on the right of a card or beside the search field in the expanded view.
 - Scroll inside a card. After one row, an up arrow appears in the lower right. It returns just that card to the top. With the list focused, press Home or End to jump to the first or last item.
 - In the expanded view, use **Search this folder** to filter the current level by title or URL. Press `/` to focus the search field. The main search box on the overview searches across folders. Both searches include bookmarks outside the visible rows, which the browser’s Find command can miss.
 

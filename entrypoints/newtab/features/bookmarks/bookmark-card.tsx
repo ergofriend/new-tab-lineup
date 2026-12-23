@@ -1,14 +1,14 @@
 import type { TargetedMouseEvent } from 'preact';
+import { useMemo, useRef } from 'preact/hooks';
 import type { BookmarkRoot } from '@/shared/browser/bookmarks';
 import type { OpenEntry } from '../../ui/actions';
 import { folderName, messages } from '../../ui/language';
-import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
 import { BookmarkMembers } from './bookmark-members';
 import type { FolderExpansion } from './bookmark-state';
 import type { BulkOpen } from './bulk-open';
 import { FolderActions } from './folder-actions';
-import { useFolder } from './use-folder';
+import { folderEntries, folderPath } from './use-folder';
 
 interface CardProps {
   expand: (view: FolderExpansion) => void;
@@ -17,23 +17,40 @@ interface CardProps {
   bulk: BulkOpen;
 }
 
+// Only the card surface opens the root. Rows, menu controls and native
+// scrollbar interactions own their clicks, even if they bubble to the card.
+function isCardSpace(event: PointerEvent) {
+  const { target } = event;
+  if (!(target instanceof HTMLElement)) return false;
+  // Padding and row gaps belong to the card. clientWidth excludes the scrollbar.
+  if (target.matches('.saved-members'))
+    return event.offsetX >= 0 && event.offsetX < target.clientWidth;
+  return target.matches(
+    '.saved-folder, .saved-row, .folder-heading, .folder-body, .saved-members-empty',
+  );
+}
+
 export function BookmarkCard({ root, open, bulk, expand }: CardProps) {
-  const { folders, folder, depth, back, members, getPath } = useFolder(root);
-  const { id, entries } = members;
+  const { folder, source } = root;
+  const { id } = folder;
+  const folders = [folder];
+  const entries = useMemo(() => folderEntries(root.folder), [root]);
   const name = folderName(folder.title);
+  const getPath = () => folderPath(source, folders);
   const path = getPath();
+  const heading = 'heading-' + id;
+  const press = useRef<{ target: EventTarget | null; x: number; y: number } | null>(null);
 
   function expandFolder(
-    { currentTarget, detail }: TargetedMouseEvent<HTMLButtonElement>,
+    { currentTarget, detail }: TargetedMouseEvent<HTMLElement>,
     childId?: string,
   ) {
-    const ids = folders.map((entry) => entry.id);
-    if (childId) ids.push(childId);
-    // A keyboard activation has no pointer origin and opens immediately.
-    const origin = detail
-      ? currentTarget.closest('.item-row, .saved-folder')?.getBoundingClientRect()
-      : undefined;
-    expand({ path: ids, openerId: currentTarget.id, origin });
+    const from = childId ? currentTarget : currentTarget.closest('.saved-folder');
+    expand({
+      path: childId ? [id, childId] : [id],
+      openerId: childId ? currentTarget.id : heading,
+      origin: detail ? from?.getBoundingClientRect() : undefined,
+    });
   }
 
   return (
@@ -42,40 +59,52 @@ export function BookmarkCard({ root, open, bulk, expand }: CardProps) {
       role="group"
       data-folder-id={id}
       aria-label={path}
-      onKeyDown={(event) => {
-        if (!depth || event.defaultPrevented || isComposing(event)) return;
-        if (event.key === 'Escape' || event.key === 'ArrowLeft') {
-          if (event.currentTarget.querySelector(':popover-open')) return;
-          event.preventDefault();
-          back();
-        }
+      onPointerDownCapture={(event) => {
+        // A click that light-dismisses a popover should only dismiss it.
+        press.current =
+          event.isPrimary &&
+          event.button === 0 &&
+          isCardSpace(event) &&
+          !document.querySelector(':popover-open')
+            ? { target: event.target, x: event.clientX, y: event.clientY }
+            : null;
+      }}
+      onPointerCancel={() => {
+        press.current = null;
+      }}
+      onClick={(event) => {
+        const start = press.current;
+        press.current = null;
+        if (
+          !start ||
+          start.target !== event.target ||
+          event.defaultPrevented ||
+          !event.detail ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4
+        )
+          return;
+        expandFolder(event);
       }}
     >
       <div class="saved-row">
-        {depth > 0 && (
-          <button
-            id={'back-' + id}
-            class="btn-ghost folder-back"
-            aria-label={messages.value.bookmarks.back}
-            onClick={back}
-          >
-            <BookmarkIcon name="back" />
-          </button>
-        )}
         <h3 class="folder-heading">
           <button
             class="category-title"
-            id={'heading-' + id}
+            id={heading}
             onClick={expandFolder}
+            aria-haspopup="dialog"
             aria-label={name}
             aria-describedby={'page-count-' + id + ' heading-tip-' + id}
           >
-            {!depth && <BookmarkIcon name="folder" />}
+            <BookmarkIcon name="folder" />
             <span class="category-name">{name}</span>
             <span class="count" id={'page-count-' + id}>
               {messages.value.bookmarks.itemCount(entries.length)}
             </span>
-            <BookmarkIcon name="expand" />
           </button>
         </h3>
         <span class="folder-path" id={'heading-tip-' + id}>
@@ -83,7 +112,12 @@ export function BookmarkCard({ root, open, bulk, expand }: CardProps) {
         </span>
         <FolderActions id={id} folders={folders} getPath={getPath} bulk={bulk} />
       </div>
-      <BookmarkMembers key={folder.id} {...members} open={open} expand={expandFolder} />
+      <BookmarkMembers
+        id={id}
+        entries={entries}
+        open={open}
+        enter={(childId, event) => expandFolder(event, childId)}
+      />
     </div>
   );
 }

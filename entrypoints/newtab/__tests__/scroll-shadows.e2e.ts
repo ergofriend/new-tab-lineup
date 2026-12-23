@@ -125,9 +125,9 @@ for (const engine of engines) {
           el.scrollTop = 80;
         });
         await folder.locator('.child-folder').click();
-        await expect(folder.locator('li')).toHaveCount(8);
-        await edges(folder, false, true);
-        await page.locator('.folder-back').click();
+        await expect(page.locator('#members-expanded li')).toHaveCount(8);
+        await page.keyboard.press('Escape');
+        await expect(folder.locator('.child-folder')).toBeFocused();
         await edges(folder, true, true);
         await page.locator('#open-settings').click();
         await page.locator('#show-urls').check();

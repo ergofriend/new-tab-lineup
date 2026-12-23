@@ -1,6 +1,11 @@
 import type { Signal } from '@preact/signals';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { isFolder, resolveFolderPath, type BookmarkRoot } from '@/shared/browser/bookmarks';
+import {
+  isFolder,
+  resolveFolderPath,
+  type BookmarkFolder,
+  type BookmarkRoot,
+} from '@/shared/browser/bookmarks';
 import { revealFocus } from '../../ui/dom';
 import { folderName } from '../../ui/language';
 import type { FolderEntry } from './bookmark-members';
@@ -8,12 +13,22 @@ import type { FolderEntry } from './bookmark-members';
 interface Step {
   childId: string;
   parentScroll: number;
-  parentQuery?: string;
+  parentQuery: string;
 }
 
 interface ExpandedView {
   path: readonly string[];
   query: Signal<string>;
+}
+
+export function folderEntries(folder: BookmarkFolder) {
+  return folder.children.filter((node): node is FolderEntry => !!node.url || isFolder(node));
+}
+
+export function folderPath(source: string, folders: readonly BookmarkFolder[]) {
+  return [source, ...folders.map(({ title }) => folderName(title))]
+    .filter((part) => part.trim())
+    .join(' / ');
 }
 
 function folderContents(root: BookmarkRoot, steps: readonly Step[]) {
@@ -22,19 +37,13 @@ function folderContents(root: BookmarkRoot, steps: readonly Step[]) {
     steps.map(({ childId }) => childId),
   );
   const folder = folders[folders.length - 1];
-  const entries = folder.children.filter(
-    (node): node is FolderEntry => !!node.url || isFolder(node),
-  );
-  return { folders, folder, entries };
+  return { folders, folder, entries: folderEntries(folder) };
 }
 
-// The card and the folder dialog each keep their own location in the same tree.
-export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
-  const id = expanded ? 'expanded' : root.folder.id;
-  const query = expanded?.query;
+export function useFolder(root: BookmarkRoot, { path, query }: ExpandedView) {
   const list = useRef<HTMLUListElement>(null);
-  const [steps, setSteps] = useState<readonly Step[]>(
-    () => expanded?.path.slice(1).map((childId) => ({ childId, parentScroll: 0 })) ?? [],
+  const [steps, setSteps] = useState<readonly Step[]>(() =>
+    path.slice(1).map((childId) => ({ childId, parentScroll: 0, parentQuery: '' })),
   );
   const pending = useRef<{ childId?: string; scroll: number; focus: boolean } | null>(null);
   // A new read can reuse a folder object whose children changed in place.
@@ -45,24 +54,19 @@ export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
   const enter = useCallback(
     (childId: string) => {
       const parentScroll = list.current?.scrollTop ?? 0;
-      const parentQuery = query?.peek();
-      if (query) query.value = '';
+      const parentQuery = query.peek();
+      query.value = '';
       pending.current = { focus: true, scroll: 0 };
       setSteps((previous) => [...previous, { childId, parentScroll, parentQuery }]);
     },
     [query],
   );
 
-  const getPath = () =>
-    [root.source, ...folders.map(({ title }) => folderName(title))]
-      .filter((part) => part.trim())
-      .join(' / ');
-
   function goToAncestor(index: number) {
     // Each step holds the state of the parent we left at that level.
     const step = steps[index];
     if (!step || index >= depth) return;
-    if (query) query.value = step.parentQuery ?? '';
+    query.value = step.parentQuery;
     pending.current = { focus: true, childId: step.childId, scroll: step.parentScroll };
     setSteps(steps.slice(0, index));
   }
@@ -70,7 +74,7 @@ export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
   useLayoutEffect(() => {
     if (depth < steps.length) {
       // A background refresh must not move focus away from another control.
-      if (query) query.value = steps[depth].parentQuery ?? '';
+      query.value = steps[depth].parentQuery;
       pending.current = { scroll: steps[depth].parentScroll, focus: false };
       setSteps(steps.slice(0, depth));
     }
@@ -80,20 +84,18 @@ export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
     pending.current = null;
     members.scrollTop = next.scroll;
     if (!next.focus) return;
-    const target = next.childId
-      ? (query ? 'expanded-' : '') + 'child-' + next.childId
-      : 'back-' + id;
-    const focus = document.getElementById(target) ?? document.getElementById('heading-' + id);
+    const target = next.childId ? 'expanded-child-' + next.childId : 'back-expanded';
+    const focus = document.getElementById(target) ?? document.getElementById('heading-expanded');
     if (focus) revealFocus(focus);
-  }, [depth, steps, id, query]);
+  }, [depth, steps, query]);
 
   return {
     folders,
     folder,
     depth,
-    getPath,
+    getPath: () => folderPath(root.source, folders),
     back: () => goToAncestor(depth - 1),
     goToAncestor,
-    members: { id, list, entries, enter, returnTo: pending.current?.childId },
+    members: { id: 'expanded', list, entries, enter, returnTo: pending.current?.childId },
   };
 }

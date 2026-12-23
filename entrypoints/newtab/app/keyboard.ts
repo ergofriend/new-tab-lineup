@@ -20,8 +20,8 @@ export function bindPageShortcuts({
   toasts,
   bookmarks,
 }: Pick<Page, 'search' | 'toasts' | 'bookmarks'>) {
-  // Let a preview consume Escape first. Search and notifications get the next
-  // chance before the key reaches a nested bookmark folder.
+  // On the overview, a URL preview can consume Escape before search or
+  // notifications. The expanded view handles it during window capture.
   function handleEscape(event: KeyboardEvent) {
     if (!canDismiss(event)) return;
     if (toasts.cancelSwipe()) event.preventDefault();

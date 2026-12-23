@@ -52,7 +52,6 @@ export const page = {
     overview: '一覧に戻る',
     search: 'このフォルダー内を検索',
     escape: 'Esc',
-    back: '親フォルダーに戻る',
     top: '先頭に戻る',
     path: 'フォルダーの場所',
     showPath: 'フォルダーの場所を表示',

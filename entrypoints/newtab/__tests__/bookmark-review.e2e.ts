@@ -255,7 +255,8 @@ for (const engine of engines) {
         async () => {
           await using touch = await open(true);
           await go('n=4&limit=5', 1366, 768, touch);
-          await expect(touch.locator('#expand-child .expand-icon')).toHaveCSS('opacity', '1');
+          await expect(touch.locator('#child-child')).toHaveAttribute('aria-haspopup', 'dialog');
+          await expect(touch.locator('#child-child .folder-chevron')).toBeVisible();
           for (const selector of [
             '.dashboard-grid .item-row',
             '#members-a .saved-page-link',
@@ -350,25 +351,23 @@ for (const engine of engines) {
             await list.press('End');
             await expect(top).toBeVisible();
             await expect(last).toBeInViewport({ ratio: 0.99 });
-            const expand = p.locator('#expand-child');
-            const button = await boundingBox(expand);
-            expect(button.x + button.width).toBeLessThanOrEqual((await boundingBox(top)).x + 0.5);
-            const parentScroll = await list.evaluate((el) => el.scrollTop);
-            if (p === touch) await expand.tap();
-            else await expand.click();
-            await expect(p.locator('#expanded-link-page-l700')).toBeVisible();
-            await expect(p.locator('#expanded-folder')).toHaveCSS('transition-duration', '0s');
-            await p.keyboard.press('Escape');
-            await expect(expand).toBeFocused();
-            expect(await list.evaluate((el) => el.scrollTop)).toBe(parentScroll);
-            await expect(last.locator('.folder-chevron')).toHaveCount(0);
+            const chevron = await boundingBox(last.locator('.folder-chevron'));
+            expect(chevron.x + chevron.width).toBeLessThanOrEqual((await boundingBox(top)).x);
             const title = await boundingBox(label);
             expect(title.width).toBeCloseTo(titleWidth, 1);
-            expect(title.x + title.width).toBeLessThan(button.x);
-            await last.click();
-            await expect(p.locator('#back-a')).toBeFocused();
-            await expect(top).toBeHidden();
-            await list.press('End');
+            expect(title.x + title.width).toBeLessThan(chevron.x);
+            const parentScroll = await list.evaluate((el) => el.scrollTop);
+            if (p === touch) await last.tap();
+            else await last.locator('.folder-chevron').click();
+            await expect(p.locator('#expanded-link-page-l700')).toBeVisible();
+            await expect(p.locator('#expanded-folder')).toHaveCSS('transition-duration', '0s');
+            await p.locator('#expanded-link-page-l715').click({ modifiers: ['Control'] });
+            await expect
+              .poll(() => p.evaluate(() => window.fixture.calls))
+              .toEqual(['https://example.org/715']);
+            await p.keyboard.press('Escape');
+            await expect(last).toBeFocused();
+            expect(await list.evaluate((el) => el.scrollTop)).toBe(parentScroll);
             await expect(top).toBeVisible();
             const end = list.locator('a').last();
             await expect(end).toBeInViewport({ ratio: 0.99 });
@@ -377,17 +376,15 @@ for (const engine of engines) {
             await end.click({ modifiers: ['Control'] });
             await expect
               .poll(() => p.evaluate(() => window.fixture.calls))
-              .toEqual(['https://example.org/715']);
+              .toEqual(['https://example.org/715', 'https://example.org/18']);
             const y = await p.evaluate(() => scrollY);
             if (p === touch) await top.tap();
             else await top.press('Space');
             await expect(top).toBeHidden();
             await expect(list).toBeFocused();
             expect(await p.evaluate(() => scrollY)).toBe(y);
-            await list.press('ArrowLeft');
-            await expect(last).toBeFocused();
-            await expect(top).toBeVisible();
-            expect(await list.evaluate((el) => el.scrollTop)).toBeCloseTo(parentScroll, 0);
+            await expect(p.locator('#expanded-folder')).toHaveCount(0);
+            expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
           }
         },
       );
@@ -435,73 +432,72 @@ for (const engine of engines) {
           await expect(view).toHaveCSS('transition-duration', '0s');
         },
       );
-      await t.test('fixed rows, independent scrolling, nested top button and focus', async () => {
-        for (const width of [360, 1440]) {
-          await go('grid&n=20', width, 900);
-          const original = await boxes();
-          expect(original.length).toBe(4);
-          expect(new Set(original.map((r) => r[3])).size).toBe(1);
-          expect(new Set(original.map((r) => r[0])).size).toBe(width === 1440 ? 3 : 1);
-          expect(original[3][0]).toBe(original[0][0]);
-          expect(original[3][1]).toBeGreaterThan(original[0][1]);
-          const list = page.locator('#members-card0');
-          const top = page.locator('#top-card0');
-          const other = page.locator('#members-a');
-          const header = page.locator('#heading-card0');
-          const childRow = page.locator('#child-nested');
-          await expect(header.locator('.count')).toHaveText('7 件');
-          await expect(page.locator('#page-count-card1')).toHaveText('0 件');
-          await expect(page.locator('#page-count-card2')).toHaveText('1 件');
-          expect((await boundingBox(childRow)).height).toBeCloseTo(
-            (await boundingBox(list.locator('a').first())).height,
-            2,
-          );
-          await expect(top).toBeHidden();
-          await list.focus();
-          await list.evaluate((el) =>
-            el.closest('.saved-folder')!.scrollIntoView({ block: 'center' }),
-          );
-          await other.evaluate((el) => {
-            el.scrollTop = 162;
-          });
-          await expect(page.locator('#top-a')).toBeVisible();
-          await expect(top).toBeHidden();
-          const dimensions = () =>
-            header.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetLeft, el.offsetTop]);
-          const before = await dimensions();
-          await list.evaluate((el) => {
-            el.scrollTop = 54;
-          });
-          await expect(top).toBeVisible();
-          expect(await dimensions()).toEqual(before);
-          await childRow.press('Enter');
-          await expect(top).toBeHidden();
-          await list.press('End');
-          await expect(top).toBeVisible();
-          await expect(list.locator('a').last()).toBeInViewport();
-          await expect(page.locator('#back-card0')).toBeVisible();
-          const windowY = await page.evaluate(() => window.scrollY);
-          await top.press('Enter');
-          await expect(list).toBeFocused();
-          await expect(top).toBeHidden();
-          expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
-          expect(await page.evaluate(() => window.scrollY)).toBe(windowY);
-          expect(await other.evaluate((el) => el.scrollTop)).toBe(162);
-          await expect(header).toContainText('深い階層');
-          await list.press('ArrowLeft');
-          await expect(childRow).toBeFocused();
-          expect(await list.evaluate((el) => el.scrollTop)).toBe(54);
-          await expect(top).toBeVisible();
-          const beforeClick = await page.evaluate(() => window.scrollY);
-          await top.click();
-          expect(await page.evaluate(() => window.scrollY)).toBe(beforeClick);
-          await expect(list).toBeFocused();
-          await expect(top).toBeHidden();
-          expect(await dimensions()).toEqual(before);
-          expect(await boxes()).toEqual(original);
-          await expect(page.locator('#top-a')).toBeVisible();
-        }
-      });
+      await t.test(
+        'fixed rows and independent scrolling while a nested folder is open',
+        async () => {
+          for (const width of [360, 1440]) {
+            await go('grid&n=20', width, 900);
+            const original = await boxes();
+            expect(original.length).toBe(4);
+            expect(new Set(original.map((r) => r[3])).size).toBe(1);
+            expect(new Set(original.map((r) => r[0])).size).toBe(width === 1440 ? 3 : 1);
+            expect(original[3][0]).toBe(original[0][0]);
+            expect(original[3][1]).toBeGreaterThan(original[0][1]);
+            const list = page.locator('#members-card0');
+            const top = page.locator('#top-card0');
+            const other = page.locator('#members-a');
+            const header = page.locator('#heading-card0');
+            const childRow = page.locator('#child-nested');
+            await expect(header.locator('.count')).toHaveText('7 件');
+            await expect(page.locator('#page-count-card1')).toHaveText('0 件');
+            await expect(page.locator('#page-count-card2')).toHaveText('1 件');
+            expect((await boundingBox(childRow)).height).toBeCloseTo(
+              (await boundingBox(list.locator('a').first())).height,
+              2,
+            );
+            await expect(top).toBeHidden();
+            await list.focus();
+            await list.evaluate((el) =>
+              el.closest('.saved-folder')!.scrollIntoView({ block: 'center' }),
+            );
+            await other.evaluate((el) => {
+              el.scrollTop = 162;
+            });
+            await expect(page.locator('#top-a')).toBeVisible();
+            await expect(top).toBeHidden();
+            const dimensions = () =>
+              header.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetLeft, el.offsetTop]);
+            const before = await dimensions();
+            await list.evaluate((el) => {
+              el.scrollTop = 54;
+            });
+            await expect(top).toBeVisible();
+            expect(await dimensions()).toEqual(before);
+            const windowY = await page.evaluate(() => window.scrollY);
+            await childRow.press('Enter');
+            await expect(page.locator('#heading-expanded')).toHaveText('深い階層');
+            const expanded = page.locator('#members-expanded');
+            await expanded.press('End');
+            await expect(expanded.locator('a').last()).toBeInViewport();
+            await expect(page.locator('#back-expanded')).toBeVisible();
+            await expect(header).toContainText('参考資料 0');
+            await page.keyboard.press('Escape');
+            expect(await page.evaluate(() => window.scrollY)).toBe(windowY);
+            expect(await other.evaluate((el) => el.scrollTop)).toBe(162);
+            await expect(childRow).toBeFocused();
+            expect(await list.evaluate((el) => el.scrollTop)).toBe(54);
+            await expect(top).toBeVisible();
+            const beforeClick = await page.evaluate(() => window.scrollY);
+            await top.click();
+            expect(await page.evaluate(() => window.scrollY)).toBe(beforeClick);
+            await expect(list).toBeFocused();
+            await expect(top).toBeHidden();
+            expect(await dimensions()).toEqual(before);
+            expect(await boxes()).toEqual(original);
+            await expect(page.locator('#top-a')).toBeVisible();
+          }
+        },
+      );
       await t.test(
         '1. long and short cards keep their dimensions and return to the visible origin',
         async () => {
@@ -521,11 +517,11 @@ for (const engine of engines) {
             const before = await boxes();
             if (width === 360) await capture(page, 'narrow-before');
             await child.press('Enter');
-            await expect(page.locator('#back-a')).toBeInViewport({ ratio: 0.98 });
-            await expect(page.locator('#link-page-l5000')).toBeInViewport({ ratio: 0.98 });
+            await expect(page.locator('#back-expanded')).toBeInViewport({ ratio: 0.98 });
+            await expect(page.locator('#expanded-link-page-l5000')).toBeInViewport({ ratio: 0.98 });
             if (width === 360) await capture(page, 'narrow-after');
             expect(await boxes()).toEqual(before);
-            await page.keyboard.press('ArrowLeft');
+            await page.keyboard.press('Escape');
             await expect(child).toBeFocused();
             await expect(child).toBeInViewport({ ratio: 0.98 });
             expect(await scroll()).toBeCloseTo(top, 0);
@@ -533,23 +529,28 @@ for (const engine of engines) {
           await go('n=0');
           const before = await boxes();
           await child.click();
+          await expect(page.locator('#expanded-link-page-l5000')).toBeVisible();
           expect(await boxes()).toEqual(before);
         },
       );
-      await t.test('resync keeps focus outside a deleted subfolder', async () => {
-        await go('n=4');
-        await child.click();
-        await expect(page.locator('#back-a')).toBeFocused();
-        const input = page.locator('#search-input');
-        await input.focus();
-        await page.evaluate(() => {
-          window.fixture.root.children.pop();
-          document.dispatchEvent(new Event('visibilitychange'));
-        });
-        await expect(page.locator('#back-a')).toHaveCount(0);
-        await expect(page.locator('#members-a li')).toHaveCount(4);
-        await expect(input).toBeFocused();
-      });
+      await t.test(
+        'resync keeps the search focused when an expanded subfolder disappears',
+        async () => {
+          await go('n=4');
+          await child.click();
+          await expect(page.locator('.expanded-close')).toBeFocused();
+          const input = page.locator('#folder-search');
+          await input.focus();
+          await page.evaluate(() => {
+            window.fixture.root.children.pop();
+            document.dispatchEvent(new Event('visibilitychange'));
+          });
+          await expect(page.locator('#heading-expanded')).toHaveText('調査資料');
+          await expect(page.locator('#back-expanded')).toHaveCount(0);
+          await expect(page.locator('#members-a li')).toHaveCount(4);
+          await expect(input).toBeFocused();
+        },
+      );
       await t.test(
         'only the latest bookmark read can unlock bulk opening after removals',
         async () => {
@@ -590,7 +591,7 @@ for (const engine of engines) {
         async () => {
           await go('floating&n=4');
           await child.click();
-          await openFolderLinks(page, 'a');
+          await openFolderLinks(page, 'expanded');
           await expect(dialog).toBeVisible();
           await page.evaluate(() => {
             window.fixture.root.title = 'Updated';
@@ -605,6 +606,8 @@ for (const engine of engines) {
             document.dispatchEvent(new Event('visibilitychange'));
           });
           await expect(dialog).toHaveCount(0);
+          await expect(page.locator('#actions-expanded')).toBeFocused();
+          await page.keyboard.press('Escape');
           await checkBulk(true);
           expect(await calls()).toHaveLength(0);
         },
@@ -743,9 +746,9 @@ for (const engine of engines) {
           await expect(page.locator('#child-white')).toHaveAccessibleName('名前のないフォルダー');
           await changeSetting(page, 'ui-language', 'en');
           await expect(page.locator('#child-white')).toHaveAccessibleName('Unnamed folder');
-          await expect(page.locator('#expand-white')).toHaveAccessibleName(
-            'Unnamed folder · Expand folder',
-          );
+          await expect(page.locator('#child-white')).toHaveAttribute('aria-haspopup', 'dialog');
+          await page.locator('#child-white').press('Space');
+          await expect(page.locator('#expanded-folder')).toHaveAccessibleName('Unnamed folder');
           await expect(page.locator('#path-a')).toContainText('Unnamed folder');
         },
       );
@@ -758,17 +761,21 @@ for (const engine of engines) {
           await p.tap('#child-child');
           await capture(p, 'touch');
           expect(
-            await p.locator('#heading-a .category-name').evaluate((el) => el.clientWidth),
-          ).toBeGreaterThan(70);
-          await p.tap('#actions-a');
-          await expect(p.locator('#folder-options-a p')).toContainText(
+            await p.locator('#heading-expanded').evaluate((el) => el.clientWidth),
+          ).toBeGreaterThan(50);
+          await p.tap('#actions-expanded');
+          await expect(p.locator('#folder-options-expanded p')).toContainText(
             'バー / 名前のないフォルダー / 関西',
           );
-          await expect(p.locator('#folder-options-a p')).toContainText('京都');
+          await expect(p.locator('#folder-options-expanded p')).toContainText('京都');
           await capture(p, 'path');
-          await p.tap('#actions-a');
-          await p.tap('#back-a');
+          await p.tap('#actions-expanded');
+          await p.tap('.expanded-close');
           await expect(p.locator('#child-child')).toBeFocused();
+          await p.locator('#members-a').tap({ position: { x: 24, y: 210 } });
+          await expect(p.locator('#expanded-folder')).toHaveAccessibleName('名前のないフォルダー');
+          await p.tap('.expanded-close');
+          await expect(p.locator('#heading-a')).toBeFocused();
         },
       );
       await t.test(
@@ -807,15 +814,14 @@ for (const engine of engines) {
           await expect(page.locator('#link-page-l1')).toBeFocused();
           await expect(page.locator('#link-page-l1')).toBeInViewport({ ratio: 0.98 });
           await page.locator('#heading-card0').press('Shift+Tab');
-          const expand = page.locator('#expand-child');
-          await expect(expand).toBeFocused();
-          await expand.press('Enter');
+          await expect(child).toBeFocused();
+          await child.press('Enter');
           await expect(page.locator('#expanded-link-page-l5000')).toBeVisible();
           await page.keyboard.press('Escape');
-          await expect(expand).toBeFocused();
-          await page.keyboard.press('Shift+Tab');
           await expect(child).toBeFocused();
           await expect(child).toBeInViewport({ ratio: 0.98 });
+          await child.press('Shift+Tab');
+          await expect(page.locator('#link-page-l1283')).toBeFocused();
         },
       );
       await t.test('folder navigation and filtering keep the dialog height stable', async () => {
@@ -1131,8 +1137,8 @@ for (const engine of engines) {
           await expect(list.locator('li').last()).toHaveAttribute('aria-posinset', '1285');
           const previous = await scroll();
           await child.press('Enter');
-          await expect(page.locator('#back-a')).toBeFocused();
-          await page.keyboard.press('ArrowLeft');
+          await expect(page.locator('.expanded-close')).toBeFocused();
+          await page.keyboard.press('Escape');
           await expect(child).toBeFocused();
           await expect(child).toBeInViewport({ ratio: 0.98 });
           expect(await scroll()).toBeCloseTo(previous, 0);

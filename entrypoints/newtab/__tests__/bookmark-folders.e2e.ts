@@ -252,22 +252,21 @@ for (const engine of engines) {
   void test(name + ' cancels a toast swipe before dismissing or leaving a child folder', () =>
     withDemo(async (page) => {
       const child = page.locator('#child-transport');
-      await child.click();
       const toast = await swipeError(page);
-      const back = page.locator('#back-1');
-      await back.focus();
-      await expect(back).toBeFocused();
-      await back.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+      await child.press('Enter');
+      const close = page.locator('.expanded-close');
+      await expect(close).toBeFocused();
+      await close.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
       await expect(toast).toHaveAttribute('data-swiping', 'true');
       await page.keyboard.press('Escape');
       await expect(toast).toHaveAttribute('data-removed', 'false');
       await expect(toast).toHaveAttribute('data-swiping', 'false');
       await page.mouse.up();
-      await expect(back).toBeFocused();
+      await expect(close).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(child).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(toast).toHaveCount(0);
-      await expect(back).toBeFocused();
-      await page.keyboard.press('Escape');
       await expect(child).toBeFocused();
     }),
   );
@@ -472,49 +471,118 @@ for (const engine of engines) {
     }),
   );
 
-  void test(
-    name + ' keeps the back highlight inside the header and clears the URL before going back',
-    () =>
-      withDemo(async (page) => {
-        const child = page.locator('#child-transport');
-        await child.click();
-        const back = page.locator('#back-1');
-        await back.hover();
-        const geometry = await back.evaluate((button) => {
-          const card = button.closest('.saved-folder')!.getBoundingClientRect();
-          const icon = button.querySelector('svg')!.getBoundingClientRect();
-          const title = button
-            .parentElement!.querySelector('.category-name')!
-            .getBoundingClientRect();
-          return {
-            hit: button.getBoundingClientRect().right - card.x,
-            center: icon.x + icon.width / 2 - card.x,
-            height: button.parentElement!.offsetHeight,
-            gap: title.left - icon.right,
-            titleHit: button.contains(document.elementFromPoint(title.x + 1, title.y + 10)),
-          };
-        });
-        expect(geometry).toEqual({ hit: 42, center: 26, height: 52, gap: 2, titleHit: false });
-        await expect(back).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-        await expect(back.locator('svg')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-        await page.mouse.down();
-        expect((await boundingBox(back)).width).toBeCloseTo(44, 2);
-        await page.mouse.move(1, 1);
-        await page.mouse.up();
-        await back.press('Tab');
-        await page.keyboard.press('Shift+Tab');
-        await expect(back.locator('svg')).toHaveCSS('outline-style', 'solid');
+  void test(name + ' keeps the header quiet and the menu focus ring concentric with the card', () =>
+    withDemo(async (page) => {
+      const title = page.locator('#heading-1');
+      const actions = page.locator('#actions-1');
+      await title.locator('.category-name').hover();
+      await expect(page.locator('#path-1')).toBeVisible();
+      await expect(title).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await title.hover({ position: { x: 5, y: 18 } });
+      await expect(page.locator('#path-1')).toBeHidden();
+      await title.press('Tab');
+      await expect(actions).toBeFocused();
+      await expect(actions).toHaveCSS('outline-style', 'solid');
+      const corners = await actions.evaluate((button) => {
+        const card = button.closest('.saved-folder')!;
+        const outer = card.getBoundingClientRect();
+        const inner = button.getBoundingClientRect();
+        const style = getComputedStyle(button);
+        return {
+          size: [inner.width, inner.height],
+          top: inner.top - outer.top,
+          right: outer.right - inner.right,
+          inset:
+            parseFloat(getComputedStyle(card).borderTopRightRadius) -
+            parseFloat(style.borderTopRightRadius),
+          outset: parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth),
+        };
+      });
+      expect(corners).toEqual({ size: [44, 44], top: 4, right: 4, inset: 4, outset: 0 });
+      await page.keyboard.press('Shift+Tab');
+      await expect(title).toHaveCSS('outline-style', 'solid');
+      await expect(title).toHaveCSS('border-radius', '8px');
+      await expect(title).toHaveCSS('height', '44px');
+      await expect(page.locator('#path-1')).toBeVisible();
+      await expect(page.locator('#path-1')).toHaveText('ブックマーク バー / 京都の週末旅行');
+      await title.press('Enter');
+      await expect(page.locator('#heading-expanded')).toHaveText('京都の週末旅行');
+      await page.keyboard.press('Escape');
+      await expect(title).toBeFocused();
+    }),
+  );
+
+  void test(name + ' returns focus to the menu trigger when Escape closes a focused action', () =>
+    withDemo(async (page) => {
+      for (const id of ['1', 'expanded']) {
+        if (id === 'expanded') await page.locator('#child-transport').click();
+        const trigger = page.locator('#actions-' + id);
+        await trigger.click();
         await page.keyboard.press('Tab');
-        const link = page.locator('#members-1 a').first();
-        await link.focus();
-        const tip = page.locator('#url-tooltip');
-        await expect(tip).toContainText(await requiredAttribute(link, 'aria-description'));
+        const action = page.locator('#open-all-' + id);
+        await expect(action).toBeFocused();
         await page.keyboard.press('Escape');
-        await expect(tip).toBeHidden();
-        await expect(link).toBeFocused();
-        await page.keyboard.press('Escape');
-        await expect(child).toBeFocused();
-      }),
+        await expect(action).toBeHidden();
+        await expect(trigger).toBeFocused();
+        await expect(trigger).toHaveCSS('outline-style', 'solid');
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#child-transport')).toBeFocused();
+    }),
+  );
+
+  void test(name + ' opens empty card space but leaves links, drags and menu clicks alone', () =>
+    withDemo(async (page) => {
+      const view = page.locator('#expanded-folder');
+      const list = page.locator('#members-1');
+      const space = { position: { x: 24, y: 166 } };
+      await list.scrollIntoViewIfNeeded();
+      const box = await boundingBox(list);
+      await page.mouse.move(box.x + 90, box.y + 166);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 142, box.y + 166);
+      await page.mouse.up();
+      await list.click({ ...space, modifiers: ['Control'] });
+      await expect(view).toHaveCount(0);
+      await list
+        .locator('a')
+        .first()
+        .click({ modifiers: ['Control'] });
+      await expect.poll(() => page.evaluate(() => window.opened.length)).toBe(1);
+      await expect(view).toHaveCount(0);
+      await page.locator('#actions-1').click();
+      await expect(page.locator('#open-all-1')).toBeVisible();
+      await list.click(space);
+      await expect(page.locator('#open-all-1')).toBeHidden();
+      await expect(view).toHaveCount(0);
+      await list.click(space);
+      await expect(view).toHaveAccessibleName('京都の週末旅行');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#heading-1')).toBeFocused();
+      await page.locator('#members-empty .saved-members-empty').click();
+      await expect(view).toHaveAccessibleName('あとで読む');
+      await page.keyboard.press('Escape');
+      await page.locator('[data-folder-id="1"]').click({ position: { x: 3, y: 82 } });
+      await expect(view).toHaveAccessibleName('京都の週末旅行');
+      await page.keyboard.press('Escape');
+      await page.locator('#members-many').click({ position: { x: 32, y: 2 } });
+      await expect(view).toHaveAccessibleName('資料');
+    }),
+  );
+
+  void test(name + ' dismisses the nested URL preview together with the expanded view', () =>
+    withDemo(async (page) => {
+      const child = page.locator('#child-transport');
+      await child.press('Enter');
+      const link = page.locator('#members-expanded a').first();
+      await page.locator('#members-expanded').press('Tab');
+      await expect(link).toBeFocused();
+      const tip = page.locator('#url-tooltip');
+      await expect(tip).toContainText(await requiredAttribute(link, 'aria-description'));
+      await page.keyboard.press('Escape');
+      await expect(tip).toBeHidden();
+      await expect(child).toBeFocused();
+    }),
   );
 
   void test(name + ' wraps long URL text at the viewport edge and dismisses on scroll', () =>
@@ -553,7 +621,7 @@ for (const engine of engines) {
   const previewSites = sites.map<DemoSite>((_, i) => {
     const origin = 'https://example.invalid/' + i;
     return i % 3 === 0
-      ? ['詳細', 'Details', origin + '/weekly-report'.repeat(4) + '?full=1#summary']
+      ? ['詳細', 'Details', origin + '/weekly-report'.repeat(7) + '?full=1#summary']
       : ['省略される長いタイトル'.repeat(8), 'Long title', origin];
   });
 
@@ -588,7 +656,8 @@ for (const engine of engines) {
         await checkRow(page.locator('#members-2 a').first(), false);
         await checkRow(page.locator('#members-1 a').first(), true);
         await page.locator('#child-transport').click();
-        await checkRow(page.locator('#members-1 a').first(), true);
+        await checkRow(page.locator('#members-expanded a').first(), true);
+        await page.keyboard.press('Escape');
         const bar = page.locator('.bm-pill').first();
         await bar.hover();
         await expect(tip).toContainText(await requiredAttribute(bar, 'href'));
@@ -711,12 +780,14 @@ for (const engine of engines) {
           'height',
           enabled ? '50px' : '38px',
         );
+        await page.locator('#child-transport').click();
+        const nested = page.locator('#members-expanded .saved-page-link').first();
+        await expect(nested.locator('.item-url')).toBeVisible({ visible: enabled });
+        await expect(nested).toHaveCSS('height', enabled ? '50px' : '38px');
+        await page.keyboard.press('Escape');
       };
       await check(false);
-      await page.locator('#child-transport').click();
-      await check(false);
       await setUrls(true);
-      await expect(page.locator('#back-1')).toBeVisible();
       await check(true);
       await page.reload();
       await check(true);
@@ -735,7 +806,7 @@ for (const engine of engines) {
 
   void test(name + ' returns to the original card if sync moves the expanded subfolder', () =>
     withDemo(async (page) => {
-      await page.locator('#expand-transport').click();
+      await page.locator('#child-transport').click();
       await expect(page.locator('#heading-expanded')).toHaveText('交通とアクセス');
       await page.evaluate(() => {
         const [trip, reading] = window.tree[0].children[0].children.filter(
@@ -745,14 +816,14 @@ for (const engine of engines) {
         reading.children.unshift(transport);
         window.refreshTree();
       });
-      await expect(page.locator('#members-2 #expand-transport')).toHaveCount(1);
+      await expect(page.locator('#members-2 #child-transport')).toHaveCount(1);
       await expect(page.locator('#heading-expanded')).toHaveText('京都の週末旅行');
       await page.keyboard.press('Escape');
       await expect(page.locator('#heading-1')).toBeFocused();
     }),
   );
 
-  void test(name + ' navigates a single bookmark card and preserves its neighbors', () =>
+  void test(name + ' opens a child directly and preserves the card grid while navigating', () =>
     withDemo(async (page) => {
       await page.locator('#open-settings').click();
       await page.locator('#show-urls').check();
@@ -762,55 +833,40 @@ for (const engine of engines) {
       await expect(page.locator('#bookmarks-bar a')).toHaveCount(4);
       await expect(page.locator('#members-3 li')).toHaveCount(3);
       await expect(page.locator('#add-category, .page-actions, .set-actions')).toHaveCount(0);
-      await expect(page.locator('.category-title[aria-expanded], .more-pages')).toHaveCount(0);
+      await expect(
+        page.locator('.category-title[aria-expanded], .more-pages, .expand-icon, .expand-folder'),
+      ).toHaveCount(0);
       const child = page.locator('#child-transport');
-      const checkColumns = async () => {
-        const scrollY = await page.evaluate(() => window.scrollY);
-        for (const width of [360, 700, 701, 1440]) {
-          await page.setViewportSize({ width, height: 1000 });
-          const columns = await cards.first().evaluate((card) => {
-            const { left, width: cardWidth } = card.getBoundingClientRect();
-            const x = (selector: string, center = false) => {
-              const rect = card.querySelector(selector)!.getBoundingClientRect();
-              return rect.left - left + (center ? rect.width / 2 : 0);
-            };
-            const back = card.querySelector('.folder-back')?.getBoundingClientRect();
-            return {
-              icons: [
-                x('.folder-back svg, .category-title .folder-icon', true),
-                x('.favicon', true),
-                x('.child-folder .folder-icon', true),
-                cardWidth - x('.folder-options-trigger svg', true),
-              ],
-              headingExpand: x('.category-title .expand-icon', true),
-              childExpand: x('.expand-folder .expand-icon', true),
-              text: [
-                x('.category-title .category-name'),
-                x('.item-title'),
-                x('.item-url'),
-                x('.child-folder .category-name'),
-              ],
-              back: back && [back.width, back.height],
-            };
-          });
-          for (const center of columns.icons) expect(center).toBeCloseTo(26, 1);
-          expect(columns.childExpand).toBeCloseTo(columns.headingExpand, 1);
-          for (const start of columns.text) expect(start).toBeCloseTo(42, 1);
-          if (columns.back) expect(columns.back).toEqual([44, 44]);
-        }
-        // Resizing can trigger browser scroll anchoring around the focused back button.
-        await page.evaluate((y) => window.scrollTo(0, y), scrollY);
-      };
-      await checkColumns();
-      const expandIcon = page.locator('#expand-transport .expand-icon');
-      await page.mouse.move(1, 1);
-      await expect(expandIcon).toHaveCSS('opacity', '0');
-      await child.hover();
-      await expect(expandIcon).toHaveCSS('opacity', '1');
-      await page.mouse.move(1, 1);
+      for (const width of [360, 700, 701, 1440]) {
+        await page.setViewportSize({ width, height: 1000 });
+        const columns = await cards.first().evaluate((card) => {
+          const { left, width: cardWidth } = card.getBoundingClientRect();
+          const x = (selector: string, center = false) => {
+            const rect = card.querySelector(selector)!.getBoundingClientRect();
+            return rect.left - left + (center ? rect.width / 2 : 0);
+          };
+          return {
+            icons: [
+              x('.category-title .folder-icon', true),
+              x('.favicon', true),
+              x('.child-folder .folder-icon', true),
+              cardWidth - x('.folder-options-trigger svg', true),
+            ],
+            text: [
+              x('.category-title .category-name'),
+              x('.item-title'),
+              x('.item-url'),
+              x('.child-folder .category-name'),
+            ],
+          };
+        });
+        for (const center of columns.icons) expect(center).toBeCloseTo(26, 1);
+        for (const start of columns.text) expect(start).toBeCloseTo(42, 1);
+      }
+      await expect(child).toHaveAttribute('aria-haspopup', 'dialog');
+      await expect(child.locator('.folder-chevron')).toBeVisible();
       await child.press('Tab');
-      await expect(page.locator('#expand-transport')).toBeFocused();
-      await expect(expandIcon).toHaveCSS('opacity', '1');
+      await expect(page.locator('#members-1 a').last()).toBeFocused();
       await expect(page.locator('#heading-1')).toContainText('京都の週末旅行');
       const boxes = () =>
         cards.evaluateAll((items) =>
@@ -831,46 +887,34 @@ for (const engine of engines) {
       };
       await capture('before');
       await child.click({ position: { x: 4, y: 20 } });
-      await expect(page.locator('#back-1')).toBeFocused();
-      await expect(page.locator('#heading-1')).toContainText('交通とアクセス');
+      await expect(page.locator('.expanded-close')).toBeFocused();
+      await expect(page.locator('#heading-expanded')).toHaveText('交通とアクセス');
+      await expect(page.locator('#heading-1')).toContainText('京都の週末旅行');
       expect(await boxes()).toEqual(before);
-      await checkColumns();
       await capture('after');
-      await expect(page.locator('#path-1')).toBeHidden();
-      await page.locator('#heading-1').hover();
-      await expect(page.locator('#path-1')).toBeVisible();
-      await page.mouse.move(1, 1);
-      await page.locator('#heading-1').press('Shift+Tab');
-      await page.keyboard.press('Tab');
-      await expect(page.locator('#path-1')).toBeVisible();
-      await expect(page.locator('#path-1')).toHaveText(
-        'ブックマーク バー / 京都の週末旅行 / 交通とアクセス',
-      );
-      await openFolderLinks(page, '1');
+      await openFolderLinks(page, 'expanded');
       expect(await page.evaluate(() => window.opened)).toEqual([sites[3][2]]);
-      const expandBus = page.locator('#expand-bus');
-      await expect(expandBus).toHaveAccessibleName('市バス · 大きく表示');
-      await expandBus.press('Enter');
+      const bus = page.locator('#expanded-child-bus');
+      await expect(bus).toHaveAccessibleName('市バス');
+      await bus.press('Enter');
       await expect(page.locator('#heading-expanded')).toHaveText('市バス');
       await expect(page.locator('#members-expanded .saved-members-empty')).toBeVisible();
       const trail = page.getByRole('navigation', { name: 'フォルダーの場所' });
       await expect(trail.getByRole('button')).toHaveText(['京都の週末旅行', '交通とアクセス']);
       await trail.getByRole('button', { name: '交通とアクセス' }).click();
-      await expect(page.locator('#expanded-child-bus')).toBeFocused();
-      await expect(page.locator('#members-expanded .expand-folder')).toHaveCount(0);
+      await expect(bus).toBeFocused();
+      await bus.press('Space');
+      await page.locator('#actions-expanded').press('Enter');
+      await expect(page.locator('#open-all-expanded')).toBeDisabled();
       await page.keyboard.press('Escape');
-      await expect(expandBus).toBeFocused();
-      await expect(page.locator('#heading-1')).toContainText('交通とアクセス');
-      await page.locator('#child-bus').press('Space');
-      await page.locator('#actions-1').press('Enter');
-      await expect(page.locator('#open-all-1')).toBeDisabled();
-      await page.keyboard.press('Escape');
-      await expect(page.locator('#actions-1')).toBeFocused();
-      await expect(page.locator('#members-1 .saved-members-empty')).toBeVisible();
+      await expect(page.locator('#actions-expanded')).toBeFocused();
+      await expect(page.locator('#members-expanded .saved-members-empty')).toBeVisible();
       expect(await boxes()).toEqual(before);
       await page.keyboard.press('ArrowLeft');
-      await expect(page.locator('#child-bus')).toBeFocused();
-      await page.locator('#back-1').press('Enter');
+      await expect(bus).toBeFocused();
+      await page.locator('#back-expanded').press('Enter');
+      await expect(page.locator('#expanded-child-transport')).toBeFocused();
+      await page.keyboard.press('Escape');
       await expect(child).toBeFocused();
 
       const end = page.locator('#child-end');
@@ -879,15 +923,12 @@ for (const engine of engines) {
       await many.press('End');
       await expect(end).toBeInViewport({ ratio: 0.98 });
       await end.focus();
-      const previousList = await many.evaluateHandle((el) => el);
       const scroll = () => many.evaluate((el) => el.scrollTop);
       const previous = await scroll();
       expect(previous).toBeGreaterThan(0);
       await end.press('Enter');
-      // Focus scrolling can be delivered after navigation has unmounted the old list.
-      await previousList.evaluate((el) => el.dispatchEvent(new Event('scroll')));
-      await previousList.dispose();
-      await page.locator('#back-many').press('Enter');
+      await expect(page.locator('#heading-expanded')).toHaveText('End');
+      await page.keyboard.press('Escape');
       await expect(end).toBeFocused();
       expect(await scroll()).toBe(previous);
       await child.press('Enter');
@@ -898,15 +939,17 @@ for (const engine of engines) {
         window.refreshTree();
       });
       await expect(cards.first()).toHaveAttribute('data-folder-id', '3');
-      await expect(page.locator('#path-1')).toContainText('週末 / 交通とアクセス');
-      await expect(page.locator('#back-1')).toBeFocused();
+      await expect(page.locator('#back-expanded')).toHaveText('週末');
+      await expect(page.locator('#heading-expanded')).toHaveText('交通とアクセス');
+      await expect(page.locator('.expanded-close')).toBeFocused();
       await page.evaluate(() => {
         window.tree[0].children[0].children
           .find((n) => n.id === '1' && n.children)!
           .children!.splice(1, 1);
         window.refreshTree();
       });
-      await expect(page.locator('#back-1')).toHaveCount(0);
+      await expect(page.locator('#heading-expanded')).toHaveText('週末');
+      await page.keyboard.press('Escape');
       await expect(page.locator('#heading-1')).toBeFocused();
       expect(
         await page.evaluate(() => localStorage.getItem('clean-new-tab:saved-category:private')),
@@ -929,6 +972,7 @@ for (const engine of engines) {
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         ),
       ).toBeLessThanOrEqual(0);
+      await page.keyboard.press('Escape');
       await page.locator('#search-input').fill('京都駅');
       await expect(page.locator('#search-results-list')).toContainText('京都駅');
       await page.locator('#search-input').fill('');
