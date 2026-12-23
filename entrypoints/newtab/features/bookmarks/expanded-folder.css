@@ -17,15 +17,23 @@
 
 #expanded-folder {
   --edge: 12px;
+  --dialog-height: 448px;
   container-type: inline-size;
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-  width: min(100%, var(--content-width));
-  max-width: max(480px, 384px * var(--columns));
-  height: min(448px, 100%);
+  width: 100%;
+  max-width: clamp(480px, 384px * var(--columns), 2 * var(--dialog-height));
+  height: min(var(--dialog-height), 100%);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--elevation-dialog);
+}
+
+/* Room for one more row on wide screens, even when browsing between column counts. */
+@media (width >= 1040px) {
+  #expanded-folder {
+    --dialog-height: 488px;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -830,7 +830,7 @@ for (const engine of engines) {
           await heading.click();
           const bounds = await boundingBox(view);
           expect(bounds.width).toBeLessThan(cards.width);
-          expect(bounds.height).toBe(448);
+          expect(bounds.height).toBe(488);
           await expect(grid).toHaveAttribute('data-columns', '2');
           const row = grid.locator('.item-row').first();
           const original = page.locator('#members-a .item-row').first();
@@ -938,16 +938,19 @@ for (const engine of engines) {
           const y = await page.evaluate(() => scrollY);
           const cards = await boundingBox(page.locator('#saved-list'));
           await heading.press('Enter');
-          const bounds = await boundingBox(page.locator('#expanded-folder'));
-          expect(bounds.width).toBeCloseTo(cards.width);
-          expect(bounds.x).toBeCloseTo(cards.x);
-          expect(bounds.height).toBe(448);
+          const view = page.locator('#expanded-folder');
+          const bounds = await boundingBox(view);
+          expect(bounds.height).toBe(488);
+          expect(bounds.width).toBe(2 * bounds.height);
+          expect(bounds.x + bounds.width / 2).toBeCloseTo(cards.x + cards.width / 2);
           const overview = page.getByRole('button', { name: '一覧に戻る' });
           await expect(overview).toBeFocused();
           await expect(page.locator('#newtab')).toHaveJSProperty('inert', true);
           await expect(page.getByRole('main')).toHaveCount(1);
           await expect(page.getByRole('dialog', { name: '調査資料', exact: true })).toBeVisible();
           await expect(grid.locator('li').first()).toHaveAttribute('aria-setsize', '1285');
+          await expect(page.locator('#expanded-link-page-l29')).toBeInViewport({ ratio: 0.98 });
+          await expect(page.locator('#expanded-link-page-l30')).not.toBeInViewport();
           // Resize before the browser delivers the pending scroll event.
           const gap = await grid.evaluate((el) => {
             el.scrollTop = el.scrollHeight;
@@ -979,7 +982,7 @@ for (const engine of engines) {
                 .toBe(columns);
               await expect(anchor).toBeInViewport({ ratio: 0.98 });
               expect(await grid.locator('li').count()).toBeLessThan(90);
-              for (const region of [grid, page.locator('#expanded-folder')])
+              for (const region of [grid, view])
                 expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
             }
           };
@@ -991,6 +994,7 @@ for (const engine of engines) {
           const offset = await grid.evaluate((el) => el.scrollTop);
           await last.press('Enter');
           await expect(page.locator('#back-expanded')).toBeFocused();
+          expect(await boundingBox(view)).toMatchObject({ y: bounds.y, height: bounds.height });
           await page.keyboard.press('ArrowLeft');
           await expect(last).toBeFocused();
           expect(await grid.evaluate((el) => el.scrollTop)).toBe(offset);
