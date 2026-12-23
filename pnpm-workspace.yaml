@@ -1,7 +1,9 @@
 blockExoticSubdeps: true
 minimumReleaseAge: 4320
 saveExact: true
-# WXT resolves these two React imports to preact/compat.
 overrides:
+  # Remove when LinkeDOM accepts an htmlparser2 release with domutils >=4.1.0.
+  'linkedom@0.18.15>htmlparser2': 12.0.0
+  # WXT resolves these two React imports to preact/compat.
   'sonner>react': '-'
   'sonner>react-dom': '-'
