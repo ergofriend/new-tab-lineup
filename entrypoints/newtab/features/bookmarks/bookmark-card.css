@@ -8,10 +8,10 @@
 .saved-row {
   position: relative;
   display: flex;
-
   column-gap: 2px;
   align-items: center;
-  padding: 4px 10px 4px 17px;
+  /* Center the folder and menu icons 26px from either edge. */
+  padding: 4px 4px 4px 17px;
   min-height: 52px;
 }
 
@@ -35,10 +35,9 @@
   font-weight: 600;
   line-height: 1.35;
   color: var(--text);
-  max-width: 100%;
   min-width: 0;
   min-height: var(--control-size);
-  padding: 4px 6px;
+  padding: 4px 11px 4px 6px;
   margin: 0 0 0 -6px;
   background: transparent;
   border: 0;
@@ -69,7 +68,7 @@
   color: var(--text-muted);
 }
 .category-title .expand-icon {
-  margin-inline: auto 9px;
+  margin-inline-start: auto;
 }
 .category-title:is(:hover, :focus-visible) .expand-icon {
   color: var(--text);
@@ -102,7 +101,6 @@
 #saved-section .folder-back + .folder-heading .category-title {
   margin-inline-start: -2px;
   padding-inline-start: 0;
-  padding-inline-end: 10px;
 }
 #saved-section .folder-back svg {
   flex: none;
@@ -125,6 +123,9 @@
   color: var(--text);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .expand-folder .expand-icon {
+    transition: opacity 100ms ease-out;
+  }
   #saved-section .folder-back svg {
     transition: transform 150ms ease-out;
   }
@@ -173,12 +174,20 @@
   font-size: 14px;
   font-weight: 500;
 }
+/* Line up both expand icons until the floating 44px button needs its space.
+   Keep the title's available width constant when that button appears. */
+.folder-top[hidden] + .saved-members {
+  --expand-offset: 18px;
+}
+#saved-section .saved-members .child-folder {
+  padding-inline-end: calc(10px + min(var(--top-clearance), var(--expand-offset, 0px)));
+}
 #saved-section .expand-folder {
   flex: none;
-  width: var(--control-size);
+  width: 44px;
   height: var(--row-height);
-  /* Reserve the 44px top button and its 14px inset, including the scrollbar. */
-  margin-inline-end: calc(58px + 100% - 100cqi);
+  /* Account for the scrollbar in the 14px inset next to the floating button. */
+  margin-inline-end: calc(58px - var(--expand-offset, 0px) + 100% - 100cqi);
   padding: 0;
 }
 .child-folder .folder-chevron {
@@ -327,6 +336,11 @@
   color: var(--text-muted);
 }
 
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .saved-members .item-row:not(:hover, :focus-within) .expand-icon {
+    opacity: 0;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .saved-members .item-row:has(.expand-folder):hover {
     background: transparent;
@@ -352,8 +366,6 @@
 @media (max-width: 700px) {
   #saved-section .category-title {
     gap: 6px;
-    max-width: none;
-    padding-inline-end: 4px;
   }
   .category-title > .folder-icon {
     margin-inline-end: 1px;

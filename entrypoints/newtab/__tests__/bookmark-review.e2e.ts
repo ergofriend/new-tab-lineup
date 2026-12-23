@@ -255,6 +255,7 @@ for (const engine of engines) {
         async () => {
           await using touch = await open(true);
           await go('n=4&limit=5', 1366, 768, touch);
+          await expect(touch.locator('#expand-child .expand-icon')).toHaveCSS('opacity', '1');
           for (const selector of [
             '.dashboard-grid .item-row',
             '#members-a .saved-page-link',
@@ -282,6 +283,8 @@ for (const engine of engines) {
             const list = p.locator('#members-a');
             const top = p.locator('#top-a');
             const last = p.locator('#child-child');
+            const label = last.locator('.folder-label');
+            const titleWidth = (await boundingBox(label)).width;
             await expect(p.locator('.saved-row .folder-top')).toHaveCount(0);
             await expect(top).toBeHidden();
             await list.focus();
@@ -359,8 +362,9 @@ for (const engine of engines) {
             await expect(expand).toBeFocused();
             expect(await list.evaluate((el) => el.scrollTop)).toBe(parentScroll);
             await expect(last.locator('.folder-chevron')).toHaveCount(0);
-            const label = await boundingBox(last.locator('.folder-label'));
-            expect(label.x + label.width).toBeLessThan(button.x);
+            const title = await boundingBox(label);
+            expect(title.width).toBeCloseTo(titleWidth, 1);
+            expect(title.x + title.width).toBeLessThan(button.x);
             await last.click();
             await expect(p.locator('#back-a')).toBeFocused();
             await expect(top).toBeHidden();

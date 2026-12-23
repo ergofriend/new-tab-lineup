@@ -769,7 +769,7 @@ for (const engine of engines) {
         for (const width of [360, 700, 701, 1440]) {
           await page.setViewportSize({ width, height: 1000 });
           const columns = await cards.first().evaluate((card) => {
-            const left = card.getBoundingClientRect().left;
+            const { left, width: cardWidth } = card.getBoundingClientRect();
             const x = (selector: string, center = false) => {
               const rect = card.querySelector(selector)!.getBoundingClientRect();
               return rect.left - left + (center ? rect.width / 2 : 0);
@@ -780,7 +780,10 @@ for (const engine of engines) {
                 x('.folder-back svg, .category-title .folder-icon', true),
                 x('.favicon', true),
                 x('.child-folder .folder-icon', true),
+                cardWidth - x('.folder-options-trigger svg', true),
               ],
+              headingExpand: x('.category-title .expand-icon', true),
+              childExpand: x('.expand-folder .expand-icon', true),
               text: [
                 x('.category-title .category-name'),
                 x('.item-title'),
@@ -791,6 +794,7 @@ for (const engine of engines) {
             };
           });
           for (const center of columns.icons) expect(center).toBeCloseTo(26, 1);
+          expect(columns.childExpand).toBeCloseTo(columns.headingExpand, 1);
           for (const start of columns.text) expect(start).toBeCloseTo(42, 1);
           if (columns.back) expect(columns.back).toEqual([44, 44]);
         }
@@ -798,7 +802,15 @@ for (const engine of engines) {
         await page.evaluate((y) => window.scrollTo(0, y), scrollY);
       };
       await checkColumns();
+      const expandIcon = page.locator('#expand-transport .expand-icon');
+      await page.mouse.move(1, 1);
+      await expect(expandIcon).toHaveCSS('opacity', '0');
       await child.hover();
+      await expect(expandIcon).toHaveCSS('opacity', '1');
+      await page.mouse.move(1, 1);
+      await child.press('Tab');
+      await expect(page.locator('#expand-transport')).toBeFocused();
+      await expect(expandIcon).toHaveCSS('opacity', '1');
       await expect(page.locator('#heading-1')).toContainText('京都の週末旅行');
       const boxes = () =>
         cards.evaluateAll((items) =>
