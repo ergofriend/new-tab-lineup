@@ -131,10 +131,8 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
   const text = messages.value;
   const value = query.value;
   const matches = useMemo(() => filterFolder(entries, value), [value, entries, text]);
-  // Size the columns for the folder so filtering only moves the bottom edge.
+  // Base the width on the folder so filtering keeps the controls in place.
   const columns = useMemo(() => signal(columnCount(entries.length)), [entries.length]);
-  const rows = (count: number) => Math.max(1, Math.ceil(count / columns.value));
-  const visibleRows = rows(matches.length);
 
   useLayoutEffect(() => {
     // Moving focus into the view also recovers when sync removes the focused item.
@@ -192,11 +190,6 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
   return (
     <div
       class="folder-overlay"
-      style={{
-        '--columns': columns.value,
-        '--rows': visibleRows,
-        '--hidden-rows': rows(entries.length) - visibleRows,
-      }}
       onPointerDown={(event) => {
         pressedOutside.current = event.target === event.currentTarget;
       }}
@@ -209,7 +202,7 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
         role="dialog"
         aria-modal="true"
         class={origin && 'from-card'}
-        style={origin && { '--from': expandFrom(origin) }}
+        style={{ '--columns': columns.value, '--from': origin && expandFrom(origin) }}
         aria-labelledby="heading-expanded"
         onKeyDown={(event) => {
           if (event.defaultPrevented || isComposing(event)) return;

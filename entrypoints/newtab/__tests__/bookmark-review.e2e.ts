@@ -814,7 +814,7 @@ for (const engine of engines) {
           await expect(child).toBeInViewport({ ratio: 0.98 });
         },
       );
-      await t.test('the dialog fits the folder and keeps the search field still', async () => {
+      await t.test('folder navigation and filtering keep the dialog height stable', async () => {
         await go('n=14', 1600, 1000);
         const heading = page.locator('#heading-a');
         const view = page.locator('#expanded-folder');
@@ -830,6 +830,7 @@ for (const engine of engines) {
           await heading.click();
           const bounds = await boundingBox(view);
           expect(bounds.width).toBeLessThan(cards.width);
+          expect(bounds.height).toBe(448);
           await expect(grid).toHaveAttribute('data-columns', '2');
           const row = grid.locator('.item-row').first();
           const original = page.locator('#members-a .item-row').first();
@@ -837,29 +838,31 @@ for (const engine of engines) {
           expect((await boundingBox(row)).height).toBe(height);
           const step =
             height + (await grid.evaluate((el) => parseFloat(getComputedStyle(el).rowGap)));
-          expect((await boundingBox(grid)).height).toBe(8 * step);
-          expect(bounds.height).toBeLessThan(8 * step + 100);
+          expect((await boundingBox(grid)).height % step).toBe(0);
           await expect(row.locator('.item-url')).toBeVisible({ visible: urls });
           await expect(grid).toHaveCSS('background-image', /gradient/);
           const field = await boundingBox(search);
+          await search.fill('京都');
+          await expect(grid.locator('.item-row')).toHaveCount(1);
+          expect(await boundingBox(view)).toEqual(bounds);
           await search.fill('missing');
           expect(await boundingBox(search)).toEqual(field);
-          expect((await boundingBox(view)).height).toBe(bounds.height - 7 * step);
+          expect(await boundingBox(view)).toEqual(bounds);
           await expect(grid.locator('.saved-members-empty')).toBeInViewport();
           await expect(grid).toHaveCSS('background-image', 'none');
           await search.fill('');
           expect(await boundingBox(view)).toEqual(bounds);
           await page.locator('#expanded-child-child').click();
           await expect(grid).toHaveAttribute('data-columns', '1');
-          expect((await boundingBox(view)).width).toBeLessThan(bounds.width);
-          expect((await boundingBox(grid)).height).toBe(step);
+          const childBounds = await boundingBox(view);
+          expect(childBounds.width).toBeLessThan(bounds.width);
+          expect(childBounds).toMatchObject({ y: bounds.y, height: bounds.height });
           await expect(grid).toHaveCSS('background-image', 'none');
           await page.mouse.click(5, 5);
           await expect(heading).toBeFocused();
         }
       });
       await t.test('changing URL visibility keeps the virtual row in place', async () => {
-        // Both row heights fit into the same 520px scrollport, so it won't fire a resize.
         await go('n=1284', 1320, 675);
         await page.locator('#heading-a').click();
         const anchor = page.locator('#expanded-link-page-l600');
@@ -872,6 +875,8 @@ for (const engine of engines) {
           }, show);
         await toggleUrls(false);
         await grid.evaluate((el) => {
+          // Exercise the virtualizer when the row size changes without a list resize.
+          el.style.height = '240px';
           el.scrollTop = 200 * 40;
         });
         await expect(anchor).toBeInViewport({ ratio: 0.98 });
@@ -936,7 +941,7 @@ for (const engine of engines) {
           const bounds = await boundingBox(page.locator('#expanded-folder'));
           expect(bounds.width).toBeCloseTo(cards.width);
           expect(bounds.x).toBeCloseTo(cards.x);
-          expect(bounds.height).toBeLessThan(800);
+          expect(bounds.height).toBe(448);
           const overview = page.getByRole('button', { name: '一覧に戻る' });
           await expect(overview).toBeFocused();
           await expect(page.locator('#newtab')).toHaveJSProperty('inert', true);

@@ -8,29 +8,21 @@
   inset: 0;
   z-index: var(--z-dropdown);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: max(4dvh, (100dvh - 688px) / 2) var(--page-gutter);
+  padding: 4dvh var(--page-gutter);
   background: var(--backdrop);
   backdrop-filter: blur(3px);
 }
 
-/* Keep the search field still. Only the space below the dialog can shrink. */
-.folder-overlay::after {
-  content: '';
-  height: calc(var(--hidden-rows) * var(--row-step));
-}
-
 #expanded-folder {
   --edge: 12px;
-  flex: none;
   container-type: inline-size;
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   width: min(100%, var(--content-width));
   max-width: max(480px, 384px * var(--columns));
-  max-height: 100%;
+  height: min(448px, 100%);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--elevation-dialog);
@@ -169,7 +161,6 @@
 /* Draw the dividers across the scrollport, independent of the mounted rows. */
 .expanded-members {
   --divider: linear-gradient(var(--border-strong), var(--border-strong));
-  --inset: 8px;
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   align-items: end;
@@ -180,9 +171,7 @@
   scrollbar-gutter: stable;
   /* Leave equal margins and show only complete rows at the top of the list. */
   align-self: center;
-  margin-block: var(--inset);
-  height: calc(var(--rows) * var(--row-step));
-  max-height: round(down, 100% - 2 * var(--inset), var(--row-step));
+  height: round(down, 100% - 16px, var(--row-step));
   min-height: min(100%, var(--row-height));
   padding-inline: var(--edge) calc(var(--edge) - 12px);
   background-origin: content-box;
@@ -212,11 +201,13 @@
   padding-inline-end: 8px;
 }
 
+.expanded-members:has(> .saved-members-empty) {
+  align-content: center;
+}
+
 .expanded-members .saved-members-empty {
   grid-column: 1 / -1;
   justify-content: center;
-  height: var(--row-height);
-  padding-block: 0;
 }
 
 @media (hover: hover) {
@@ -274,6 +265,6 @@
     row-gap: 0;
   }
   .expanded-members {
-    --inset: 4px;
+    height: round(down, 100% - 8px, var(--row-step));
   }
 }
