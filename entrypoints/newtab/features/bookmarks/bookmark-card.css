@@ -64,6 +64,16 @@
 .category-title > .folder-icon {
   margin-inline-end: -1px;
 }
+.expand-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+.category-title .expand-icon {
+  margin-inline: auto 13px;
+}
+.category-title:is(:hover, :focus-visible) .expand-icon {
+  color: var(--text);
+}
 .child-folder > .folder-icon {
   margin-inline: -1px;
 }
@@ -102,6 +112,7 @@
 #saved-section .folder-back + .folder-heading .category-title {
   margin-inline-start: -2px;
   padding-inline-start: 0;
+  padding-inline-end: 10px;
 }
 #saved-section .folder-back svg {
   flex: none;
@@ -160,10 +171,10 @@
 }
 #saved-section .child-folder {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  width: 100%;
   padding: 7px 10px;
   border: 0;
   background: transparent;
@@ -171,6 +182,14 @@
   text-align: start;
   font-size: 14px;
   font-weight: 500;
+}
+#saved-section .expand-folder {
+  flex: none;
+  width: var(--control-size);
+  height: var(--row-height);
+  /* Reserve the 44px top button and its 14px inset, including the scrollbar. */
+  margin-inline-end: calc(58px + 100% - 100cqi);
+  padding: 0;
 }
 .child-folder .folder-chevron {
   margin-inline-start: auto;
@@ -199,6 +218,7 @@
 
 .folder-body {
   position: relative;
+  container-type: inline-size;
   margin: 0 8px 8px;
 }
 #saved-section .folder-top {
@@ -285,7 +305,7 @@
 #saved-section .child-folder {
   height: var(--row-height);
 }
-#saved-section .saved-members :is(.saved-page-link, .child-folder) {
+#saved-section .saved-members .saved-page-link {
   padding-inline-end: calc(10px + var(--top-clearance));
 }
 #saved-section .open-all-btn {
@@ -301,6 +321,7 @@
   margin-block-start: calc(var(--skipped, 0) * var(--row-step));
   position: relative;
   padding: 0;
+  gap: 0;
   cursor: default;
   border: 0;
   background: transparent;
@@ -336,8 +357,15 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .saved-members .item-row:has(.expand-folder):hover {
+    background: transparent;
+  }
+  #saved-section .child-folder:hover,
   .saved-members .item-row:hover {
     background: var(--surface-hover);
+  }
+  .expand-folder:hover .expand-icon {
+    color: var(--text);
   }
 }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
@@ -364,6 +392,9 @@
 }
 
 @media (any-pointer: coarse), (hover: none), (max-width: 700px) {
+  .category-title .expand-icon {
+    margin-inline-end: 0;
+  }
   #saved-section .folder-info,
   #saved-section .open-all-btn {
     display: inline-flex;
@@ -395,6 +426,8 @@
 @media (max-width: 700px) {
   #saved-section .category-title {
     gap: 6px;
+    max-width: none;
+    padding-inline-end: 4px;
   }
   .category-title > .folder-icon {
     margin-inline-end: 1px;

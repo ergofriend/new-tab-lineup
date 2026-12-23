@@ -10,8 +10,8 @@ Type part of a title or URL. In the search box, use the up and down arrows to se
 
 Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
 
-- Select a folder name to fill the tab with up to three columns of bookmarks. Choose **Back to overview** or press Escape to return to your place in the original card.
-- Select a subfolder to browse it in place. Use the back arrow to return.
+- Select a card heading or the **Expand folder** icon beside any subfolder to fill the tab with up to three columns of bookmarks. Choose **Back to overview** or press Escape to return to your place in the original card.
+- Select a subfolder name to browse it in the current card or expanded view. Use the back arrow to go up one level.
 - Hover over or focus the heading to see the full path. On touch screens, tap the information button.
 - Scroll inside a card. After one row, an up arrow appears in the lower right. It returns just that card to the top. With the list focused, press Home or End to jump to the first or last item.
 - In the expanded view, use **Search this folder** to filter the current level by title or URL. Press `/` to focus the search field. The main search box on the overview searches across folders. Both searches include bookmarks outside the visible rows, which the browser’s Find command can miss.

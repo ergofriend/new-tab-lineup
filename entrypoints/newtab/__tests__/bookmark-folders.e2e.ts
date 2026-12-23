@@ -726,6 +726,25 @@ for (const engine of engines) {
     }),
   );
 
+  void test(name + ' returns to the original card if sync moves the expanded subfolder', () =>
+    withDemo(async (page) => {
+      await page.locator('#expand-transport').click();
+      await expect(page.locator('#heading-expanded')).toHaveText('交通とアクセス');
+      await page.evaluate(() => {
+        const [trip, reading] = window.tree[0].children[0].children.filter(
+          (node): node is DemoFolder => !!node.children,
+        );
+        const [transport] = trip.children.splice(1, 1);
+        reading.children.unshift(transport);
+        window.refreshTree();
+      });
+      await expect(page.locator('#members-2 #expand-transport')).toHaveCount(1);
+      await expect(page.locator('#heading-expanded')).toHaveText('京都の週末旅行');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#heading-1')).toBeFocused();
+    }),
+  );
+
   void test(name + ' navigates a single bookmark card and preserves its neighbors', () =>
     withDemo(async (page) => {
       await page.locator('#open-settings').click();
@@ -810,6 +829,17 @@ for (const engine of engines) {
       );
       await page.locator('#open-all-1').click();
       expect(await page.evaluate(() => window.opened)).toEqual([sites[3][2]]);
+      const expandBus = page.locator('#expand-bus');
+      await expect(expandBus).toHaveAccessibleName('市バス · 大きく表示');
+      await expandBus.press('Enter');
+      await expect(page.locator('#heading-expanded')).toHaveText('市バス');
+      await expect(page.locator('#members-expanded .saved-members-empty')).toBeVisible();
+      await page.locator('#back-expanded').click();
+      await expect(page.locator('#expanded-child-bus')).toBeFocused();
+      await expect(page.locator('#members-expanded .expand-folder')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(expandBus).toBeFocused();
+      await expect(page.locator('#heading-1')).toContainText('交通とアクセス');
       await page.locator('#child-bus').press('Space');
       await expect(page.locator('#open-all-1')).toBeDisabled();
       await expect(page.locator('#members-1 .saved-members-empty')).toBeVisible();

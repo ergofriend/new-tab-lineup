@@ -16,6 +16,18 @@
   font-size: clamp(16px, 1.3vw, 19px);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  #expanded-folder.from-card {
+    box-shadow: var(--elevation-dialog);
+    transition: transform 250ms var(--ease-out-strong);
+  }
+  @starting-style {
+    #expanded-folder.from-card {
+      transform: var(--from);
+    }
+  }
+}
+
 :root[data-theme='dark'] #expanded-folder {
   --text-muted: #a1a1aa;
   --surface-hover: #202024;

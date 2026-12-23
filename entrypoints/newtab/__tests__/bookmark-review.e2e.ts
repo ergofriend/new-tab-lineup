@@ -323,9 +323,19 @@ for (const engine of engines) {
             await list.press('End');
             await expect(top).toBeVisible();
             await expect(last).toBeInViewport({ ratio: 0.99 });
+            const expand = p.locator('#expand-child');
+            const button = await boundingBox(expand);
+            expect(button.x + button.width).toBeLessThanOrEqual((await boundingBox(top)).x + 0.5);
+            const parentScroll = await list.evaluate((el) => el.scrollTop);
+            if (p === touch) await expand.tap();
+            else await expand.click();
+            await expect(p.locator('#expanded-link-page-l700')).toBeVisible();
+            await expect(p.locator('#expanded-folder')).toHaveCSS('transition-duration', '0s');
+            await p.keyboard.press('Escape');
+            await expect(expand).toBeFocused();
+            expect(await list.evaluate((el) => el.scrollTop)).toBe(parentScroll);
             const chevron = await boundingBox(last.locator('.folder-chevron'));
             expect(chevron.x + chevron.width).toBeLessThan((await boundingBox(top)).x);
-            const parentScroll = await list.evaluate((el) => el.scrollTop);
             await p.mouse.click(chevron.x + chevron.width / 2, chevron.y + chevron.height / 2);
             await expect(p.locator('#back-a')).toBeFocused();
             await expect(top).toBeHidden();
@@ -367,7 +377,7 @@ for (const engine of engines) {
         await expect.poll(scroll).toBe(0);
       });
       await t.test(
-        'normal motion fades the overlay while immediately releasing its hit area',
+        'normal motion releases the top button immediately and expands only on pointer input',
         async () => {
           await using p = await open();
           await p.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
@@ -387,6 +397,13 @@ for (const engine of engines) {
             }),
           ).toEqual([true, 'none', 'members-a']);
           await expect(top).toBeHidden();
+          const heading = p.locator('#heading-a');
+          const view = p.locator('#expanded-folder');
+          await heading.click();
+          await expect(view).toHaveCSS('transition-property', 'transform');
+          await p.keyboard.press('Escape');
+          await heading.press('Enter');
+          await expect(view).toHaveCSS('transition-duration', '0s');
         },
       );
       await t.test('fixed rows, independent scrolling, nested top button and focus', async () => {
@@ -693,6 +710,9 @@ for (const engine of engines) {
           await expect(page.locator('#child-white')).toHaveAccessibleName('名前のないフォルダー');
           await changeSetting(page, 'ui-language', 'en');
           await expect(page.locator('#child-white')).toHaveAccessibleName('Unnamed folder');
+          await expect(page.locator('#expand-white')).toHaveAccessibleName(
+            'Unnamed folder · Expand folder',
+          );
           await expect(page.locator('#path-a')).toContainText('Unnamed folder');
         },
       );
@@ -754,6 +774,13 @@ for (const engine of engines) {
           await expect(page.locator('#link-page-l1')).toBeFocused();
           await expect(page.locator('#link-page-l1')).toBeInViewport({ ratio: 0.98 });
           await page.locator('#heading-card0').press('Shift+Tab');
+          const expand = page.locator('#expand-child');
+          await expect(expand).toBeFocused();
+          await expand.press('Enter');
+          await expect(page.locator('#expanded-link-page-l5000')).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(expand).toBeFocused();
+          await page.keyboard.press('Shift+Tab');
           await expect(child).toBeFocused();
           await expect(child).toBeInViewport({ ratio: 0.98 });
         },

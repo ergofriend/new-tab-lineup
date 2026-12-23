@@ -18,6 +18,14 @@ function columnCount() {
   return 1;
 }
 
+// Fit the tab inside the source bounds without stretching text in a short row.
+function expandFrom({ x, y, width, height }: DOMRectReadOnly) {
+  const dx = x + (width - innerWidth) / 2;
+  const dy = y + (height - innerHeight) / 2;
+  const scale = Math.min(width / innerWidth, height / innerHeight);
+  return `translate(${dx}px, ${dy}px) scale(${scale})`;
+}
+
 function filterFolder(entries: readonly FolderEntry[], value: string) {
   const tokens = tokenizeQuery(value);
   if (!tokens.length) return entries;
@@ -29,12 +37,13 @@ function filterFolder(entries: readonly FolderEntry[], value: string) {
 interface Props {
   root: BookmarkRoot;
   path: readonly string[];
+  origin?: DOMRectReadOnly;
   input: RefObject<HTMLInputElement | null>;
   open: OpenEntry;
   close: () => void;
 }
 
-export function ExpandedFolder({ root, path, input, open, close }: Props) {
+export function ExpandedFolder({ root, path, origin, input, open, close }: Props) {
   const columns = useSignal(columnCount());
   const query = useSignal('');
   const { folder, depth, back, members } = useFolder(root, { path, query });
@@ -64,6 +73,9 @@ export function ExpandedFolder({ root, path, input, open, close }: Props) {
     const resize = () => {
       const next = columnCount();
       const reflow = next !== columns.peek();
+      // End can move the grid before its scroll event. Read that position only
+      // while the offset still refers to the old layout.
+      if (rowHeight() === previous.row && maxScroll() === previous.max) rememberScroll();
       const first = Math.ceil(previous.top / previous.row) * columns.peek();
       const atEnd = previous.top > 0 && previous.top >= previous.max - 1;
       if (reflow) {
@@ -90,6 +102,8 @@ export function ExpandedFolder({ root, path, input, open, close }: Props) {
   return (
     <section
       id="expanded-folder"
+      class={origin && 'from-card'}
+      style={origin && { '--from': expandFrom(origin) }}
       aria-labelledby="heading-expanded"
       onKeyDown={(event) => {
         if (event.defaultPrevented || isComposing(event)) return;

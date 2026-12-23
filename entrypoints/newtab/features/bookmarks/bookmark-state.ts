@@ -9,11 +9,17 @@ import { createLegacyFolders } from './legacy-folders';
 
 export type Bookmarks = ReturnType<typeof createBookmarks>;
 
+export interface FolderExpansion {
+  path: readonly string[];
+  openerId: string;
+  origin?: DOMRectReadOnly;
+}
+
 export function createBookmarks(toasts: Notices) {
   const data = signal<Awaited<ReturnType<typeof fetchBookmarks>>>();
   const status = signal<'pending' | 'ready' | 'failed'>('pending');
   const shortcut = signal('');
-  const expandedPath = signal<readonly string[]>();
+  const expanded = signal<FolderExpansion>();
   const folderSearch = createRef<HTMLInputElement>();
   const bulk = createBulkOpen(
     toasts,
@@ -52,9 +58,9 @@ export function createBookmarks(toasts: Notices) {
     }
     batch(() => {
       bulk.revalidate(next.folders);
-      const path = expandedPath.peek();
+      const path = expanded.peek()?.path;
       if (path && !next.folders.some(({ folder }) => folder.id === path[0]))
-        expandedPath.value = undefined;
+        expanded.value = undefined;
       data.value = next;
       status.value = 'ready';
     });
@@ -73,7 +79,7 @@ export function createBookmarks(toasts: Notices) {
     bar: computed(() => data.value?.bookmarksBar ?? []),
     index: computed(() => data.value?.allBookmarks ?? []),
     shortcut,
-    expandedPath,
+    expanded,
     folderSearch,
     unavailable: computed(() => status.value === 'failed'),
     bulk,

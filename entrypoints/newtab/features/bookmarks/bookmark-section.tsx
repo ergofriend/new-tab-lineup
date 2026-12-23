@@ -30,6 +30,17 @@ interface CardFocus {
   visible: boolean;
 }
 
+// A synced item can keep its ID while moving to a different card.
+export function findCardControl(folder: string, id: string) {
+  const heading = document.getElementById('heading-' + folder);
+  const target = document.getElementById(id);
+  return target &&
+    !target.matches(':disabled, [hidden], [inert]') &&
+    heading?.closest('.saved-folder')?.contains(target)
+    ? target
+    : heading;
+}
+
 // A browser sync can reorder the root cards or remove the one that owned focus.
 class FolderList extends Component<ListProps> {
   private readonly list = createRef<HTMLDivElement>();
@@ -43,16 +54,8 @@ class FolderList extends Component<ListProps> {
 
   override componentDidUpdate(_prev: ListProps, _state: unknown, focus?: CardFocus) {
     if (!focus) return;
-    const heading = document.getElementById('heading-' + focus.folder);
-    const target = document.getElementById(focus.id);
-    const next =
-      target &&
-      !target.matches(':disabled, [hidden], [inert]') &&
-      heading?.closest('.saved-folder')?.contains(target)
-        ? target
-        : heading;
     const restored =
-      next ??
+      findCardControl(focus.folder, focus.id) ??
       this.list.current?.querySelector<HTMLElement>('.category-title') ??
       this.props.searchInput.current;
     if (!restored) return;
@@ -72,8 +75,8 @@ class FolderList extends Component<ListProps> {
             bulk={bookmarks.bulk}
             unavailable={unavailable}
             showPath={showPath}
-            expand={(path) => {
-              bookmarks.expandedPath.value = path;
+            expand={(view) => {
+              bookmarks.expanded.value = view;
             }}
           />
         ))}

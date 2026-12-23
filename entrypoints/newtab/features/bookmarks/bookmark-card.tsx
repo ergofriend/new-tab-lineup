@@ -1,3 +1,4 @@
+import type { TargetedMouseEvent } from 'preact';
 import { useMemo } from 'preact/hooks';
 import type { BookmarkRoot } from '@/shared/browser/bookmarks';
 import type { OpenEntry } from '../../ui/actions';
@@ -5,11 +6,12 @@ import { folderName, messages } from '../../ui/language';
 import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
 import { BookmarkMembers } from './bookmark-members';
+import type { FolderExpansion } from './bookmark-state';
 import { CONFIRM_BULK_LINKS, MAX_BULK_LINKS, directLinks, type BulkOpen } from './bulk-open';
 import { useFolder } from './use-folder';
 
 interface CardProps {
-  expand: (path: string[]) => void;
+  expand: (view: FolderExpansion) => void;
   root: BookmarkRoot;
   open: OpenEntry;
   unavailable: boolean;
@@ -32,6 +34,19 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }
       .filter((part) => part.trim())
       .join(' / ');
   const path = getPath();
+
+  function expandFolder(
+    { currentTarget, detail }: TargetedMouseEvent<HTMLButtonElement>,
+    childId?: string,
+  ) {
+    const ids = folders.map((entry) => entry.id);
+    if (childId) ids.push(childId);
+    // A keyboard activation has no pointer origin and opens immediately.
+    const origin = detail
+      ? currentTarget.closest('.item-row, .saved-folder')?.getBoundingClientRect()
+      : undefined;
+    expand({ path: ids, openerId: currentTarget.id, origin });
+  }
 
   const action = bulkLabel(links.length);
   // Keep focus during a refresh. The action also guards against stale clicks.
@@ -65,7 +80,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }
           <button
             class="category-title"
             id={'heading-' + id}
-            onClick={() => expand(folders.map((entry) => entry.id))}
+            onClick={expandFolder}
             aria-label={name}
             aria-describedby={'page-count-' + id + ' heading-tip-' + id}
           >
@@ -74,6 +89,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }
             <span class="count" id={'page-count-' + id}>
               {messages.value.bookmarks.itemCount(entries.length)}
             </span>
+            <BookmarkIcon name="expand" />
           </button>
         </h3>
         <span class="folder-path" id={'heading-tip-' + id}>
@@ -102,7 +118,7 @@ export function BookmarkCard({ root, open, unavailable, bulk, showPath, expand }
           <span>{action}</span>
         </button>
       </div>
-      <BookmarkMembers key={folder.id} {...members} open={open} />
+      <BookmarkMembers key={folder.id} {...members} open={open} expand={expandFolder} />
     </div>
   );
 }

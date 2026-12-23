@@ -44,9 +44,9 @@ export function bindPageShortcuts({
   window.addEventListener(
     'keydown',
     (event) => {
-      if (!bookmarks.expandedPath.peek() || !canDismiss(event) || toasts.hasFocus()) return;
+      if (!bookmarks.expanded.peek() || !canDismiss(event) || toasts.hasFocus()) return;
       event.preventDefault();
-      if (!toasts.cancelSwipe()) bookmarks.expandedPath.value = undefined;
+      if (!toasts.cancelSwipe()) bookmarks.expanded.value = undefined;
     },
     { capture: true },
   );

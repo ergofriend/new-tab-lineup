@@ -1,5 +1,5 @@
 import { signal, useSignal } from '@preact/signals';
-import type { TargetedKeyboardEvent, TargetedEvent, RefObject } from 'preact';
+import type { TargetedKeyboardEvent, TargetedMouseEvent, TargetedEvent, RefObject } from 'preact';
 import { flushSync, memo } from 'preact/compat';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { isFolder, type BookmarkNode, type BookmarkFolder } from '@/shared/browser/bookmarks';
@@ -18,34 +18,51 @@ export type FolderEntry = BookmarkFolder | LinkNode;
 
 interface Actions {
   enter: (childId: string) => void;
+  expand?: (event: TargetedMouseEvent<HTMLButtonElement>, childId: string) => void;
   open: OpenEntry;
 }
 
 // Browser reads return fresh objects. Pass only the fields that affect each
 // row so an unchanged bookmark can keep its rendered title, URL and favicon.
-const FolderButton = memo(function FolderButton({
+const FolderButtons = memo(function FolderButtons({
   id,
   prefix,
   title,
   enter,
-}: Pick<BookmarkFolder, 'id' | 'title'> & { prefix: string } & Pick<Actions, 'enter'>) {
+  expand,
+}: Pick<BookmarkFolder, 'id' | 'title'> & { prefix: string } & Pick<Actions, 'enter' | 'expand'>) {
   const name = folderName(title);
   const chars = Array.from(name);
   return (
-    <button
-      class="child-folder"
-      id={prefix + 'child-' + id}
-      aria-label={name}
-      title={name}
-      onClick={() => enter(id)}
-    >
-      <BookmarkIcon name="folder" />
-      <span class="folder-label">
-        <span class="category-name">{chars.length > 14 ? chars.slice(0, -5).join('') : name}</span>
-        <span class="folder-suffix">{chars.length > 14 ? chars.slice(-5).join('') : ''}</span>
-      </span>
-      <BookmarkIcon name="enter" />
-    </button>
+    <>
+      <button
+        class="child-folder"
+        id={prefix + 'child-' + id}
+        aria-label={name}
+        title={name}
+        onClick={() => enter(id)}
+      >
+        <BookmarkIcon name="folder" />
+        <span class="folder-label">
+          <span class="category-name">
+            {chars.length > 14 ? chars.slice(0, -5).join('') : name}
+          </span>
+          <span class="folder-suffix">{chars.length > 14 ? chars.slice(-5).join('') : ''}</span>
+        </span>
+        <BookmarkIcon name="enter" />
+      </button>
+      {expand && (
+        <button
+          class="btn-ghost expand-folder"
+          id={'expand-' + id}
+          aria-label={name + ' · ' + messages.value.bookmarks.expand}
+          title={messages.value.bookmarks.expand}
+          onClick={(event) => expand(event, id)}
+        >
+          <BookmarkIcon name="expand" />
+        </button>
+      )}
+    </>
   );
 });
 
@@ -201,6 +218,7 @@ export function MemberList({
   entries,
   open,
   enter,
+  expand,
   returnTo,
   columns,
   empty,
@@ -234,7 +252,13 @@ export function MemberList({
         }}
       >
         {isFolder(node) ? (
-          <FolderButton id={node.id} prefix={prefix} title={node.title} enter={enter} />
+          <FolderButtons
+            id={node.id}
+            prefix={prefix}
+            title={node.title}
+            enter={enter}
+            expand={expand}
+          />
         ) : (
           <BookmarkLink
             id={node.id}

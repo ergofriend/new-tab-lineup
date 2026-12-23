@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { onNextFrame } from '@/shared/scheduling';
 import { BookmarksBar } from '../features/bookmarks/bookmark-bar';
-import { BookmarkSection } from '../features/bookmarks/bookmark-section';
+import { BookmarkSection, findCardControl } from '../features/bookmarks/bookmark-section';
 import { ExpandedFolder } from '../features/bookmarks/expanded-folder';
 import { Panels } from '../features/dashboard/panels';
 import { SearchBox, SearchResults } from '../features/search/search-box';
@@ -12,20 +12,22 @@ import type { Page } from './page';
 
 export function NewTab({ page }: { page: Page }) {
   const { bookmarks, dashboard, search, settings, toasts, handleOpenEntry, openSavedEntry } = page;
-  const path = bookmarks.expandedPath.value;
-  const root = path && bookmarks.folders.value?.find(({ folder }) => folder.id === path[0]);
-  const opener = useRef<string | undefined>(undefined);
+  const expanded = bookmarks.expanded.value;
+  const root =
+    expanded && bookmarks.folders.value?.find(({ folder }) => folder.id === expanded.path[0]);
+  const opener = useRef<typeof expanded>(undefined);
   useLayoutEffect(() => {
-    if (path) opener.current = path[0];
+    if (expanded) opener.current = expanded;
     else if (opener.current) {
+      const { openerId, path } = opener.current;
       const target =
-        document.getElementById('heading-' + opener.current) ??
+        findCardControl(path[0], openerId) ??
         document.querySelector<HTMLElement>('#saved-list .category-title') ??
         search.input.current;
       if (target) target.focus({ preventScroll: isInView(target, 'any') });
       opener.current = undefined;
     }
-  }, [path, search.input]);
+  }, [expanded, search.input]);
 
   const shell = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -72,14 +74,15 @@ export function NewTab({ page }: { page: Page }) {
           onOpen={openSavedEntry}
         />
       </div>
-      {path && root && (
+      {expanded && root && (
         <ExpandedFolder
           root={root}
-          path={path}
+          path={expanded.path}
+          origin={expanded.origin}
           input={bookmarks.folderSearch}
           open={openSavedEntry}
           close={() => {
-            bookmarks.expandedPath.value = undefined;
+            bookmarks.expanded.value = undefined;
           }}
         />
       )}
