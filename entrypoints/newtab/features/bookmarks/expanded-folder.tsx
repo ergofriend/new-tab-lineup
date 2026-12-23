@@ -34,6 +34,78 @@ function filterFolder(entries: readonly FolderEntry[], value: string) {
   );
 }
 
+function FolderPath({
+  folders,
+  goToAncestor,
+  count,
+  wide,
+}: Pick<ReturnType<typeof useFolder>, 'folders' | 'goToAncestor'> & {
+  count: number;
+  wide: boolean;
+}) {
+  const text = messages.value.bookmarks;
+  const depth = folders.length - 1;
+  const current = folders[depth];
+  const name = folderName(current.title);
+  const ancestor = (index: number) => {
+    const folder = folders[index];
+    const label = folderName(folder.title);
+    return (
+      <li key={folder.id}>
+        <button
+          id={index === depth - 1 ? 'back-expanded' : undefined}
+          title={label}
+          onClick={() => goToAncestor(index)}
+        >
+          <bdi class="category-name">{label}</bdi>
+        </button>
+      </li>
+    );
+  };
+  // Always keep the top folder and the immediate parent one click away.
+  const middle = folders.slice(1, -2).map((_, index) => ancestor(index + 1));
+
+  return (
+    <nav class="folder-path-nav" aria-label={text.path}>
+      <BookmarkIcon name="folder" />
+      <ol class="folder-trail">
+        {depth > 0 && ancestor(0)}
+        {middle.length > (wide ? 1 : 0) ? (
+          <li class="folder-more">
+            <button
+              popovertarget="folder-ancestors"
+              aria-label={text.showPath}
+              title={text.showPath}
+            >
+              <BookmarkIcon name="more" />
+            </button>
+            <ol id="folder-ancestors" popover="auto" key={current.id}>
+              {middle}
+            </ol>
+          </li>
+        ) : (
+          middle
+        )}
+        {depth > 1 && ancestor(depth - 1)}
+        <li class="expanded-title">
+          <h1
+            id="heading-expanded"
+            class="category-name"
+            aria-current="page"
+            tabIndex={-1}
+            title={name}
+          >
+            {name}
+          </h1>
+          <span class="count" role="status">
+            {text.itemCount(count)}
+          </span>
+        </li>
+      </ol>
+    </nav>
+  );
+}
+
 interface Props {
   root: BookmarkRoot;
   path: readonly string[];
@@ -46,11 +118,10 @@ interface Props {
 export function ExpandedFolder({ root, path, origin, input, open, close }: Props) {
   const columns = useSignal(columnCount());
   const query = useSignal('');
-  const { folder, depth, back, members } = useFolder(root, { path, query });
+  const { folders, folder, depth, back, goToAncestor, members } = useFolder(root, { path, query });
   const { entries, list } = members;
   const overview = useRef<HTMLButtonElement>(null);
   const text = messages.value;
-  const name = folderName(folder.title);
   const value = query.value;
   const matches = useMemo(() => filterFolder(entries, value), [value, entries, text]);
 
@@ -58,7 +129,7 @@ export function ExpandedFolder({ root, path, origin, input, open, close }: Props
     // Moving focus into the view also recovers when sync removes the focused item.
     if (document.activeElement === document.body || document.activeElement?.closest('[inert]'))
       overview.current?.focus({ preventScroll: true });
-  }, [entries]);
+  }, [entries, columns.value]);
 
   useLayoutEffect(() => {
     const grid = list.current;
@@ -118,69 +189,57 @@ export function ExpandedFolder({ root, path, origin, input, open, close }: Props
       }}
     >
       <header class="expanded-header">
-        <div class="expanded-navigation">
-          <button ref={overview} onClick={close} aria-keyshortcuts="Escape">
-            <BookmarkIcon name="back" />
-            {text.bookmarks.overview}
-          </button>
+        <FolderPath
+          folders={folders}
+          goToAncestor={goToAncestor}
+          count={matches.length}
+          wide={columns.value === 3}
+        />
+        <label class="search-box">
+          <SearchIcon />
+          <input
+            id="folder-search"
+            type="search"
+            ref={input}
+            aria-label={text.bookmarks.search}
+            placeholder={text.bookmarks.search}
+            aria-controls="members-expanded"
+            autocomplete="off"
+            spellcheck={false}
+            value={value}
+            onInput={({ currentTarget }) => {
+              if (list.current) list.current.scrollTop = 0;
+              query.value = currentTarget.value;
+            }}
+            onKeyDown={(event) => {
+              if (event.defaultPrevented || isComposing(event)) return;
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                list.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
+              } else if (event.key === 'Enter') {
+                event.preventDefault();
+                // The final input event and Enter can arrive before Preact renders.
+                const current = event.currentTarget.value;
+                if (!current.trim()) return;
+                const [first] = current === value ? matches : filterFolder(entries, current);
+                if (!first) return;
+                if (isFolder(first)) members.enter(first.id);
+                else openBookmark(first, open, event.ctrlKey || event.metaKey);
+              }
+            }}
+          />
+        </label>
+        <button
+          class="expanded-close"
+          ref={overview}
+          onClick={close}
+          title={text.bookmarks.overview}
+          aria-label={text.bookmarks.overview}
+          aria-keyshortcuts="Escape"
+        >
           <kbd aria-hidden="true">{text.bookmarks.escape}</kbd>
-        </div>
-        <div class="expanded-toolbar">
-          <div class="expanded-title">
-            {depth > 0 ? (
-              <button
-                id="back-expanded"
-                onClick={back}
-                aria-label={text.bookmarks.back}
-                title={text.bookmarks.back}
-              >
-                <BookmarkIcon name="back" />
-              </button>
-            ) : (
-              <BookmarkIcon name="folder" />
-            )}
-            <h1 id="heading-expanded" class="category-name" tabIndex={-1} title={name}>
-              {name}
-            </h1>
-            <span class="count" role="status">
-              {text.bookmarks.itemCount(matches.length)}
-            </span>
-          </div>
-          <label class="search-box">
-            <SearchIcon />
-            <input
-              id="folder-search"
-              type="search"
-              ref={input}
-              aria-label={text.bookmarks.search}
-              placeholder={text.bookmarks.search}
-              aria-controls="members-expanded"
-              autocomplete="off"
-              spellcheck={false}
-              value={value}
-              onInput={({ currentTarget }) => {
-                if (list.current) list.current.scrollTop = 0;
-                query.value = currentTarget.value;
-              }}
-              onKeyDown={(event) => {
-                if (event.defaultPrevented || isComposing(event)) return;
-                if (event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  list.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
-                } else if (event.key === 'Enter') {
-                  event.preventDefault();
-                  // The final input event and Enter can arrive before Preact renders.
-                  const current = event.currentTarget.value;
-                  if (!current.trim()) return;
-                  const [first] = current === value ? matches : filterFolder(entries, current);
-                  if (!first) return;
-                  if (isFolder(first)) members.enter(first.id);
-                  else openBookmark(first, open, event.ctrlKey || event.metaKey);
-                }
-              }}
-            />
-          </label>
-        </div>
+          <BookmarkIcon name="close" />
+        </button>
       </header>
       <MemberList
         key={folder.id}

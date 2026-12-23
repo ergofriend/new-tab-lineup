@@ -5,12 +5,13 @@ function inBookmarks(event: KeyboardEvent) {
   return event.target instanceof Element && !!event.target.closest('#saved-section');
 }
 
+function isOverlayOpen() {
+  return !!document.querySelector('dialog[open], :popover-open');
+}
+
 function canDismiss(event: KeyboardEvent) {
   return (
-    event.key === 'Escape' &&
-    !event.defaultPrevented &&
-    !isComposing(event) &&
-    !document.querySelector('dialog[open]')
+    event.key === 'Escape' && !event.defaultPrevented && !isComposing(event) && !isOverlayOpen()
   );
 }
 
@@ -36,7 +37,7 @@ export function bindPageShortcuts({
     handleSearchShortcut(event, {
       searchInput,
       activeElement: document.activeElement,
-      isDialogOpen: !!document.querySelector('dialog[open]'),
+      isDialogOpen: isOverlayOpen(),
     });
   }
 

@@ -52,12 +52,13 @@ export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
     [query],
   );
 
-  function back() {
-    const step = steps[depth - 1];
-    if (!step) return;
+  function goToAncestor(index: number) {
+    // Each step holds the state of the parent we left at that level.
+    const step = steps[index];
+    if (!step || index >= depth) return;
     if (query) query.value = step.parentQuery ?? '';
     pending.current = { focus: true, childId: step.childId, scroll: step.parentScroll };
-    setSteps(steps.slice(0, depth - 1));
+    setSteps(steps.slice(0, index));
   }
 
   useLayoutEffect(() => {
@@ -84,7 +85,8 @@ export function useFolder(root: BookmarkRoot, expanded?: ExpandedView) {
     folders,
     folder,
     depth,
-    back,
+    back: () => goToAncestor(depth - 1),
+    goToAncestor,
     members: { id, list, entries, enter, returnTo: pending.current?.childId },
   };
 }

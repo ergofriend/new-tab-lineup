@@ -87,6 +87,12 @@ function seed({ api }: Demo) {
   if (params.has('floating')) {
     child.children = Array.from({ length: 16 }, (_, i) => link(700 + i));
   }
+  if (params.has('breadcrumbs')) {
+    child.title = '資料 京都';
+    child.children = [
+      folder('maps', '地図', [folder('routes', '路線図', [folder('bus', '市バス')])]),
+    ];
+  }
   if (params.has('names')) {
     root.title = '   ';
     root.children = [
@@ -857,6 +863,56 @@ for (const engine of engines) {
         },
       );
       await t.test(
+        'breadcrumbs restore the chosen ancestor and Escape dismisses the path menu first',
+        async () => {
+          await go('breadcrumbs&n=1284');
+          await page.locator('#heading-a').click();
+          const trail = page.getByRole('navigation', { name: 'フォルダーの場所' });
+          const current = trail.getByRole('heading');
+          const root = trail.getByRole('button', { name: '調査資料' });
+          const more = trail.getByRole('button', { name: 'フォルダーの場所を表示' });
+          const grid = page.locator('#members-expanded');
+          const input = page.locator('#folder-search');
+          const last = page.locator('#expanded-child-child');
+          await expect(current).toHaveAttribute('aria-current', 'page');
+          await expect(trail.getByRole('button')).toHaveCount(0);
+          await input.fill('資料');
+          await grid.press('End');
+          await expect(last).toBeInViewport({ ratio: 0.98 });
+          const offset = await grid.evaluate((el) => el.scrollTop);
+          await last.press('Enter');
+          await input.fill('地図');
+          const maps = page.locator('#expanded-child-maps');
+          await maps.press('Enter');
+          await page.locator('#expanded-child-routes').press('Enter');
+          await expect(trail.getByRole('button')).toHaveText(['調査資料', '資料 京都', '地図']);
+          await page.locator('#expanded-child-bus').press('Enter');
+          await expect(current).toHaveText('市バス');
+          await page.setViewportSize({ width: 320, height: 640 });
+          await expect(root).toBeInViewport();
+          await expect(current).toBeInViewport();
+          await expect(trail.getByRole('button', { name: '路線図' })).toBeInViewport();
+          const kyoto = trail.getByRole('button', { name: '資料 京都' });
+          await more.press('Enter');
+          await page.keyboard.press('Tab');
+          await expect(kyoto).toBeFocused();
+          await page.keyboard.press('Escape');
+          await expect(kyoto).toBeHidden();
+          await expect(more).toBeFocused();
+          await more.click();
+          await kyoto.click();
+          await expect(current).toHaveText('資料 京都');
+          await expect(input).toHaveValue('地図');
+          await expect(maps).toBeFocused();
+          await page.setViewportSize({ width: 1440, height: 850 });
+          await maps.press('Enter');
+          await root.click();
+          await expect(input).toHaveValue('資料');
+          await expect(last).toBeFocused();
+          expect(await grid.evaluate((el) => el.scrollTop)).toBe(offset);
+        },
+      );
+      await t.test(
         'folder search stays local, respects IME and disabled URLs, and follows sync',
         async () => {
           await go('english&n=1284');
@@ -891,7 +947,10 @@ for (const engine of engines) {
           await expect(input).toHaveValue('京都');
           await input.press('Enter');
           await expect(grid.locator('.item-title')).toHaveText('資料 5000');
-          await page.locator('#back-expanded').click();
+          await view
+            .getByRole('navigation', { name: 'Folder path' })
+            .getByRole('button', { name: '調査資料' })
+            .click();
           await expect(input).toHaveValue('京都');
           await expect(page.locator('#expanded-child-child')).toBeFocused();
           await page.evaluate(() => {

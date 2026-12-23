@@ -834,7 +834,9 @@ for (const engine of engines) {
       await expandBus.press('Enter');
       await expect(page.locator('#heading-expanded')).toHaveText('市バス');
       await expect(page.locator('#members-expanded .saved-members-empty')).toBeVisible();
-      await page.locator('#back-expanded').click();
+      const trail = page.getByRole('navigation', { name: 'フォルダーの場所' });
+      await expect(trail.getByRole('button')).toHaveText(['京都の週末旅行', '交通とアクセス']);
+      await trail.getByRole('button', { name: '交通とアクセス' }).click();
       await expect(page.locator('#expanded-child-bus')).toBeFocused();
       await expect(page.locator('#members-expanded .expand-folder')).toHaveCount(0);
       await page.keyboard.press('Escape');
