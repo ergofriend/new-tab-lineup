@@ -3,6 +3,11 @@
   overflow: hidden;
 }
 
+/* Blur the stationary overview so the dialog can animate independently. */
+#newtab[inert] {
+  filter: blur(3px);
+}
+
 .folder-overlay {
   position: fixed;
   inset: 0;
@@ -12,7 +17,6 @@
   justify-content: center;
   padding: 4dvh var(--page-gutter);
   background: var(--backdrop);
-  backdrop-filter: blur(3px);
 }
 
 #expanded-folder {

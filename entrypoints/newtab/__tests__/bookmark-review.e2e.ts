@@ -427,7 +427,11 @@ for (const engine of engines) {
           const view = p.locator('#expanded-folder');
           await heading.click();
           await expect(view).toHaveCSS('transition-property', 'transform');
+          const overview = p.locator('#newtab');
+          await expect(overview).toHaveCSS('filter', 'blur(3px)');
+          await expect(p.locator('.folder-overlay')).toHaveCSS('backdrop-filter', 'none');
           await p.keyboard.press('Escape');
+          await expect(overview).toHaveCSS('filter', 'none');
           await heading.press('Enter');
           await expect(view).toHaveCSS('transition-duration', '0s');
         },
