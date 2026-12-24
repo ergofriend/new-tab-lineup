@@ -9,24 +9,28 @@
 }
 
 .folder-overlay {
+  /* Keep the dialog still when filtering or navigating hides the pager. */
+  --pager-space: 64px;
   position: fixed;
   inset: 0;
   z-index: var(--z-dropdown);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4dvh var(--page-gutter);
+  display: grid;
+  grid-template: minmax(8px, 1fr) auto minmax(var(--pager-space), 1fr) / minmax(0, 1fr);
+  justify-items: center;
+  padding-inline: var(--page-gutter);
   background: var(--backdrop);
 }
 
 #expanded-folder {
   --edge: 12px;
   --dialog-height: 448px;
+  position: relative;
+  grid-row: 2;
   container-type: inline-size;
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   width: min(768px, 100%);
-  height: min(var(--dialog-height), 100%);
+  height: min(var(--dialog-height), 100dvh - var(--pager-space) - 8px);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--elevation-dialog);
@@ -146,12 +150,6 @@
 .expanded-title .count {
   flex: none;
   white-space: nowrap;
-}
-
-.folder-page {
-  margin-inline-start: 8px;
-  padding-inline-start: 8px;
-  border-inline-start: 1px solid var(--border-strong);
 }
 
 .expanded-header .search-box {

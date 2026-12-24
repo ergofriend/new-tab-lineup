@@ -701,6 +701,8 @@ for (const engine of engines) {
   void test(name + ' switches between normal scrolling and page snapping across tabs', () =>
     withDemo(async (page) => {
       const list = page.locator('#members-expanded');
+      const pager = page.getByRole('navigation', { name: 'ページ切り替え' });
+      const dots = pager.getByRole('button');
       const top = () => list.evaluate((el) => el.scrollTop);
       await page.locator('#heading-many').press('Enter');
       const height = await list.evaluate((el) => el.clientHeight);
@@ -710,7 +712,8 @@ for (const engine of engines) {
       await expectSelection(other, 'folder-scroll', 'normal', '通常');
       await selectInDialog(other, 'folder-scroll', 'snap');
       await expect(list).toHaveAttribute('data-snap', '');
-      await expect(page.locator('.folder-page')).toContainText('1 / 3');
+      await expect(dots).toHaveCount(3);
+      await expect(dots.first()).toHaveAttribute('aria-current', 'page');
       await expect(page.locator('#members-many')).toHaveCSS('scroll-snap-type', 'none');
       await list.hover();
       await page.mouse.wheel(0, 100);
@@ -718,7 +721,7 @@ for (const engine of engines) {
       await expect(page.locator('#expanded-link-page-p30')).toBeInViewport({ ratio: 0.98 });
       await page.keyboard.press('PageDown');
       await expect.poll(top).toBe(2 * height);
-      await expect(page.locator('.folder-page')).toContainText('3 / 3');
+      await expect(dots.last()).toHaveAttribute('aria-current', 'page');
       await page.keyboard.press('PageUp');
       await expect.poll(top).toBe(height);
       await page.keyboard.press('Tab');
@@ -726,13 +729,17 @@ for (const engine of engines) {
       await page.keyboard.press('PageDown');
       await expect.poll(top).toBe(2 * height);
       await page.locator('#expanded-child-end').press('Enter');
-      await expect(page.locator('.folder-page')).toHaveCount(0);
+      await expect(pager).toHaveCount(0);
       await page.keyboard.press('ArrowLeft');
       await expect(page.locator('#expanded-child-end')).toBeFocused();
       await expect.poll(top).toBe(2 * height);
       await page.reload();
       await page.locator('#heading-many').press('Enter');
       await expect(list).toHaveAttribute('data-snap', '');
+      await dots.last().click();
+      await expect.poll(top).toBe(2 * height);
+      await dots.first().click();
+      await expect.poll(top).toBe(0);
       await page.locator('#expanded-link-page-p29').press('Tab');
       await expect(page.locator('#expanded-link-page-p30')).toBeFocused();
       await expect.poll(top).toBe(height);
@@ -740,7 +747,7 @@ for (const engine of engines) {
       await expect.poll(top).toBe(0);
       await selectInDialog(other, 'folder-scroll', 'normal');
       await expect(list).not.toHaveAttribute('data-snap', '');
-      await expect(page.locator('.folder-page')).toHaveCount(0);
+      await expect(dots.first()).toHaveAttribute('aria-current', 'page');
       await expect(list).toHaveJSProperty('scrollTop', 0);
       await list.hover();
       await page.mouse.wheel(0, 100);

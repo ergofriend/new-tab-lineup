@@ -9,6 +9,7 @@
 @import './features/bookmarks/bookmark-card.css';
 @import './features/bookmarks/folder-actions.css';
 @import './features/bookmarks/expanded-folder.css';
+@import './features/bookmarks/folder-pager.css';
 @import './features/bookmarks/legacy-folders.css';
 @import './features/settings/settings.css';
 @import './features/notifications/notifications.css';

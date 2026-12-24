@@ -2,7 +2,7 @@ import { useSignal, type ReadonlySignal } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { flushSync } from 'preact/compat';
 import { useLayoutEffect } from 'preact/hooks';
-import { firstInRow, gridCell, type FolderGrid } from './folder-grid';
+import { firstInRow, gridCell, pageCount, type FolderGrid } from './folder-grid';
 
 function columnCount(width: number) {
   if (width >= 768) return 3;
@@ -18,16 +18,23 @@ function visibleFocus(list: HTMLElement, grid: FolderGrid, firstRow: number) {
   return row >= firstRow && row < firstRow + grid.rows ? index : undefined;
 }
 
-export function turnPage(list: HTMLElement, direction: number) {
+function currentPage(list: HTMLElement) {
+  return list.clientHeight ? Math.round(list.scrollTop / list.clientHeight) + 1 : 1;
+}
+
+export function goToPage(list: HTMLElement, page: number, keyboard = false) {
   const height = list.clientHeight;
-  if (!height) return;
-  const page = Math.round(list.scrollTop / height);
-  const top = (page + direction) * height;
-  if (Math.abs(list.scrollTop - top) < 1) return;
-  list.scrollTo({
-    top,
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-  });
+  const top = (page - 1) * height;
+  const distance = Math.abs(list.scrollTop - top);
+  if (!height || distance < 1) return;
+  // Animate adjacent pages only. A direct jump can skip virtualized pages.
+  const instant =
+    keyboard || distance > height * 1.5 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  list.scrollTo({ top, behavior: instant ? 'instant' : 'smooth' });
+}
+
+export function turnPage(list: HTMLElement, direction: number) {
+  goToPage(list, currentPage(list) + direction);
 }
 
 // Small wheel steps can snap back to the same page. Group trackpad momentum
@@ -87,7 +94,7 @@ export function useFolderGrid(
         previous.anchor = firstInRow(Math.ceil(top / previous.step), grid.peek());
         previous.top = top;
       }
-      if (snap && el.clientHeight) page.value = Math.round(top / el.clientHeight) + 1;
+      page.value = currentPage(el);
     };
     const resize = () => {
       const height = step();
@@ -145,9 +152,5 @@ export function useFolderGrid(
       observer.disconnect();
     };
   }, [list, folderId, length, showUrls, snap, grid, page]);
-  const pages = Math.ceil(length / (grid.value.rows * grid.value.columns));
-  return {
-    grid: grid.value,
-    page: snap && pages > 1 ? { current: Math.min(page.value, pages), pages } : undefined,
-  };
+  return { grid: grid.value, page, pages: pageCount(length, grid.value) };
 }

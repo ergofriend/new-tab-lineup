@@ -6,6 +6,7 @@ import { isFolder, type BookmarkNode, type BookmarkFolder } from '@/shared/brows
 import { lazy } from '@/shared/scheduling';
 import { formatHost, isNavigableUrl } from '@/shared/urls';
 import type { OpenEntry } from '../../ui/actions';
+import { isInView } from '../../ui/dom';
 import { Favicon } from '../../ui/favicon';
 import { folderName, messages } from '../../ui/language';
 import { watchList } from '../../ui/scroll-shadows';
@@ -161,13 +162,13 @@ function jump(event: TargetedKeyboardEvent<HTMLUListElement>) {
   )
     return;
   const list = event.currentTarget;
-  if (event.key === 'Tab' && list.hasAttribute('data-snap') && list.scrollTop > 0) {
+  if (event.key === 'Tab' && list.hasAttribute('data-columns') && list.scrollTop > 0) {
     // The first mounted item can be many pages above the page we just chose.
-    const page = Math.round(list.scrollTop / list.clientHeight);
-    const first = list.querySelector<HTMLElement>(`[data-page="${page}"] :is(button, a[href])`);
-    if (first) {
+    for (const item of list.querySelectorAll<HTMLElement>('button, a[href]')) {
+      if (!isInView(item, 'full')) continue;
       event.preventDefault();
-      first.focus({ preventScroll: true });
+      item.focus({ preventScroll: true });
+      break;
     }
     return;
   }
@@ -233,7 +234,6 @@ export function MemberList({
         class="item-row"
         aria-posinset={grid || indexes ? index + 1 : undefined}
         aria-setsize={grid || indexes ? entries.length : undefined}
-        data-page={page}
         data-page-start={cell?.pageStart ? '' : undefined}
         data-column={cell && cell.column + 1}
         style={cell ? { gridColumn: cell.column + 1 + ' / span 1', '--row': cell.row } : spacer}

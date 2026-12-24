@@ -876,6 +876,61 @@ for (const engine of engines) {
           await expect(heading).toBeFocused();
         }
       });
+      await t.test(
+        'normal scrolling keeps a full last page and tracks the nearest dot',
+        async () => {
+          await using p = await open();
+          await go('n=63', 1440, 800, p);
+          await p.locator('#heading-a').click();
+          const view = await boundingBox(p.locator('#expanded-folder'));
+          const list = p.locator('#members-expanded');
+          const pager = p.getByRole('navigation', { name: 'ページ切り替え' });
+          const dots = pager.getByRole('button');
+          await expect(dots).toHaveCount(3);
+          expect((await boundingBox(pager)).y).toBeGreaterThan(view.y + view.height);
+          const height = await list.evaluate((el) => el.clientHeight);
+          await expect(list).toHaveJSProperty('scrollHeight', 3 * height);
+          await dots.last().click();
+          await expect(list).toHaveJSProperty('scrollTop', 2 * height);
+          await expect(dots.last()).toHaveAttribute('aria-current', 'page');
+          await expect(p.locator('#expanded-link-page-l60')).toBeInViewport({ ratio: 0.98 });
+          await expect(p.locator('#expanded-link-page-l59')).not.toBeInViewport();
+          await list.press('Tab');
+          await expect(p.locator('#expanded-link-page-l60')).toBeFocused();
+          await expect(list).toHaveJSProperty('scrollTop', 2 * height);
+          await list.evaluate((el) => (el.scrollTop = el.clientHeight * 1.25));
+          await expect(dots.nth(1)).toHaveAttribute('aria-current', 'page');
+          await expect(list).toHaveJSProperty('scrollTop', 1.25 * height);
+          await dots.nth(1).press('Enter');
+          await expect(list).toHaveJSProperty('scrollTop', height);
+          await p.locator('#folder-search').fill('京都');
+          await expect(pager).toHaveCount(0);
+          expect(await boundingBox(p.locator('#expanded-folder'))).toEqual(view);
+          await p.locator('#folder-search').clear();
+          await expect(dots.first()).toHaveAttribute('aria-current', 'page');
+        },
+      );
+      await t.test('six or more pages use previous and next buttons', async () => {
+        await using p = await open();
+        await go('n=150&english', 1440, 800, p);
+        await p.locator('#heading-a').click();
+        const pager = p.getByRole('navigation', { name: 'Folder pages' });
+        const previous = pager.getByRole('button', { name: 'Previous page' });
+        const next = pager.getByRole('button', { name: 'Next page' });
+        await expect(previous).toBeDisabled();
+        await next.click();
+        await expect(pager.getByRole('status')).toHaveText('Page 2 of 6');
+        await p.locator('#members-expanded').press('End');
+        await expect(next).toBeDisabled();
+        await previous.press('Enter');
+        await expect(pager.getByRole('status')).toHaveText('Page 5 of 6');
+        await p.locator('#folder-search').fill('example.org');
+        await expect(pager.getByRole('button')).toHaveCount(5);
+        await expect(pager.getByRole('button', { name: 'Page 1 of 5' })).toHaveAttribute(
+          'aria-current',
+          'page',
+        );
+      });
       await t.test('snapped virtual pages keep keyboard focus in view after a jump', async () => {
         await using p = await open();
         await go('n=1284', 1440, 800, p);

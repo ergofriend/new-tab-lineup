@@ -11,6 +11,7 @@ import { BookmarkIcon } from './bookmark-icon';
 import { MemberList, openBookmark, type FolderEntry } from './bookmark-members';
 import { BulkControls, type BulkOpen } from './bulk-open';
 import { FolderActions } from './folder-actions';
+import { FolderPager } from './folder-pager';
 import { useFolder } from './use-folder';
 import { turnPage, useFolderGrid } from './use-folder-grid';
 
@@ -34,11 +35,9 @@ function FolderPath({
   folders,
   goToAncestor,
   count,
-  page,
   wide,
 }: Pick<ReturnType<typeof useFolder>, 'folders' | 'goToAncestor'> & {
   count: number;
-  page: ReturnType<typeof useFolderGrid>['page'];
   wide: boolean;
 }) {
   const text = messages.value.bookmarks;
@@ -97,16 +96,6 @@ function FolderPath({
           </h1>
           <span class="count" role="status">
             {text.itemCount(count)}
-            {page && (
-              <span class="folder-page">
-                <span aria-hidden="true">
-                  {page.current}
-                  {' / '}
-                  {page.pages}
-                </span>
-                <span class="sr-only">{text.page(page.current, page.pages)}</span>
-              </span>
-            )}
           </span>
         </li>
       </ol>
@@ -148,13 +137,13 @@ export function ExpandedFolder({
   const text = messages.value;
   const value = query.value;
   const matches = useMemo(() => filterFolder(entries, value), [value, entries, text]);
-  const { grid, page } = useFolderGrid(list, folder.id, matches.length, showUrls, snap);
+  const { grid, page, pages } = useFolderGrid(list, folder.id, matches.length, showUrls, snap);
 
   useLayoutEffect(() => {
     // Moving focus into the view also recovers when sync removes the focused item.
     if (document.activeElement === document.body || document.activeElement?.closest('[inert]'))
       overview.current?.focus({ preventScroll: true });
-  }, [entries, grid.columns]);
+  }, [entries, grid.columns, pages]);
 
   return (
     <div
@@ -180,7 +169,8 @@ export function ExpandedFolder({
           if (event.target === input.current || event.currentTarget.querySelector(':popover-open'))
             return;
           if (
-            page &&
+            snap &&
+            pages > 1 &&
             list.current &&
             turn &&
             !event.ctrlKey &&
@@ -203,7 +193,6 @@ export function ExpandedFolder({
             folders={folders}
             goToAncestor={goToAncestor}
             count={matches.length}
-            page={page}
             wide={grid.columns === 3}
           />
           <label class="search-box">
@@ -259,6 +248,7 @@ export function ExpandedFolder({
           </button>
           <BulkControls bulk={bulk} />
         </header>
+        <FolderPager list={list} page={page} pages={pages} />
         <MemberList
           key={folder.id}
           {...members}

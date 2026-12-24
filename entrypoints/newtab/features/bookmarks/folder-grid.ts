@@ -5,11 +5,13 @@ export interface FolderGrid {
   snap: boolean;
 }
 
-export function gridRows(length: number, { rows, columns, snap }: FolderGrid) {
-  const size = rows * columns;
-  const rest = length % size;
-  const tail = snap && rest ? rows : Math.min(rows, rest);
-  return Math.floor(length / size) * rows + tail;
+export function pageCount(length: number, { rows, columns }: FolderGrid) {
+  return Math.ceil(length / (rows * columns));
+}
+
+export function gridRows(length: number, grid: FolderGrid) {
+  // Even the last page can scroll all the way to the top of the list.
+  return pageCount(length, grid) * grid.rows;
 }
 
 export function firstInRow(row: number, { rows, columns }: FolderGrid) {

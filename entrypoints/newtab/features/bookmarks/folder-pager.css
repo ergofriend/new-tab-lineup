@@ -1,0 +1,77 @@
+.folder-pager {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  padding: 2px 5px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: var(--surface-elevated);
+  box-shadow: var(--elevation-popover);
+}
+
+#expanded-folder .folder-pager button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: transparent;
+  touch-action: manipulation;
+}
+
+/* Extend the click area vertically without enlarging the pill. */
+.folder-pager button::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.page-dot::after {
+  content: '';
+  width: 6px;
+  border-block: 3px solid currentColor;
+  border-radius: 999px;
+}
+
+.page-dot[aria-current]::after {
+  width: 16px;
+  color: var(--text);
+}
+
+.page-fraction {
+  min-width: calc(2 * var(--digits) + 18px);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.page-fraction b {
+  color: var(--text);
+}
+
+#expanded-folder .folder-pager button[aria-disabled] {
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  #expanded-folder .folder-pager button:not([aria-disabled]):hover {
+    color: var(--text);
+    background: var(--row-highlight);
+  }
+}
+
+@media (pointer: coarse) {
+  #expanded-folder .folder-pager button {
+    width: 44px;
+    height: 40px;
+  }
+}
