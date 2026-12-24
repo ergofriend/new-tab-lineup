@@ -732,6 +732,7 @@ for (const engine of engines) {
       await selectInDialog(other, 'folder-scroll', 'normal');
       await expect(list).not.toHaveAttribute('data-snap', '');
       await expect(page.locator('.folder-page')).toHaveCount(0);
+      await expect(list).toHaveJSProperty('scrollTop', 0);
       await list.hover();
       await page.mouse.wheel(0, 100);
       await expect.poll(top).toBeGreaterThan(0);

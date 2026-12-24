@@ -94,7 +94,7 @@ export function useFolderGrid(
       const rows = Math.max(1, Math.floor(el.clientHeight / height));
       const columns = columnCount(el.offsetWidth);
       const old = grid.peek();
-      const reflow = old.rows !== rows || old.columns !== columns || old.snap !== snap;
+      const reflow = old.rows !== rows || old.columns !== columns;
       // A pending End jump may already have been clamped to the new scroll range.
       const top = el.scrollTop;
       const max = maxScroll();
@@ -105,13 +105,14 @@ export function useFolderGrid(
       if (height === previous.step && (top > previous.top || max === previous.max))
         rememberScroll();
       const focus = visibleFocus(el, old, Math.round(previous.top / previous.step));
-      if (reflow)
+      if (reflow || old.snap !== snap)
         flushSync(() => {
           grid.value = { rows, columns, snap };
         });
       previous.max = maxScroll();
+      // Turning snapping off keeps the visible rows exactly where they are.
       if (atEnd && focus === undefined) el.scrollTop = previous.max;
-      else if (reflow || height !== previous.step) {
+      else if (reflow || height !== previous.step || (snap && !old.snap)) {
         const { row } = gridCell(focus ?? previous.anchor, grid.peek());
         el.scrollTop = (snap ? row - (row % rows) : row) * height;
       }
