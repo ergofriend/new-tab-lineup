@@ -13,4 +13,13 @@ Search open tabs, recently closed tabs, bookmarks, and history from a new tab. A
 
 Searches stay in your browser. Deleting a previously saved folder is permanent and leaves browser bookmarks untouched.
 
-[User guide](docs/usage.md) · [日本語ガイド](docs/usage.ja.md) · [Privacy](docs/PRIVACY_POLICY.md) · [Development](docs/development.md) · [Releases](docs/RELEASE.md)
+## For users
+
+- [User guide (English)](docs/usage.md)
+- [ユーザーガイド（日本語）](docs/usage.ja.md)
+- [Privacy policy](docs/PRIVACY_POLICY.md)
+
+## For developers
+
+- [Development guide](docs/development.md)
+- [Release guide](docs/RELEASE.md)
