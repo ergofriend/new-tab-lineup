@@ -180,6 +180,7 @@
 .expanded-members {
   --divider: linear-gradient(var(--border), var(--border));
   position: relative;
+  isolation: isolate;
   overflow-anchor: none;
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
@@ -236,13 +237,20 @@
 
 /* The line belongs to the next page, so it scrolls with the first item. */
 .expanded-members > [data-page-start]:not(:first-child)::before {
+  --divider-gap: 6px;
   content: '';
   position: absolute;
+  z-index: -1;
   inset-inline-start: 0;
-  top: -1px;
+  top: calc(-1px - var(--divider-gap));
+  box-sizing: content-box;
   width: calc(100% * var(--columns));
   height: 1px;
-  background: var(--border);
+  /* The padding masks only the column lines, behind hover and focus. */
+  padding-block: var(--divider-gap);
+  background:
+    var(--divider) content-box,
+    var(--surface);
   pointer-events: none;
 }
 

@@ -648,13 +648,37 @@ for (const engine of engines) {
       expect(start.y - first.y).toBe(height);
       const rule = await boundary.evaluate((el) => {
         const line = getComputedStyle(el, '::before');
-        return { width: parseFloat(line.width), height: line.height, color: line.backgroundColor };
+        return { width: parseFloat(line.width), height: line.height, image: line.backgroundImage };
       });
       expect(rule.width).toBeCloseTo(start.width * 3, 0);
       expect(rule.height).toBe('1px');
-      await expect(page.locator('.expanded-header')).toHaveCSS('border-bottom-color', rule.color);
+      const border = await page
+        .locator('.expanded-header')
+        .evaluate((el) => getComputedStyle(el).borderBottomColor);
+      expect(rule.image).toContain(border);
       await list.evaluate((el) => (el.scrollTop = el.clientHeight / 2));
-      expect((await boundingBox(boundary)).y).toBe(start.y - height / 2);
+      const { x, y, width } = await boundingBox(boundary);
+      expect(y).toBe(start.y - height / 2);
+      // Sample the first column gap. The vertical line must stop on both sides of the rule.
+      const clip = { x: Math.round(x + width) - 8, y: Math.round(y) - 10, width: 16, height: 19 };
+      const png = await page.screenshot({ clip });
+      const strokes = await page.evaluate(
+        async (bytes) => {
+          const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+          const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+          ctx.drawImage(image, 0, 0);
+          const pixels = (offset: number) =>
+            new Uint32Array(ctx.getImageData(0, offset, image.width, 1).data.buffer);
+          const background = pixels(0)[0];
+          return Array.from({ length: image.height }, (_, offset) => {
+            const line = pixels(offset);
+            if (line.some((color) => color !== line[0])) return '|';
+            return line[0] === background ? ' ' : '-';
+          }).join('');
+        },
+        [...png],
+      );
+      expect(strokes).toContain('|      -      |');
       await expect(row(9)).toBeInViewport();
       await expect(row(30)).toBeInViewport();
       await page.locator('#folder-search').fill('example.org/6');
