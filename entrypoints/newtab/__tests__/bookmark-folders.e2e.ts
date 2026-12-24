@@ -571,22 +571,25 @@ for (const engine of engines) {
   );
 
   void test(
-    name + ' animates pointer navigation from the visible width unless motion is reduced',
+    name + ' keeps the dialog, search, menu and close button still during folder transitions',
     () =>
       withDemo(async (page) => {
         await page.locator('#heading-many').press('Enter');
         const view = page.locator('#expanded-folder');
-        const surface = view.locator('.expanded-surface');
         const list = page.locator('#members-expanded');
         const search = page.locator('#folder-search');
         const child = page.locator('#expanded-child-end');
         const parent = page.locator('#back-expanded');
-        const width = async () => (await boundingBox(surface)).width;
-        const still = async () => {
-          for (const part of [surface, list])
-            expect(await part.evaluate((el) => el.getAnimations().length)).toBe(0);
-        };
-        // Stop on a real intermediate frame whenever navigation replaces the list.
+        const controls = [
+          view,
+          search,
+          page.locator('#actions-expanded'),
+          view.locator('.expanded-close'),
+        ];
+        const layout = () => Promise.all(controls.map(boundingBox));
+        const initial = await layout();
+        const moving = () => list.evaluate((el) => el.getAnimations().length > 0);
+        // Inspect an intermediate frame before even a short transition can finish.
         await view.evaluate((el) => {
           new MutationObserver(() => {
             for (const animation of el.getAnimations({ subtree: true })) {
@@ -597,34 +600,28 @@ for (const engine of engines) {
           }).observe(el, { childList: true });
         });
         await search.fill('End');
-        const wide = await width();
         await child.click();
         await expect(parent).toBeFocused();
-        const narrow = await width();
-        await still();
+        await expect(list).toHaveCSS('background-image', 'none');
+        expect(await moving()).toBe(false);
+        expect(await layout()).toEqual(initial);
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await parent.press('Enter');
         await expect(child).toBeFocused();
-        await still();
+        expect(await moving()).toBe(false);
 
         await child.click();
         await expect(parent).toBeFocused();
-        const midway = await width();
-        expect(midway).toBeGreaterThan(narrow);
-        expect(midway).toBeLessThan(wide);
-        expect((await boundingBox(list)).width).toBeCloseTo(narrow, 1);
+        expect(await moving()).toBe(true);
+        expect(await layout()).toEqual(initial);
         await parent.click();
         await expect(child).toBeFocused();
         await expect(search).toHaveValue('End');
-        expect(await width()).toBeGreaterThan(midway);
-        await surface.evaluate((el) => {
-          el.getAnimations()[0].currentTime = 0;
-        });
-        expect(await width()).toBeCloseTo(midway, 1);
+        expect(await moving()).toBe(true);
+        expect(await layout()).toEqual(initial);
         await child.press('Enter');
         await expect(parent).toBeFocused();
-        await still();
-        expect(await width()).toBe(narrow);
+        expect(await moving()).toBe(false);
       }),
   );
 

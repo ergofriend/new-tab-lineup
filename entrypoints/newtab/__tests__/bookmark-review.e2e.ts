@@ -828,13 +828,12 @@ for (const engine of engines) {
           await expect(page.locator('#link-page-l1283')).toBeFocused();
         },
       );
-      await t.test('folder navigation and filtering keep the dialog height stable', async () => {
+      await t.test('three fixed columns have faint dividers unless empty', async () => {
         await go('n=14', 1600, 1000);
         const heading = page.locator('#heading-a');
         const view = page.locator('#expanded-folder');
         const grid = page.locator('#members-expanded');
         const search = page.locator('#folder-search');
-        const cards = await boundingBox(page.locator('#saved-list'));
         for (const urls of [false, true]) {
           if (urls) {
             await page.locator('#open-settings').click();
@@ -843,9 +842,9 @@ for (const engine of engines) {
           }
           await heading.click();
           const bounds = await boundingBox(view);
-          expect(bounds.width).toBeLessThan(cards.width);
+          expect(bounds.width).toBe(768);
           expect(bounds.height).toBe(488);
-          await expect(grid).toHaveAttribute('data-columns', '2');
+          await expect(grid).toHaveAttribute('data-columns', '3');
           const row = grid.locator('.item-row').first();
           const original = page.locator('#members-a .item-row').first();
           const height = (await boundingBox(original)).height;
@@ -854,10 +853,16 @@ for (const engine of engines) {
             height + (await grid.evaluate((el) => parseFloat(getComputedStyle(el).rowGap)));
           expect((await boundingBox(grid)).height % step).toBe(0);
           await expect(row.locator('.item-url')).toBeVisible({ visible: urls });
-          await expect(grid).toHaveCSS('background-image', /gradient/);
+          const border = await view
+            .locator('.expanded-header')
+            .evaluate((el) => getComputedStyle(el).borderBottomColor);
+          const dividers = await grid.evaluate((el) => getComputedStyle(el).backgroundImage);
+          expect(dividers.match(/linear-gradient/g)).toHaveLength(2);
+          expect(dividers).toContain(border);
           const field = await boundingBox(search);
           await search.fill('京都');
           await expect(grid.locator('.item-row')).toHaveCount(1);
+          await expect(grid).toHaveCSS('background-image', dividers);
           expect(await boundingBox(view)).toEqual(bounds);
           await search.fill('missing');
           expect(await boundingBox(search)).toEqual(field);
@@ -867,11 +872,10 @@ for (const engine of engines) {
           await search.fill('');
           expect(await boundingBox(view)).toEqual(bounds);
           await page.locator('#expanded-child-child').click();
-          await expect(grid).toHaveAttribute('data-columns', '1');
-          const childBounds = await boundingBox(view);
-          expect(childBounds.width).toBeLessThan(bounds.width);
-          expect(childBounds).toMatchObject({ y: bounds.y, height: bounds.height });
-          await expect(grid).toHaveCSS('background-image', 'none');
+          await expect(grid.locator('.item-row')).toHaveCount(1);
+          await expect(grid).toHaveAttribute('data-columns', '3');
+          await expect(grid).toHaveCSS('background-image', dividers);
+          expect(await boundingBox(view)).toEqual(bounds);
           await page.mouse.click(5, 5);
           await expect(heading).toBeFocused();
         }
@@ -955,7 +959,7 @@ for (const engine of engines) {
           const view = page.locator('#expanded-folder');
           const bounds = await boundingBox(view);
           expect(bounds.height).toBe(488);
-          expect(bounds.width).toBe(2 * bounds.height);
+          expect(bounds.width).toBe(768);
           expect(bounds.x + bounds.width / 2).toBeCloseTo(cards.x + cards.width / 2);
           const overview = page.getByRole('button', { name: '一覧に戻る' });
           await expect(overview).toBeFocused();
@@ -983,6 +987,7 @@ for (const engine of engines) {
           const checkReflow = async (anchor: Locator) => {
             for (const [width, height, columns] of [
               [1440, 800, 3],
+              [900, 800, 3],
               [800, 800, 2],
               [320, 800, 1],
               [568, 320, 1],
@@ -1008,7 +1013,7 @@ for (const engine of engines) {
           const offset = await grid.evaluate((el) => el.scrollTop);
           await last.press('Enter');
           await expect(page.locator('#back-expanded')).toBeFocused();
-          expect(await boundingBox(view)).toMatchObject({ y: bounds.y, height: bounds.height });
+          expect(await boundingBox(view)).toEqual(bounds);
           await page.keyboard.press('ArrowLeft');
           await expect(last).toBeFocused();
           expect(await grid.evaluate((el) => el.scrollTop)).toBe(offset);

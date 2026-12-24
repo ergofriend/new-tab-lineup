@@ -1,4 +1,4 @@
-import { signal, useSignal, type ReadonlySignal } from '@preact/signals';
+import { useSignal, type ReadonlySignal } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { flushSync } from 'preact/compat';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
@@ -14,10 +14,9 @@ import { BulkControls, type BulkOpen } from './bulk-open';
 import { FolderActions } from './folder-actions';
 import { useFolder } from './use-folder';
 
-function columnCount(items: number) {
-  if (items > 20 && window.innerWidth >= 1040) return 3;
-  if (items > 6 && window.innerWidth > 700) return 2;
-  return 1;
+function columnCount(width: number) {
+  if (width >= 768) return 3;
+  return width >= 640 ? 2 : 1;
 }
 
 // Start from the card or row without stretching the text.
@@ -121,18 +120,18 @@ interface Props {
 
 export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk, close }: Props) {
   const query = useSignal('');
-  const { folders, folder, depth, back, goToAncestor, getPath, members, surface } = useFolder(
-    root,
-    { path, query },
-  );
+  const { folders, folder, depth, back, goToAncestor, getPath, members } = useFolder(root, {
+    path,
+    query,
+  });
   const { entries, list } = members;
   const overview = useRef<HTMLButtonElement>(null);
   const pressedOutside = useRef(false);
   const text = messages.value;
   const value = query.value;
   const matches = useMemo(() => filterFolder(entries, value), [value, entries, text]);
-  // Base the width on the folder so filtering keeps the controls in place.
-  const columns = useMemo(() => signal(columnCount(entries.length)), [entries.length]);
+  // Only a narrower dialog changes the grid, regardless of the folder or filter.
+  const columns = useSignal(3);
 
   useLayoutEffect(() => {
     // Moving focus into the view also recovers when sync removes the focused item.
@@ -153,7 +152,7 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
       previous.top = grid.scrollTop;
     };
     const resize = () => {
-      const next = columnCount(entries.length);
+      const next = columnCount(grid.offsetWidth);
       const reflow = next !== columns.peek();
       const max = maxScroll();
       if (rowHeight() === previous.row && max === previous.max) rememberScroll();
@@ -185,7 +184,7 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
       grid.removeEventListener('scroll', rememberScroll);
       window.removeEventListener('resize', resize);
     };
-  }, [columns, list, folder.id, entries.length, matches.length, showUrls]);
+  }, [columns, list, folder.id, matches.length, showUrls]);
 
   return (
     <div
@@ -213,7 +212,6 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
           }
         }}
       >
-        <div class="expanded-surface" ref={surface} />
         <header class="expanded-header">
           <FolderPath
             folders={folders}

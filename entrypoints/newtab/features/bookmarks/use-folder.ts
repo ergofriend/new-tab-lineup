@@ -9,7 +9,6 @@ import {
 import { revealFocus } from '../../ui/dom';
 import { folderName } from '../../ui/language';
 import type { FolderEntry } from './bookmark-members';
-import { animateFolder, visibleWidth } from './folder-motion';
 
 interface Step {
   childId: string;
@@ -26,7 +25,7 @@ interface Destination {
   childId?: string;
   scroll: number;
   focus: boolean;
-  fromWidth?: number;
+  animate?: boolean;
 }
 
 export function folderEntries(folder: BookmarkFolder) {
@@ -49,7 +48,6 @@ function folderContents(root: BookmarkRoot, steps: readonly Step[]) {
 }
 
 export function useFolder(root: BookmarkRoot, { path, query }: ExpandedView) {
-  const surface = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [steps, setSteps] = useState<readonly Step[]>(() =>
     path.slice(1).map((childId) => ({ childId, parentScroll: 0, parentQuery: '' })),
@@ -64,9 +62,8 @@ export function useFolder(root: BookmarkRoot, { path, query }: ExpandedView) {
     (childId: string, event?: MouseEvent) => {
       const parentScroll = list.current?.scrollTop ?? 0;
       const parentQuery = query.peek();
-      const fromWidth = visibleWidth(surface.current, event);
       query.value = '';
-      pending.current = { focus: true, scroll: 0, fromWidth };
+      pending.current = { focus: true, scroll: 0, animate: !!event?.detail };
       setSteps((previous) => [...previous, { childId, parentScroll, parentQuery }]);
     },
     [query],
@@ -76,9 +73,13 @@ export function useFolder(root: BookmarkRoot, { path, query }: ExpandedView) {
     // Each step holds the state of the parent we left at that level.
     const step = steps[index];
     if (!step || index >= depth) return;
-    const fromWidth = visibleWidth(surface.current, event);
     query.value = step.parentQuery;
-    pending.current = { focus: true, childId: step.childId, scroll: step.parentScroll, fromWidth };
+    pending.current = {
+      focus: true,
+      childId: step.childId,
+      scroll: step.parentScroll,
+      animate: !!event?.detail,
+    };
     setSteps(steps.slice(0, index));
   }
 
@@ -98,12 +99,15 @@ export function useFolder(root: BookmarkRoot, { path, query }: ExpandedView) {
     const target = next.childId ? 'expanded-child-' + next.childId : 'back-expanded';
     const focus = document.getElementById(target) ?? document.getElementById('heading-expanded');
     if (focus) revealFocus(focus);
-    if (!next.fromWidth || !surface.current) return undefined;
-    return animateFolder(surface.current, members, next.fromWidth, !!next.childId);
+    if (!next.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const slide = members.animate(
+      [{ opacity: 0.22, translate: next.childId ? '-12px' : '12px' }, {}],
+      { duration: 150, easing: 'ease-out' },
+    );
+    return () => slide.cancel();
   }, [depth, steps, query]);
 
   return {
-    surface,
     folders,
     folder,
     depth,

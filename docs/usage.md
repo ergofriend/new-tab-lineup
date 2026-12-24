@@ -11,7 +11,7 @@ Type part of a title or URL. In the search box, use the up and down arrows to se
 Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
 
 - Click a card heading or empty space in the card to expand that folder. Click anywhere on a subfolder row to open that subfolder directly. With a heading or subfolder focused, press Enter or Space.
-- The dialog keeps the same height as you browse and search. Larger folders use up to three columns at the same row size as the cards. Scroll inside the dialog to see more items.
+- The dialog stays the same size as you browse and search. At its full width of 768 px, it uses three columns even for a single bookmark. Narrow windows use one or two columns. Scroll inside the dialog to see more items.
 - Select **×**, click outside the dialog, or press Escape to return to your place in the original card.
 - Select a subfolder in the dialog to go deeper. The path ends with the current folder in bold. Select a folder in the path to jump back to it, or open **…** to see intermediate folders. The left arrow key goes up one level when you're outside the search field.
 - Hover over a folder name or focus the card heading to see the full path. You can also select **…** on the right of a card or beside the search field in the expanded view.

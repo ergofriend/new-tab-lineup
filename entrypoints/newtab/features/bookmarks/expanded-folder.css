@@ -23,27 +23,16 @@
   --edge: 12px;
   --dialog-height: 448px;
   container-type: inline-size;
-  position: relative;
-  isolation: isolate;
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-  width: 100%;
-  max-width: clamp(480px, 384px * var(--columns), 2 * var(--dialog-height));
+  width: min(768px, 100%);
   height: min(var(--dialog-height), 100%);
   border-radius: 12px;
-}
-
-/* Only the surface scales when moving between folders. */
-.expanded-surface {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
   background: var(--surface);
   box-shadow: var(--elevation-dialog);
 }
 
-/* Room for one more row on wide screens, even when browsing between column counts. */
+/* Room for one more row on wide screens. */
 @media (width >= 1040px) {
   #expanded-folder {
     --dialog-height: 488px;
@@ -63,7 +52,7 @@
 
 .expanded-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(216px, 28cqi, 312px) auto auto;
+  grid-template-columns: minmax(0, 1fr) 216px auto auto;
   align-items: center;
   gap: 6px;
   margin: 0 var(--edge);
@@ -182,7 +171,7 @@
 
 /* Draw the dividers across the scrollport, independent of the mounted rows. */
 .expanded-members {
-  --divider: linear-gradient(var(--border-strong), var(--border-strong));
+  --divider: linear-gradient(var(--border), var(--border));
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   align-items: end;
