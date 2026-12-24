@@ -149,6 +149,7 @@ for (const engine of engines) {
     ['theme', 'dark'],
     ['ui-language', 'en'],
     ['saved-limit', '3'],
+    ['folder-scroll', 'snap'],
   ] as const) {
     void test(name + ' keeps the applied ' + selection[0] + ' when saving fails', () =>
       withDemo(async (page) => {
@@ -166,6 +167,7 @@ for (const engine of engines) {
         await expectSelection(page, 'theme', 'system', 'システムに合わせる');
         await expectSelection(page, 'ui-language', 'ja', '日本語');
         await expectSelection(page, 'saved-limit', '5', '5行');
+        await expectSelection(page, 'folder-scroll', 'normal', '通常');
         await expect(page.locator('#saved-list')).toHaveCSS('--visible-rows', '5');
       }),
     );
@@ -623,6 +625,94 @@ for (const engine of engines) {
         await expect(parent).toBeFocused();
         expect(await moving()).toBe(false);
       }),
+  );
+
+  void test(name + ' shows a moving divider only between pages of an expanded folder', () =>
+    withDemo(async (page) => {
+      await page.locator('#heading-many').press('Enter');
+      const list = page.locator('#members-expanded');
+      const row = (index: number) => page.locator('#expanded-link-page-p' + index);
+      const first = await boundingBox(row(0));
+      expect((await boundingBox(row(2))).x).toBe(first.x);
+      expect((await boundingBox(row(10))).y).toBe(first.y);
+      const boundary = list.locator('[data-page-start]').nth(1);
+      await expect(list).toHaveCSS('scroll-snap-type', 'none');
+      expect(
+        await list
+          .locator('[data-page-start]')
+          .first()
+          .evaluate((el) => getComputedStyle(el, '::before').content),
+      ).toBe('none');
+      const start = await boundingBox(boundary);
+      const height = await list.evaluate((el) => el.clientHeight);
+      expect(start.y - first.y).toBe(height);
+      const rule = await boundary.evaluate((el) => {
+        const line = getComputedStyle(el, '::before');
+        return { width: parseFloat(line.width), height: line.height, color: line.backgroundColor };
+      });
+      expect(rule.width).toBeCloseTo(start.width * 3, 0);
+      expect(rule.height).toBe('1px');
+      await expect(page.locator('.expanded-header')).toHaveCSS('border-bottom-color', rule.color);
+      await list.evaluate((el) => (el.scrollTop = el.clientHeight / 2));
+      expect((await boundingBox(boundary)).y).toBe(start.y - height / 2);
+      await expect(row(9)).toBeInViewport();
+      await expect(row(30)).toBeInViewport();
+      await page.locator('#folder-search').fill('example.org/6');
+      await expect(list.locator('[data-page-start]')).toHaveCount(1);
+      await expect(list.locator('.item-row')).toHaveCount(11);
+      await page.locator('#folder-search').fill('missing');
+      await expect(list.locator('[data-page-start]')).toHaveCount(0);
+    }),
+  );
+
+  void test(name + ' switches between normal scrolling and page snapping across tabs', () =>
+    withDemo(async (page) => {
+      const list = page.locator('#members-expanded');
+      const top = () => list.evaluate((el) => el.scrollTop);
+      await page.locator('#heading-many').press('Enter');
+      const height = await list.evaluate((el) => el.clientHeight);
+      await using other = await page.context().newPage();
+      await other.goto('http://localhost/newtab.html');
+      await other.locator('#open-settings').click();
+      await expectSelection(other, 'folder-scroll', 'normal', '通常');
+      await selectInDialog(other, 'folder-scroll', 'snap');
+      await expect(list).toHaveAttribute('data-snap', '');
+      await expect(page.locator('.folder-page')).toContainText('1 / 3');
+      await expect(page.locator('#members-many')).toHaveCSS('scroll-snap-type', 'none');
+      await list.hover();
+      await page.mouse.wheel(0, 100);
+      await expect.poll(top).toBe(height);
+      await expect(page.locator('#expanded-link-page-p30')).toBeInViewport({ ratio: 0.98 });
+      await page.keyboard.press('PageDown');
+      await expect.poll(top).toBe(2 * height);
+      await expect(page.locator('.folder-page')).toContainText('3 / 3');
+      await page.keyboard.press('PageUp');
+      await expect.poll(top).toBe(height);
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#expanded-link-page-p30')).toBeFocused();
+      await page.keyboard.press('PageDown');
+      await expect.poll(top).toBe(2 * height);
+      await page.locator('#expanded-child-end').press('Enter');
+      await expect(page.locator('.folder-page')).toHaveCount(0);
+      await page.keyboard.press('ArrowLeft');
+      await expect(page.locator('#expanded-child-end')).toBeFocused();
+      await expect.poll(top).toBe(2 * height);
+      await page.reload();
+      await page.locator('#heading-many').press('Enter');
+      await expect(list).toHaveAttribute('data-snap', '');
+      await page.locator('#expanded-link-page-p29').press('Tab');
+      await expect(page.locator('#expanded-link-page-p30')).toBeFocused();
+      await expect.poll(top).toBe(height);
+      await page.keyboard.press('Shift+Tab');
+      await expect.poll(top).toBe(0);
+      await selectInDialog(other, 'folder-scroll', 'normal');
+      await expect(list).not.toHaveAttribute('data-snap', '');
+      await expect(page.locator('.folder-page')).toHaveCount(0);
+      await list.hover();
+      await page.mouse.wheel(0, 100);
+      await expect.poll(top).toBeGreaterThan(0);
+      expect(await top()).toBeLessThan(height);
+    }),
   );
 
   void test(name + ' dismisses the nested URL preview together with the expanded view', () =>

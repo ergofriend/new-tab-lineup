@@ -145,6 +145,13 @@
 
 .expanded-title .count {
   flex: none;
+  white-space: nowrap;
+}
+
+.folder-page {
+  margin-inline-start: 8px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--border-strong);
 }
 
 .expanded-header .search-box {
@@ -172,6 +179,8 @@
 /* Draw the dividers across the scrollport, independent of the mounted rows. */
 .expanded-members {
   --divider: linear-gradient(var(--border), var(--border));
+  position: relative;
+  overflow-anchor: none;
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   align-items: end;
@@ -183,7 +192,7 @@
   /* Leave equal margins and show only complete rows at the top of the list. */
   align-self: center;
   height: round(down, 100% - 16px, var(--row-step));
-  min-height: min(100%, var(--row-height));
+  min-height: min(100%, var(--row-step));
   padding-inline: var(--edge) calc(var(--edge) - 12px);
   background-origin: content-box;
   background-size: 1px 100%;
@@ -202,14 +211,48 @@
     calc(200% / 3) 0;
 }
 
-.expanded-members[data-columns='3'] .item-row:not(:nth-child(3n + 1)),
-.expanded-members[data-columns='2'] .item-row:nth-child(even) {
+/* One spacer supplies the full height without creating a CSS track per virtual row. */
+.expanded-members:has(> .item-row)::after {
+  content: '';
+  grid-column: 1 / -1;
+  height: calc(var(--grid-rows) * var(--row-step));
+  pointer-events: none;
+}
+
+.expanded-members > .item-row {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--row) * var(--row-step));
+}
+
+.expanded-members .item-row:not([data-column='1']) {
   padding-inline-start: 8px;
 }
 
-.expanded-members[data-columns='3'] .item-row:not(:nth-child(3n)),
-.expanded-members[data-columns='2'] .item-row:nth-child(odd) {
+.expanded-members[data-columns='3'] .item-row:not([data-column='3']),
+.expanded-members[data-columns='2'] .item-row[data-column='1'] {
   padding-inline-end: 8px;
+}
+
+/* The line belongs to the next page, so it scrolls with the first item. */
+.expanded-members > [data-page-start]:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: -1px;
+  width: calc(100% * var(--columns));
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+
+.expanded-members[data-snap] {
+  scroll-snap-type: y proximity;
+}
+
+.expanded-members[data-snap] > [data-page-start] {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .expanded-members:has(> .saved-members-empty) {

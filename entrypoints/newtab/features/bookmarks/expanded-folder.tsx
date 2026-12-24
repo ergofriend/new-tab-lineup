@@ -1,6 +1,5 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import type { RefObject } from 'preact';
-import { flushSync } from 'preact/compat';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { isFolder, type BookmarkRoot } from '@/shared/browser/bookmarks';
 import { matchesQuery, tokenizeQuery } from '@/shared/search';
@@ -13,11 +12,7 @@ import { MemberList, openBookmark, type FolderEntry } from './bookmark-members';
 import { BulkControls, type BulkOpen } from './bulk-open';
 import { FolderActions } from './folder-actions';
 import { useFolder } from './use-folder';
-
-function columnCount(width: number) {
-  if (width >= 768) return 3;
-  return width >= 640 ? 2 : 1;
-}
+import { turnPage, useFolderGrid } from './use-folder-grid';
 
 // Start from the card or row without stretching the text.
 function expandFrom({ x, y, width, height }: DOMRectReadOnly) {
@@ -39,9 +34,11 @@ function FolderPath({
   folders,
   goToAncestor,
   count,
+  page,
   wide,
 }: Pick<ReturnType<typeof useFolder>, 'folders' | 'goToAncestor'> & {
   count: number;
+  page: ReturnType<typeof useFolderGrid>['page'];
   wide: boolean;
 }) {
   const text = messages.value.bookmarks;
@@ -100,6 +97,16 @@ function FolderPath({
           </h1>
           <span class="count" role="status">
             {text.itemCount(count)}
+            {page && (
+              <span class="folder-page">
+                <span aria-hidden="true">
+                  {page.current}
+                  {' / '}
+                  {page.pages}
+                </span>
+                <span class="sr-only">{text.page(page.current, page.pages)}</span>
+              </span>
+            )}
           </span>
         </li>
       </ol>
@@ -113,12 +120,23 @@ interface Props {
   origin?: DOMRectReadOnly;
   input: RefObject<HTMLInputElement | null>;
   showUrls: ReadonlySignal<boolean>;
+  snap: boolean;
   open: OpenEntry;
   bulk: BulkOpen;
   close: () => void;
 }
 
-export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk, close }: Props) {
+export function ExpandedFolder({
+  root,
+  path,
+  origin,
+  input,
+  showUrls,
+  snap,
+  open,
+  bulk,
+  close,
+}: Props) {
   const query = useSignal('');
   const { folders, folder, depth, back, goToAncestor, getPath, members } = useFolder(root, {
     path,
@@ -130,61 +148,13 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
   const text = messages.value;
   const value = query.value;
   const matches = useMemo(() => filterFolder(entries, value), [value, entries, text]);
-  // Only a narrower dialog changes the grid, regardless of the folder or filter.
-  const columns = useSignal(3);
+  const { grid, page } = useFolderGrid(list, folder.id, matches.length, showUrls, snap);
 
   useLayoutEffect(() => {
     // Moving focus into the view also recovers when sync removes the focused item.
     if (document.activeElement === document.body || document.activeElement?.closest('[inert]'))
       overview.current?.focus({ preventScroll: true });
-  }, [entries, columns.value]);
-
-  useLayoutEffect(() => {
-    const grid = list.current;
-    if (!grid) return undefined;
-    const style = getComputedStyle(grid);
-    const rowHeight = () =>
-      parseFloat(style.getPropertyValue('--row-height')) + parseFloat(style.rowGap);
-    const maxScroll = () => grid.scrollHeight - grid.clientHeight;
-    // Media queries can change the viewport before the resize event fires.
-    const previous = { row: rowHeight(), max: maxScroll(), top: grid.scrollTop };
-    const rememberScroll = () => {
-      previous.top = grid.scrollTop;
-    };
-    const resize = () => {
-      const next = columnCount(grid.offsetWidth);
-      const reflow = next !== columns.peek();
-      const max = maxScroll();
-      if (rowHeight() === previous.row && max === previous.max) rememberScroll();
-      const first = Math.ceil(previous.top / previous.row) * columns.peek();
-      // Resize can precede the scroll event from End. A taller viewport may
-      // already have clamped that jump to the new, shorter scroll range.
-      const top = grid.scrollTop;
-      const atEnd =
-        (previous.top > 0 && previous.top >= previous.max - 1) ||
-        (top > previous.top && top >= Math.min(previous.max, max) - 1);
-      if (reflow) {
-        flushSync(() => {
-          columns.value = next;
-        });
-      }
-      const row = rowHeight();
-      previous.max = maxScroll();
-      // Keep the last item in view at the end, otherwise anchor the first full row.
-      if (atEnd) grid.scrollTop = previous.max;
-      else if (reflow || row !== previous.row) grid.scrollTop = Math.floor(first / next) * row;
-      previous.row = row;
-      rememberScroll();
-    };
-    grid.addEventListener('scroll', rememberScroll);
-    window.addEventListener('resize', resize);
-    const unsubscribe = showUrls.subscribe(resize);
-    return () => {
-      unsubscribe();
-      grid.removeEventListener('scroll', rememberScroll);
-      window.removeEventListener('resize', resize);
-    };
-  }, [columns, list, folder.id, matches.length, showUrls]);
+  }, [entries, grid.columns]);
 
   return (
     <div
@@ -201,12 +171,28 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
         role="dialog"
         aria-modal="true"
         class={origin && 'from-card'}
-        style={{ '--columns': columns.value, '--from': origin && expandFrom(origin) }}
+        style={{ '--columns': grid.columns, '--from': origin && expandFrom(origin) }}
         aria-labelledby="heading-expanded"
         onKeyDown={(event) => {
+          const turn = event.key === 'PageDown' || event.key === 'PageUp';
+          if (!turn && event.key !== 'ArrowLeft') return;
           if (event.defaultPrevented || isComposing(event)) return;
-          if (depth && event.key === 'ArrowLeft' && event.target !== input.current) {
-            if (event.currentTarget.querySelector(':popover-open')) return;
+          if (event.target === input.current || event.currentTarget.querySelector(':popover-open'))
+            return;
+          if (
+            page &&
+            list.current &&
+            turn &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            !event.shiftKey
+          ) {
+            event.preventDefault();
+            list.current.focus({ preventScroll: true });
+            turnPage(list.current, event.key === 'PageDown' ? 1 : -1);
+          }
+          if (depth && event.key === 'ArrowLeft') {
             event.preventDefault();
             back();
           }
@@ -217,7 +203,8 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
             folders={folders}
             goToAncestor={goToAncestor}
             count={matches.length}
-            wide={columns.value === 3}
+            page={page}
+            wide={grid.columns === 3}
           />
           <label class="search-box">
             <SearchIcon />
@@ -275,7 +262,7 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
         <MemberList
           key={folder.id}
           {...members}
-          columns={columns.value}
+          grid={grid}
           showUrls={showUrls.value}
           entries={matches}
           empty={value.trim() ? text.results.empty : text.bookmarks.empty}

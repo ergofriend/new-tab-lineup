@@ -103,7 +103,7 @@ for (const engine of engines) {
                 explanation: rect('#scroll-help').width,
                 gap: rect('#theme-label').top - rect('#ui-language').bottom,
                 fieldGap: rect('#theme').top - rect('#ui-language').bottom,
-                helpGap: rect('#rows-help').top - rect('#saved-limit').bottom,
+                helpGap: rect('#folder-scroll-help').top - rect('#folder-scroll').bottom,
                 usable: fields.every(
                   (el) =>
                     el.getBoundingClientRect().height >= 44 && el.scrollWidth <= el.clientWidth,

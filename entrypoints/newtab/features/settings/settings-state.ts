@@ -10,16 +10,19 @@ import { displayLanguage, messages, setLanguage } from '../../ui/language';
 import { loadPageLimit, onPageLimitChanged, savePageLimit, type PageLimit } from './page-limit';
 
 export const topSiteLimits = [5, 12, 25, 50, 100];
+export type FolderScroll = 'normal' | 'snap';
 type SwitchId = 'show-open-tabs' | 'card-scroll' | 'show-urls';
 
 export interface Settings {
   theme: ReadonlySignal<Theme>;
   limit: ReadonlySignal<PageLimit>;
+  folderScroll: ReadonlySignal<FolderScroll>;
   topLimit: ReadonlySignal<number>;
   switches: Record<SwitchId, ReadonlySignal<boolean>>;
   chooseLanguage: (value: Language) => void;
   chooseTheme: (value: Theme) => void;
   chooseLimit: (value: PageLimit) => void;
+  chooseFolderScroll: (value: FolderScroll) => void;
   chooseTopLimit: (value: number) => boolean;
   toggle: (id: SwitchId, enabled: boolean) => boolean;
 }
@@ -91,6 +94,13 @@ export function createSettings(showStatus: Notices['showStatus']): Settings {
     });
   }
 
+  const folderScrollKey = storagePrefix + 'folder-scroll';
+  const folderScroll = signal<FolderScroll>('normal');
+  watchSetting(folderScrollKey, () => {
+    const saved = readSetting(folderScrollKey, folderScroll.peek());
+    folderScroll.value = saved === 'snap' ? 'snap' : 'normal';
+  });
+
   const languageKey = storagePrefix + 'language';
   const theme = signal<Theme>('system');
   const switches = {
@@ -129,6 +139,10 @@ export function createSettings(showStatus: Notices['showStatus']): Settings {
 
   return {
     ...bindPageLimit(settingsFailed),
+    folderScroll,
+    chooseFolderScroll(value) {
+      if (saveSetting(folderScrollKey, value)) folderScroll.value = value;
+    },
     topLimit,
     theme,
     switches,

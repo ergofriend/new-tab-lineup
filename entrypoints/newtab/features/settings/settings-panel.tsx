@@ -152,13 +152,23 @@ export function SettingsPanel({ settings: options }: { settings: Settings }) {
           <SettingMenu
             id="saved-limit"
             label={labels.folderRows}
-            describedBy="rows-help"
             selection={options.limit}
             choose={options.chooseLimit}
             choices={([3, 5, 10] as const).map((n) => [n, labels.rows(n)])}
+          />
+          <SettingMenu
+            id="folder-scroll"
+            label={labels.folderScroll}
+            describedBy="folder-scroll-help"
+            selection={options.folderScroll}
+            choose={options.chooseFolderScroll}
+            choices={[
+              ['normal', labels.normalScroll],
+              ['snap', labels.snapScroll],
+            ]}
             wrapTab
           />
-          <p id="rows-help">{labels.rowsHelp}</p>
+          <p id="folder-scroll-help">{labels.folderScrollHelp}</p>
         </section>
       </dialog>
     </>

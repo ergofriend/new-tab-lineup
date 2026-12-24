@@ -880,6 +880,30 @@ for (const engine of engines) {
           await expect(heading).toBeFocused();
         }
       });
+      await t.test('snapped virtual pages keep keyboard focus in view after a jump', async () => {
+        await using p = await open();
+        await go('n=1284', 1440, 800, p);
+        await changeSetting(p, 'folder-scroll', 'snap');
+        await p.locator('#heading-a').press('Enter');
+        const list = p.locator('#members-expanded');
+        await list.press('End');
+        await expect(p.locator('#expanded-child-child')).toBeInViewport();
+        // A scrollbar drag can land on a page that has no mounted rows yet.
+        await list.evaluate((el) => (el.scrollTop = 20 * el.clientHeight));
+        const first = p.locator('#expanded-link-page-l600');
+        await expect(first).toBeInViewport({ ratio: 0.98 });
+        expect(await list.locator('li').count()).toBeLessThan(90);
+        await p.keyboard.press('Tab');
+        await expect(first).toBeFocused();
+        const last = p.locator('#expanded-link-page-l629');
+        await last.focus();
+        await p.setViewportSize({ width: 754, height: 667 });
+        await expect(list).toHaveAttribute('data-columns', '2');
+        await expect(last).toBeFocused();
+        await expect(last).toBeInViewport({ ratio: 0.98 });
+        await p.locator('#folder-search').fill('example.org/12');
+        await expect(list).toHaveJSProperty('scrollTop', 0);
+      });
       await t.test('changing URL visibility keeps the virtual row in place', async () => {
         await go('n=1284', 1320, 675);
         await page.locator('#heading-a').click();

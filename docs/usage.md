@@ -11,7 +11,7 @@ Type part of a title or URL. In the search box, use the up and down arrows to se
 Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
 
 - Click a card heading or empty space in the card to expand that folder. Click anywhere on a subfolder row to open that subfolder directly. With a heading or subfolder focused, press Enter or Space.
-- The dialog stays the same size as you browse and search. At its full width of 768 px, it uses three columns even for a single bookmark. Narrow windows use one or two columns. Scroll inside the dialog to see more items.
+- The dialog stays the same size as you browse and search. At its full width of 768 px, it uses three columns even for a single bookmark. Narrow windows use one or two columns. Read down each column from left to right. A horizontal line marks the start of each new page.
 - Select **×**, click outside the dialog, or press Escape to return to your place in the original card.
 - Select a subfolder in the dialog to go deeper. The path ends with the current folder in bold. Select a folder in the path to jump back to it, or open **…** to see intermediate folders. The left arrow key goes up one level when you're outside the search field.
 - Hover over a folder name or focus the card heading to see the full path. You can also select **…** on the right of a card or beside the search field in the expanded view.
@@ -35,7 +35,8 @@ If the browser blocks a local file, select **Copy URL** in the notification to c
 - **Display language** switches all open New Tab Lineup pages between Japanese and English. Address bar suggestions follow the browser language.
 - **Theme** applies to all New Tab Lineup tabs in this browser profile. Choose Light, Dark, or Use system setting (the default).
 - **Show URLs** displays addresses under page titles on the overview and in expanded folders. Hover to preview a hidden or truncated URL. Bookmarks on the top bar and keyboard focus always show the full URL. Press Escape to dismiss the preview.
-- Folder cards show 3, 5 (default), or 10 rows. Previous settings of 0 and All display 5 and 10 rows respectively.
+- **Expanded folder scrolling** defaults to **Normal** for continuous scrolling. Choose **Snap to page** to move one screen at a time. The page number appears beside the item count when there is more than one page. Use the mouse wheel or Page Up and Page Down. The number of items per page depends on the window size and whether URLs are visible.
+- **Rows per folder card** sets the overview cards to 3, 5 (default), or 10 rows. Previous settings of 0 and All display 5 and 10 rows respectively.
 
 ## Previously saved folders
 

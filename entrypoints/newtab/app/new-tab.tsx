@@ -81,6 +81,7 @@ export function NewTab({ page }: { page: Page }) {
           origin={expanded.origin}
           input={bookmarks.folderSearch}
           showUrls={settings.switches['show-urls']}
+          snap={settings.folderScroll.value === 'snap'}
           bulk={bookmarks.bulk}
           open={openSavedEntry}
           close={() => {

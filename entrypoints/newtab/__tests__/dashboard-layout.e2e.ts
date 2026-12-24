@@ -321,6 +321,10 @@ for (const engine of engines) {
             await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
             await capture('dark-menu');
             await page.keyboard.press('Tab');
+            await expect(page.locator('#folder-scroll')).toBeFocused();
+            await page.keyboard.press('Enter');
+            await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+            await page.keyboard.press('Tab');
             await expect(page.locator('#close-settings')).toBeFocused();
             await page.setViewportSize({ width: 320, height: 760 });
             await selectByKeyboard(page.locator('#ui-language'), 'Home');

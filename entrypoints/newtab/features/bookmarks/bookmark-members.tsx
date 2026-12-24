@@ -11,6 +11,7 @@ import { folderName, messages } from '../../ui/language';
 import { watchList } from '../../ui/scroll-shadows';
 import { isComposing } from '../../ui/shortcuts';
 import { BookmarkIcon } from './bookmark-icon';
+import { gridCell, gridRows, visibleEntries, type FolderGrid } from './folder-grid';
 import type { watchRows } from './virtual-rows';
 
 type LinkNode = BookmarkNode & { url: string };
@@ -109,10 +110,9 @@ const loadRows = lazy(async () => {
 function useRows(
   list: RefObject<HTMLUListElement | null>,
   length: number,
-  columns: number,
+  count: number,
   showUrls?: boolean,
 ) {
-  const count = Math.ceil(length / columns);
   const adapter = length > inlineLimit ? virtualRows.value : null;
   const visible = useSignal<readonly number[]>();
   // A URL setting change can alter the row count without resizing the dialog.
@@ -150,23 +150,6 @@ function keyboardRows(entries: readonly FolderEntry[], active?: string) {
   return pinned;
 }
 
-// Keep whole grid rows mounted so CSS auto-placement and native Tab order agree.
-function rowIndexes(
-  visible: readonly number[],
-  pinned: readonly number[],
-  perRow: number,
-  length: number,
-) {
-  const rows = new Set(visible);
-  for (const index of pinned) rows.add(Math.floor(index / perRow));
-  const sorted = [...rows].toSorted((a, b) => a - b);
-  if (perRow === 1) return sorted;
-  return sorted.flatMap((row) => {
-    const start = row * perRow;
-    return Array.from({ length: Math.min(perRow, length - start) }, (_, i) => start + i);
-  });
-}
-
 function jump(event: TargetedKeyboardEvent<HTMLUListElement>) {
   if (
     event.target !== event.currentTarget ||
@@ -177,9 +160,19 @@ function jump(event: TargetedKeyboardEvent<HTMLUListElement>) {
     event.shiftKey
   )
     return;
+  const list = event.currentTarget;
+  if (event.key === 'Tab' && list.hasAttribute('data-snap') && list.scrollTop > 0) {
+    // The first mounted item can be many pages above the page we just chose.
+    const page = Math.round(list.scrollTop / list.clientHeight);
+    const first = list.querySelector<HTMLElement>(`[data-page="${page}"] :is(button, a[href])`);
+    if (first) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (event.key !== 'Home' && event.key !== 'End') return;
   event.preventDefault();
-  const list = event.currentTarget;
   // Chromium can apply the last scrollbar drag after keydown, before the next frame.
   const toStart = event.key === 'Home';
   requestAnimationFrame(() => {
@@ -196,7 +189,7 @@ interface MembersProps extends Actions {
 }
 
 interface ListProps extends MembersProps {
-  columns?: number;
+  grid?: FolderGrid;
   showUrls?: boolean;
   empty?: string;
   scrolling?: boolean;
@@ -210,15 +203,15 @@ export function MemberList({
   open,
   enter,
   returnTo,
-  columns,
+  grid,
   showUrls,
   empty,
   scrolling,
   onScroll,
 }: ListProps) {
-  const perRow = columns ?? 1;
-  const prefix = columns ? 'expanded-' : '';
-  const { visible, busy } = useRows(list, entries.length, perRow, showUrls);
+  const count = grid ? gridRows(entries.length, grid) : entries.length;
+  const prefix = grid ? 'expanded-' : '';
+  const { visible, busy } = useRows(list, entries.length, count, showUrls);
   const focused = useSignal(returnTo);
   const virtual = visible !== null;
   const active = virtual ? focused.value : undefined;
@@ -226,20 +219,30 @@ export function MemberList({
     () => (virtual ? keyboardRows(entries, active) : []),
     [virtual, active, entries],
   );
-  const indexes = visible ? rowIndexes(visible, pinned, perRow, entries.length) : null;
+  const indexes = visible ? visibleEntries(visible, pinned, entries.length, grid) : null;
 
   function row(index: number, position: number) {
     const node = entries[index];
-    const skipped = indexes && position ? (index - indexes[position - 1] - 1) / perRow : 0;
+    const cell = grid && gridCell(index, grid);
+    const page = cell && grid?.snap ? Math.floor(cell.row / grid.rows) : undefined;
+    const skipped = indexes && position ? index - indexes[position - 1] - 1 : 0;
+    const spacer = skipped ? { '--skipped': skipped } : undefined;
     return (
       <li
         key={node.id}
         class="item-row"
-        aria-posinset={indexes ? index + 1 : undefined}
-        aria-setsize={indexes ? entries.length : undefined}
-        style={skipped ? { '--skipped': skipped } : undefined}
+        aria-posinset={grid || indexes ? index + 1 : undefined}
+        aria-setsize={grid || indexes ? entries.length : undefined}
+        data-page={page}
+        data-page-start={cell?.pageStart ? '' : undefined}
+        data-column={cell && cell.column + 1}
+        style={cell ? { gridColumn: cell.column + 1 + ' / span 1', '--row': cell.row } : spacer}
         onFocusIn={() => {
           focused.value = node.id;
+          if (page !== undefined && list.current) {
+            // Tab can otherwise center an item between two pages.
+            list.current.scrollTop = page * list.current.clientHeight;
+          }
         }}
       >
         {isFolder(node) ? (
@@ -257,17 +260,18 @@ export function MemberList({
     );
   }
 
-  const listClass = columns ? 'expanded-members' : 'saved-members';
+  const listClass = grid ? 'expanded-members' : 'saved-members';
   return (
     <ul
       id={'members-' + id}
       class={'item-list ' + listClass + (scrolling ? ' scrolling' : '')}
-      data-columns={columns}
+      data-columns={grid?.columns}
+      data-snap={grid?.snap ? '' : undefined}
       tabIndex={0}
       ref={list}
       aria-labelledby={'heading-' + id}
       aria-busy={busy || undefined}
-      style={columns ? undefined : { '--item-count': String(entries.length) }}
+      style={grid ? { '--grid-rows': count } : { '--item-count': String(entries.length) }}
       onKeyDown={jump}
       onFocusOut={({ currentTarget, relatedTarget }) => {
         // Tab needs the next row to survive the blur of its neighbour.
