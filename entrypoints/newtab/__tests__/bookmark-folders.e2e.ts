@@ -660,7 +660,7 @@ for (const engine of engines) {
       const { x, y, width } = await boundingBox(boundary);
       expect(y).toBe(start.y - height / 2);
       // Sample the first column gap. The vertical line must stop on both sides of the rule.
-      const clip = { x: Math.round(x + width) - 8, y: Math.round(y) - 10, width: 16, height: 19 };
+      const clip = { x: Math.round(x + width) - 8, y: Math.round(y) - 14, width: 16, height: 27 };
       const png = await page.screenshot({ clip });
       const strokes = await page.evaluate(
         async (bytes) => {
@@ -678,7 +678,8 @@ for (const engine of engines) {
         },
         [...png],
       );
-      expect(strokes).toContain('|      -      |');
+      const gap = ' '.repeat(10);
+      expect(strokes).toContain(`|${gap}-${gap}|`);
       await expect(row(9)).toBeInViewport();
       await expect(row(30)).toBeInViewport();
       await page.locator('#folder-search').fill('example.org/6');

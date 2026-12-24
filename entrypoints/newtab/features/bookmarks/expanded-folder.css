@@ -237,7 +237,7 @@
 
 /* The line belongs to the next page, so it scrolls with the first item. */
 .expanded-members > [data-page-start]:not(:first-child)::before {
-  --divider-gap: 6px;
+  --divider-gap: 10px;
   content: '';
   position: absolute;
   z-index: -1;
