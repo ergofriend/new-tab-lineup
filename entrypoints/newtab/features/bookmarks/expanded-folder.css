@@ -23,12 +23,22 @@
   --edge: 12px;
   --dialog-height: 448px;
   container-type: inline-size;
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   width: 100%;
   max-width: clamp(480px, 384px * var(--columns), 2 * var(--dialog-height));
   height: min(var(--dialog-height), 100%);
   border-radius: 12px;
+}
+
+/* Only the surface scales when moving between folders. */
+.expanded-surface {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--surface);
   box-shadow: var(--elevation-dialog);
 }

@@ -57,7 +57,7 @@ function FolderPath({
         <button
           id={index === depth - 1 ? 'back-expanded' : undefined}
           title={label}
-          onClick={() => goToAncestor(index)}
+          onClick={(event) => goToAncestor(index, event)}
         >
           <bdi class="category-name">{label}</bdi>
         </button>
@@ -121,10 +121,10 @@ interface Props {
 
 export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk, close }: Props) {
   const query = useSignal('');
-  const { folders, folder, depth, back, goToAncestor, getPath, members } = useFolder(root, {
-    path,
-    query,
-  });
+  const { folders, folder, depth, back, goToAncestor, getPath, members, surface } = useFolder(
+    root,
+    { path, query },
+  );
   const { entries, list } = members;
   const overview = useRef<HTMLButtonElement>(null);
   const pressedOutside = useRef(false);
@@ -213,6 +213,7 @@ export function ExpandedFolder({ root, path, origin, input, showUrls, open, bulk
           }
         }}
       >
+        <div class="expanded-surface" ref={surface} />
         <header class="expanded-header">
           <FolderPath
             folders={folders}

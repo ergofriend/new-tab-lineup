@@ -570,6 +570,64 @@ for (const engine of engines) {
     }),
   );
 
+  void test(
+    name + ' animates pointer navigation from the visible width unless motion is reduced',
+    () =>
+      withDemo(async (page) => {
+        await page.locator('#heading-many').press('Enter');
+        const view = page.locator('#expanded-folder');
+        const surface = view.locator('.expanded-surface');
+        const list = page.locator('#members-expanded');
+        const search = page.locator('#folder-search');
+        const child = page.locator('#expanded-child-end');
+        const parent = page.locator('#back-expanded');
+        const width = async () => (await boundingBox(surface)).width;
+        const still = async () => {
+          for (const part of [surface, list])
+            expect(await part.evaluate((el) => el.getAnimations().length)).toBe(0);
+        };
+        // Stop on a real intermediate frame whenever navigation replaces the list.
+        await view.evaluate((el) => {
+          new MutationObserver(() => {
+            for (const animation of el.getAnimations({ subtree: true })) {
+              if (animation instanceof CSSTransition) continue;
+              animation.pause();
+              animation.currentTime = 50;
+            }
+          }).observe(el, { childList: true });
+        });
+        await search.fill('End');
+        const wide = await width();
+        await child.click();
+        await expect(parent).toBeFocused();
+        const narrow = await width();
+        await still();
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await parent.press('Enter');
+        await expect(child).toBeFocused();
+        await still();
+
+        await child.click();
+        await expect(parent).toBeFocused();
+        const midway = await width();
+        expect(midway).toBeGreaterThan(narrow);
+        expect(midway).toBeLessThan(wide);
+        expect((await boundingBox(list)).width).toBeCloseTo(narrow, 1);
+        await parent.click();
+        await expect(child).toBeFocused();
+        await expect(search).toHaveValue('End');
+        expect(await width()).toBeGreaterThan(midway);
+        await surface.evaluate((el) => {
+          el.getAnimations()[0].currentTime = 0;
+        });
+        expect(await width()).toBeCloseTo(midway, 1);
+        await child.press('Enter');
+        await expect(parent).toBeFocused();
+        await still();
+        expect(await width()).toBe(narrow);
+      }),
+  );
+
   void test(name + ' dismisses the nested URL preview together with the expanded view', () =>
     withDemo(async (page) => {
       const child = page.locator('#child-transport');
