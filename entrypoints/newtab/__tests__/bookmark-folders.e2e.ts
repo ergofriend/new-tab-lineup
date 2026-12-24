@@ -662,24 +662,32 @@ for (const engine of engines) {
       // Sample the first column gap. The vertical line must stop on both sides of the rule.
       const clip = { x: Math.round(x + width) - 8, y: Math.round(y) - 14, width: 16, height: 27 };
       const png = await page.screenshot({ clip });
-      const strokes = await page.evaluate(
+      const samples = await page.evaluate(
         async (bytes) => {
           const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
           const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
           ctx.drawImage(image, 0, 0);
-          const pixels = (offset: number) =>
-            new Uint32Array(ctx.getImageData(0, offset, image.width, 1).data.buffer);
-          const background = pixels(0)[0];
-          return Array.from({ length: image.height }, (_, offset) => {
-            const line = pixels(offset);
-            if (line.some((color) => color !== line[0])) return '|';
-            return line[0] === background ? ' ' : '-';
-          }).join('');
+          // Compare a single channel of the neutral lines in either theme.
+          return Array.from({ length: image.height }, (_row, offset) => {
+            const pixels = ctx.getImageData(0, offset, image.width, 1).data;
+            const red = pixels.filter((_, i) => i % 4 === 0);
+            return { color: red[0], contrast: Math.max(...red) - Math.min(...red) };
+          });
         },
         [...png],
       );
+      const surface = samples[0].color;
+      const strokes = samples
+        .map(({ color, contrast }) => {
+          if (contrast) return '|';
+          return color === surface ? ' ' : '-';
+        })
+        .join('');
       const gap = ' '.repeat(10);
       expect(strokes).toContain(`|${gap}-${gap}|`);
+      const ruleContrast = Math.abs(samples[strokes.indexOf('-')].color - surface);
+      expect(samples[0].contrast).toBeGreaterThan(0);
+      expect(samples[0].contrast).toBeLessThan(ruleContrast);
       await expect(row(9)).toBeInViewport();
       await expect(row(30)).toBeInViewport();
       await page.locator('#folder-search').fill('example.org/6');

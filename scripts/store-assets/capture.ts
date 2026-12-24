@@ -110,9 +110,6 @@ async function capture(browserType: BrowserType, store: 'chrome' | 'firefox', bu
           });
           await expect(page.locator('#closed-tabs-list .item-row').first()).not.toBeInViewport();
           await expect(page.locator('#closed-tabs-list .item-row').last()).not.toBeInViewport();
-          const panel = page.locator('.panel:has(#closed-tabs-list)');
-          await expect(panel).toHaveCSS('--top-strength', '1');
-          await expect(panel).toHaveCSS('--bottom-strength', '1');
           if (promo) {
             const frame = await screenshot(page);
             if (errors.length) throw new Error(errors.join('\n'));

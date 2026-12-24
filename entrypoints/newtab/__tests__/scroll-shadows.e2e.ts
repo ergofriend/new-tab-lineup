@@ -66,7 +66,7 @@ async function edges(list: Locator, top: boolean, bottom: boolean) {
 
 for (const engine of engines) {
   void test(
-    engine.name() + ' paints scroll shadows behind rows only on sides with more content',
+    engine.name() + ' shows scroll shadows only for overflow without a scrollbar gutter',
     async () => {
       const browser = await launch(engine, { ignoreDefaultArgs: ['--hide-scrollbars'] });
       try {
@@ -79,48 +79,54 @@ for (const engine of engines) {
         await page.goto('http://localhost/newtab.html');
         const folder = page.locator('#members-1');
         await expect(folder.locator('li')).toHaveCount(9);
+        const tabs = page.locator('#open-tabs-list');
+        const closed = page.locator('#closed-tabs-list');
+        const overlay = await tabs.evaluate(
+          (el) => Math.round(el.getBoundingClientRect().width) === el.clientWidth,
+        );
         for (const colorScheme of ['light', 'dark'] as const) {
           await page.emulateMedia({ colorScheme });
           await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
-          for (const list of [
-            page.locator('#open-tabs-list'),
-            page.locator('#closed-tabs-list'),
-            folder,
-          ]) {
+          for (const list of [tabs, closed, folder]) {
             await list.evaluate((el) => {
               el.scrollTop = 0;
             });
-            await edges(list, false, true);
+            await edges(list, false, overlay);
             await list.evaluate((el) => {
               el.scrollTop = 80;
             });
+            await edges(list, overlay, overlay);
+            // The OS scrollbar setting can change while the list stays scrolled.
+            await list.evaluate((el) => (el.style.scrollbarWidth = 'none'));
             await edges(list, true, true);
+            await list.evaluate((el) => el.style.removeProperty('scrollbar-width'));
+            await edges(list, overlay, overlay);
             await list.evaluate((el) => {
               el.scrollTop = el.scrollHeight;
             });
-            await edges(list, true, false);
+            await edges(list, overlay, false);
           }
           await edges(page.locator('#members-2'), false, false);
           await edges(page.locator('#top-sites-list'), false, false);
         }
         // The tab count can change while the page is in the background.
         await page.evaluate(async () => {
-          const tabs = window.browser.tabs;
-          const remaining = (await tabs.query()).slice(0, 5);
-          tabs.query = async () => remaining;
+          const api = window.browser.tabs;
+          const remaining = (await api.query()).slice(0, 5);
+          api.query = async () => remaining;
           document.dispatchEvent(new Event('visibilitychange'));
         });
         await expect(page.locator('#open-tabs-list .item-row')).toHaveCount(5);
-        await edges(page.locator('#open-tabs-list'), false, false);
+        await edges(tabs, false, false);
         await page.setViewportSize({ width: 960, height: 900 });
         const sitesList = page.locator('#top-sites-list');
         // The normal layout grows to fit top sites. Exercise a smaller scrollport, too.
         await sitesList.evaluate((el) => (el.style.maxHeight = '78px'));
-        await edges(sitesList, false, true);
+        await edges(sitesList, false, overlay);
         await sitesList.evaluate((el) => el.style.removeProperty('max-height'));
         await edges(sitesList, false, false);
         await page.locator('.folder-top').first().click();
-        await edges(folder, false, true);
+        await edges(folder, false, overlay);
         await folder.evaluate((el) => {
           el.scrollTop = 80;
         });
@@ -128,7 +134,7 @@ for (const engine of engines) {
         await expect(page.locator('#members-expanded li')).toHaveCount(8);
         await page.keyboard.press('Escape');
         await expect(folder.locator('.child-folder')).toBeFocused();
-        await edges(folder, true, true);
+        await edges(folder, overlay, overlay);
         await page.locator('#open-settings').click();
         await page.locator('#show-urls').check();
         await page.locator('#card-scroll').uncheck();
@@ -136,13 +142,13 @@ for (const engine of engines) {
         await page.locator('#close-settings').click();
         await expect(folder.locator('.item-url').first()).toBeVisible();
         await edges(folder, false, false);
-        await edges(page.locator('#closed-tabs-list'), false, false);
+        await edges(closed, false, false);
         await page.locator('#open-settings').click();
         await page.locator('#card-scroll').check();
         await selectInDialog(page, 'saved-limit', 3);
         await page.locator('#close-settings').click();
-        await edges(folder, false, true);
-        await edges(page.locator('#closed-tabs-list'), false, true);
+        await edges(folder, false, overlay);
+        await edges(closed, false, overlay);
         await page.evaluate(async () => {
           const tree = await window.browser.bookmarks.getTree();
           const target = tree[0].children[0].children.find((node) => node.children);

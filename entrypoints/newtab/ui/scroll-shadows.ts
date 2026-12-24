@@ -5,12 +5,13 @@ import { onNextFrame } from '@/shared/scheduling';
 const dirtyLists = new Set<Element>();
 function flushShadows() {
   const updates = Array.from(dirtyLists, (list) => {
+    const card = list.closest<HTMLElement>('.panel, .saved-folder');
+    // Neither list has side borders, so only a non-overlay scrollbar takes width.
+    if (list instanceof HTMLElement && list.offsetWidth > list.clientWidth) {
+      return { card, top: 0, bottom: 0 };
+    }
     const top = list.scrollTop;
-    return {
-      card: list.closest<HTMLElement>('.panel, .saved-folder'),
-      top,
-      bottom: list.scrollHeight - list.clientHeight - top,
-    };
+    return { card, top, bottom: list.scrollHeight - list.clientHeight - top };
   });
   dirtyLists.clear();
   for (const { card, top, bottom } of updates) {

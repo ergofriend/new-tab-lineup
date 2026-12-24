@@ -178,7 +178,8 @@
 
 /* Draw the dividers across the scrollport, independent of the mounted rows. */
 .expanded-members {
-  --divider: linear-gradient(var(--border), var(--border));
+  --column-color: color-mix(in srgb, var(--border) 65%, var(--surface));
+  --column-divider: linear-gradient(var(--column-color), var(--column-color));
   position: relative;
   isolation: isolate;
   overflow-anchor: none;
@@ -201,12 +202,12 @@
 }
 
 .expanded-members[data-columns='2']:has(> .item-row) {
-  background-image: var(--divider);
+  background-image: var(--column-divider);
   background-position: 50% 0;
 }
 
 .expanded-members[data-columns='3']:has(> .item-row) {
-  background-image: var(--divider), var(--divider);
+  background-image: var(--column-divider), var(--column-divider);
   background-position:
     calc(100% / 3) 0,
     calc(200% / 3) 0;
@@ -249,7 +250,7 @@
   /* The padding masks only the column lines, behind hover and focus. */
   padding-block: var(--divider-gap);
   background:
-    var(--divider) content-box,
+    linear-gradient(var(--border), var(--border)) content-box,
     var(--surface);
   pointer-events: none;
 }

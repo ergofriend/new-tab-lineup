@@ -853,12 +853,8 @@ for (const engine of engines) {
             height + (await grid.evaluate((el) => parseFloat(getComputedStyle(el).rowGap)));
           expect((await boundingBox(grid)).height % step).toBe(0);
           await expect(row.locator('.item-url')).toBeVisible({ visible: urls });
-          const border = await view
-            .locator('.expanded-header')
-            .evaluate((el) => getComputedStyle(el).borderBottomColor);
           const dividers = await grid.evaluate((el) => getComputedStyle(el).backgroundImage);
           expect(dividers.match(/linear-gradient/g)).toHaveLength(2);
-          expect(dividers).toContain(border);
           const field = await boundingBox(search);
           await search.fill('京都');
           await expect(grid.locator('.item-row')).toHaveCount(1);
