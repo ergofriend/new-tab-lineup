@@ -37,13 +37,20 @@
 .page-dot::after {
   content: '';
   width: 6px;
-  border-block: 3px solid currentColor;
+  height: 6px;
   border-radius: 999px;
+  background: currentColor;
 }
 
 .page-dot[aria-current]::after {
   width: 16px;
   color: var(--text);
+}
+
+@media (forced-colors: active) {
+  .page-dot::after {
+    background: ButtonText;
+  }
 }
 
 .page-fraction {

@@ -159,8 +159,13 @@
   border-radius: 8px;
 }
 
+.expanded-header .search-icon {
+  width: 14px;
+  height: 14px;
+}
+
 .expanded-header input {
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .expanded-header #bulk-progress {

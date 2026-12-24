@@ -33,7 +33,7 @@
 .search-icon {
   color: var(--text-muted);
   flex-shrink: 0;
-  margin-right: 10px;
+  margin-inline-end: 8px;
   pointer-events: none;
 }
 
@@ -41,11 +41,12 @@
   flex: 1;
   min-width: 0;
   height: 100%;
+  padding-inline: 0;
   border: none;
   outline: none;
   background: transparent;
   color: var(--text);
-  font-size: 15px;
+  font-size: 14px;
   font-family: inherit;
 }
 
