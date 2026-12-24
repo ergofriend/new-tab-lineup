@@ -15,7 +15,31 @@ declare const window: DemoWindow;
 
 const light = process.argv.includes('--light');
 const output = path.resolve(light ? '.output/store-light' : 'store-assets');
-const viewport = { width: 1440, height: 900 };
+const viewports = {
+  overview: { width: 1440, height: 900 },
+  expanded: { width: 1120, height: 700 },
+  promo: { width: 1210, height: 920 },
+};
+
+async function waitForFonts(page: Page, language: DemoOptions['language']) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  if (language !== 'ja') return;
+  // Firefox can report fonts.ready before it has found a Japanese fallback.
+  // These ideographs each occupy one em once the font is available.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const sample = '検索履歴';
+          const size = 32;
+          const context = document.createElement('canvas').getContext('2d')!;
+          context.font = size + 'px ' + getComputedStyle(document.body).fontFamily;
+          return context.measureText(sample).width / (sample.length * size);
+        }),
+      { message: 'Waiting for a Japanese font to render full-width characters' },
+    )
+    .toBeCloseTo(1, 1);
+}
 
 async function screenshot(page: Page, file?: string) {
   const icons = page.locator('img.favicon[src]:visible');
@@ -46,25 +70,75 @@ async function screenshot(page: Page, file?: string) {
   return previous;
 }
 
+async function showUrls(page: Page) {
+  await page.locator('#open-settings').click();
+  await page.locator('#show-urls').check();
+  await page.locator('#close-settings').click();
+}
+
+// Keep the middle card scrolled, with the first visible row aligned in either URL mode.
+async function alignClosedTabs(page: Page) {
+  await page.locator('#closed-tabs-list').evaluate((list) => {
+    const rows = list.querySelectorAll<HTMLElement>('.item-row');
+    list.scrollTop = rows[3].offsetTop - rows[0].offsetTop;
+  });
+}
+
+async function expandedFolder(page: Page, language: DemoOptions['language'], directory: string) {
+  await showUrls(page);
+  // Use all sample pages in a subfolder without changing the overview or search results.
+  await page.evaluate(
+    async (folder) => {
+      const tree = await window.browser.bookmarks.getTree();
+      const bar = tree[0].children[0];
+      const parent = bar.children.find(({ id }) => id === '2');
+      if (!parent?.children) throw new Error('Missing Engineering folder');
+      parent.children.unshift(folder);
+      document.dispatchEvent(new Event('visibilitychange'));
+    },
+    {
+      id: 'references',
+      title: language === 'ja' ? '参考資料' : 'References',
+      children: sites.map(([ja, en, url], i) => ({
+        id: 'ref-' + i,
+        title: language === 'ja' ? ja : en,
+        url,
+      })),
+    },
+  );
+  await page.locator('#child-references').click();
+  await page.mouse.move(0, 0);
+  await expect(page.locator('#members-expanded')).toHaveAttribute('data-columns', '3');
+  await expect(page.locator('#folder-search')).toBeInViewport();
+  const dots = page.locator('.folder-pager .page-dot');
+  await expect(dots).toHaveCount(2);
+  await expect(dots.first()).toHaveAttribute('aria-current', 'page');
+  await expect(dots.last()).toBeInViewport();
+  await screenshot(page, path.join(directory, '04-expanded-folder.png'));
+}
+
 async function capture(browserType: BrowserType, store: 'chrome' | 'firefox', build: string) {
   // Keep subpixel SVG rasterization consistent across Chromium captures on Windows.
   const browser = await browserType.launch(
     store === 'chrome' ? { args: ['--disable-gpu', '--num-raster-threads=1'] } : {},
   );
   try {
-    const scenes: { language: DemoOptions['language']; promo?: boolean }[] = [
-      { language: 'ja' },
-      { language: 'en' },
+    const scenes: { language: DemoOptions['language']; view: keyof typeof viewports }[] = [
+      { language: 'ja', view: 'overview' },
+      { language: 'en', view: 'overview' },
+      { language: 'ja', view: 'expanded' },
+      { language: 'en', view: 'expanded' },
     ];
-    if (!light && store === 'chrome') scenes.push({ language: 'en', promo: true });
+    if (!light && store === 'chrome') scenes.push({ language: 'en', view: 'promo' });
     await Promise.all(
-      scenes.map(async ({ language, promo }) => {
+      scenes.map(async ({ language, view }) => {
         const directory = path.join(output, store, language);
         await mkdir(directory, { recursive: true });
+        const viewport = viewports[view];
         const context = await browser.newContext({
-          viewport: promo ? { width: 1210, height: 920 } : viewport,
+          viewport,
           locale: language,
-          deviceScaleFactor: promo ? 2 : 8 / 9,
+          deviceScaleFactor: view === 'promo' ? 2 : 1280 / viewport.width,
           colorScheme: light ? 'light' : 'dark',
           serviceWorkers: 'block',
         });
@@ -100,17 +174,20 @@ async function capture(browserType: BrowserType, store: 'chrome' | 'firefox', bu
           await expect(page.locator('#top-sites-list .item-row')).toHaveCount(10);
           await expect(page.locator('.category-title')).toHaveCount(3);
           await expect(page.locator('html')).toHaveAttribute('lang', language);
-          await page.evaluate(() => document.fonts.ready.then(() => true));
+          await waitForFonts(page, language);
           await page.locator('#search-input').blur();
-          await page.locator('#closed-tabs-list').evaluate((list) => {
-            list.scrollTop = 100;
-          });
+          if (view === 'expanded') {
+            await expandedFolder(page, language, directory);
+            if (errors.length) throw new Error(errors.join('\n'));
+            return;
+          }
+          await alignClosedTabs(page);
           await expect(page.locator('#open-tabs-list .item-row').last()).toBeInViewport({
             ratio: 0.99,
           });
           await expect(page.locator('#closed-tabs-list .item-row').first()).not.toBeInViewport();
           await expect(page.locator('#closed-tabs-list .item-row').last()).not.toBeInViewport();
-          if (promo) {
+          if (view === 'promo') {
             const frame = await screenshot(page);
             if (errors.length) throw new Error(errors.join('\n'));
             await capturePromo(browser, frame.toString('base64'));
@@ -135,9 +212,8 @@ async function capture(browserType: BrowserType, store: 'chrome' | 'firefox', bu
             document.dispatchEvent(new Event('visibilitychange'));
           });
           await expect(page.locator('#top-sites-list .item-row')).toHaveCount(7);
-          await page.locator('#open-settings').click();
-          await page.locator('#show-urls').check();
-          await page.locator('#close-settings').click();
+          await showUrls(page);
+          await alignClosedTabs(page);
           await page.locator('#members-1').evaluate((el) => {
             el.scrollTop = el.scrollHeight;
           });

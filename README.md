@@ -7,9 +7,10 @@ Search open tabs, recently closed tabs, bookmarks, and history from a new tab. A
 ![New Tab Lineup in dark mode](docs/images/dashboard-dark.png)
 
 - Open bookmarks and frequently visited sites in one click.
-- Browse nested folders and open their direct links together.
+- Expand a folder, search within it, or jump between pages with the controls below it.
+- Browse subfolders and open the current folder's direct links together.
 - Choose a light, dark, or system theme and show or hide URLs.
 
 Searches stay in your browser. Deleting a previously saved folder is permanent and leaves browser bookmarks untouched.
 
-[User guide](docs/usage.md) · [Privacy](docs/PRIVACY_POLICY.md) · [Development](docs/development.md) · [Releases](docs/RELEASE.md)
+[User guide](docs/usage.md) · [日本語ガイド](docs/usage.ja.md) · [Privacy](docs/PRIVACY_POLICY.md) · [Development](docs/development.md) · [Releases](docs/RELEASE.md)

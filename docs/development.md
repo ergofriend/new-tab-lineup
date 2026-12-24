@@ -92,7 +92,7 @@ To reproduce a Firefox job, also set `NODE_OPTIONS="--test-reporter=tap --test-s
 
 ## Generate screenshots
 
-Use the Node.js version in `.node-version` and the pnpm version in `package.json`. Run both commands from the repository root.
+Use the Node.js version in `.node-version` and the pnpm version in `package.json`. Make sure a Japanese font such as Noto Sans CJK JP is installed. The capture script checks that Japanese characters render before saving the images. Run both commands from the repository root.
 
 ```sh
 pnpm install
@@ -101,15 +101,16 @@ pnpm screenshots
 
 The command installs Playwright browsers, regenerates the icons, builds both extensions and captures the UI with local sample data. The first browser download needs internet access. Each run overwrites the local images. Nothing is uploaded to GitHub or the stores. `pnpm store:images` runs the same command.
 
-The 12 dark-mode screenshots are in `store-assets/{chrome,firefox}/{en,ja}/`. Each directory has three 1280 × 800 PNGs.
+The 16 dark-mode screenshots are in `store-assets/{chrome,firefox}/{en,ja}/`. Each directory has four 1280 × 800 PNGs.
 
-| File               | Scene                                                 |
-| ------------------ | ----------------------------------------------------- |
-| `01-dashboard.png` | Dashboard with ten open tabs                          |
-| `02-search.png`    | Results for `Search` in English or `検索` in Japanese |
-| `03-folders.png`   | Three bookmark folders with the first scrolled        |
+| File                     | Scene                                                          |
+| ------------------------ | -------------------------------------------------------------- |
+| `01-dashboard.png`       | Dashboard with ten open tabs                                   |
+| `02-search.png`          | Results for `Search` in English or `検索` in Japanese          |
+| `03-folders.png`         | Three bookmark folders with the first scrolled                 |
+| `04-expanded-folder.png` | A subfolder with local search, three columns and page controls |
 
-- `docs/images/` contains the English Chrome dashboard and search images for the README and user guide, plus `social-preview.png` (1280 × 640) for manual upload in the GitHub repository settings.
+- `docs/images/` contains the English Chrome dashboard and search images for the README and [English guide](usage.md), plus `social-preview.png` (1280 × 640) for manual upload in the GitHub repository settings. Both guides link directly to the folder images. The [Japanese guide](usage.ja.md) also uses the Japanese search image in `store-assets/chrome/ja/`.
 - `store-assets/chrome/` contains the 128 × 128 listing icon and 440 × 280 promotional image. `store-assets/firefox/` contains the 32 × 32 and 64 × 64 icons. Both extensions bundle the icons in `public/icon/`.
 - For light-mode previews, run `node scripts/store-assets/capture.ts --light` after `pnpm screenshots`. Look in `.output/store-light/`.
 

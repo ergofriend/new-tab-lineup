@@ -14,7 +14,9 @@ Remember a page about Kyoto, but can't remember whether you bookmarked it or lef
 
 The dashboard also shows your open tabs, recently closed tabs, frequently visited sites, and bookmarks bar. Choose how many recently closed tabs to show. On Firefox, you can also adjust the number of frequently visited sites.
 
-Scroll through bookmark folders independently. Choose 3, 5 or 10 visible rows per card. Use the floating up arrow to return to the top of that folder. Click a heading, empty card space or a subfolder to expand it. Search within the folder or use the path to go back. Open one link or up to the first 50 links directly in the current folder. You’ll be asked to confirm for 10 or more links. Use your browser to manage bookmarks.
+Choose 3, 5 or 10 visible rows per bookmark card. Scroll through each card independently and use the up arrow to return to the top. Click a heading, empty card space or a subfolder to expand it.
+
+Search the current folder or jump between pages with the controls below it. Scroll freely or snap to one page at a time. Use the folder path to go back. Open one link or up to the first 50 links directly in the current folder. You’ll be asked to confirm for 10 or more links. Use your browser to manage bookmarks.
 
 The interface is available in English and Japanese. Preferences stay in your browser profile. No account is required.
 
@@ -30,7 +32,9 @@ The interface is available in English and Japanese. Preferences stay in your bro
 
 新しいタブを開くだけでも、開いているタブ、最近閉じたタブ、よく見るサイト、ブックマークバーを一覧できます。最近閉じたタブの表示件数を選べるほか、Firefox ではよく見るサイトの表示件数も調整できます。
 
-各ブックマークフォルダー内を個別にスクロールできます。カードの表示行数は3行、5行、10行から選べます。右下の上矢印で、そのフォルダーの先頭に戻れます。カードの見出しや余白をクリックすると、フォルダーを大きく表示できます。子フォルダーも行をクリックして直接開けます。フォルダー内を検索したり、パンくずリストから上の階層に戻ったりできます。リンクは個別に開くことも、表示中の階層の先頭50件までをまとめて開くこともできます。10件以上の場合は開く前に確認します。ブックマークの管理はブラウザで行います。
+ブックマークのカードは1枚ずつスクロールできます。表示行数は3行、5行、10行から選べます。右下の上矢印で、そのカードの先頭に戻れます。見出しや余白をクリックすると、フォルダーを大きく表示できます。子フォルダーも行をクリックして直接開けます。
+
+拡大したフォルダー内を検索したり、下のボタンでページを移動したりできます。スクロールは自由に止めるか、1ページずつ送るかを選べます。前の階層にはパンくずリストから戻れます。リンクは個別に開くことも、今の階層の先頭50件までをまとめて開くこともできます。10件以上の場合は開く前に確認します。ブックマークの管理はブラウザで行います。
 
 表示言語は日本語と英語から選べます。設定はお使いのブラウザに保存され、アカウント登録は不要です。
 

@@ -1,42 +1,64 @@
 # Using New Tab Lineup
 
+[日本語](usage.ja.md) · [Overview](../README.md)
+
 ## Find a page
 
-Type part of a title or URL. In the search box, use the up and down arrows to select a match, then press Enter to open it. If you see **Searching history…**, wait for a match before pressing Enter. A result that arrives later never opens automatically.
+Type part of a title or URL in the search bar at the top of the new tab. It searches open tabs, recently closed tabs, bookmarks, and history. Use ↑ and ↓ to select a match, then press Enter to open it. If you see **Searching history…**, wait for the page you want to appear. A result that arrives later never opens automatically.
 
-![Matching pages for the query “Search”](images/search-dark.png)
+![Results for “Search” with labels showing where each match came from](images/search-dark.png)
 
 ## Browse bookmark folders
 
-Manage bookmarks in your browser. The top bar shows individual bookmarks. Each folder directly under a bookmark root gets its own card.
+Organize your bookmarks in the browser. New Tab Lineup shows individual bookmarks on the top bar and gives each folder directly under a bookmark root its own card.
 
-- Click a card heading or empty space in the card to expand that folder. Click anywhere on a subfolder row to open that subfolder directly. With a heading or subfolder focused, press Enter or Space.
-- The dialog stays the same size as you browse and search. At its full width of 768 px, it uses three columns even for a single bookmark. Narrow windows use one or two columns. Read down each column from left to right. A horizontal line marks the start of each new page.
-- Select **×**, click outside the dialog, or press Escape to return to your place in the original card.
-- Select a subfolder in the dialog to go deeper. The path ends with the current folder in bold. Select a folder in the path to jump back to it, or open **…** to see intermediate folders. The left arrow key goes up one level when you're outside the search field.
-- Hover over a folder name or focus the card heading to see the full path. You can also select **…** on the right of a card or beside the search field in the expanded view.
-- Scroll inside a card. After one row, an up arrow appears in the lower right. It returns just that card to the top. With the list focused, press Home or End to jump to the first or last item.
-- In the expanded view, use **Search this folder** to filter the current level by title or URL. Press `/` to focus the search field. The main search box on the overview searches across folders. Both searches include bookmarks outside the visible rows, which the browser’s Find command can miss.
+- Scroll inside a card. Once you've scrolled past the first row, use the up arrow in the lower right to return that card to the top. With the list focused, Home and End jump to the beginning and end.
+- Click the heading or empty space in a card to expand it. Click a subfolder row to open that subfolder directly. You can also focus a heading or subfolder and press Enter or Space.
+- Hover over the heading or focus it to see the full path. The **…** menu on the right also shows the path.
 
-![Three bookmark folders with a back-to-top button on the first card](../store-assets/chrome/en/03-folders.png)
+![Three folder cards with a back-to-top button on the first card](../store-assets/chrome/en/03-folders.png)
 
-Select **…** on a card or in the expanded view, then **Open direct links**. If you searched within the folder, **Open matching links** opens only the matches. The count includes links outside the visible rows and skips subfolders and blocked URLs.
+### Search inside a folder
 
-With 10 or more links, you can confirm or cancel first. Up to 50 links open in bookmark order, five at a time. Stopping leaves any tabs already opened in place.
+The expanded folder has its own **Search this folder** field. Click the magnifying glass or press `/` to focus it. Type part of a title or URL to filter the current level across all pages. Press Enter to open the first match. Clear the field to see the whole folder again.
 
-While the browser refreshes your bookmarks, the button is unavailable. If the selected links change during a refresh, New Tab Lineup stops opening further tabs.
+To search inside several folders at once, close the expanded folder and use the search bar on the overview. Both search fields include bookmarks outside the visible rows, which the browser's Find command can miss.
 
-The extension opens web links, local files, and browser pages using `about:`, `chrome:`, `edge:`, or `brave:`. Bookmarks with other schemes remain visible in cards and on the top bar as disabled links. The overview search skips those bookmarks and history entries with unsupported schemes.
+### Move between pages
 
-If the browser blocks a local file, select **Copy URL** in the notification to copy its address. If clipboard access is denied, focus the read-only field to select the addresses and copy them manually. Press Escape to dismiss it.
+Read down the left column, then continue at the top of the next column. The expanded view uses three columns at full width and one or two in narrower windows. A horizontal line separates pages as you scroll. The last page keeps its full height, so even a single remaining item can sit at the top left.
+
+![Engineering folder open to References with a local search field and two page indicators below](../store-assets/chrome/en/04-expanded-folder.png)
+
+- **One page** — All items fit, so the controls below the folder stay hidden.
+- **Two to five pages** — Select a dot to jump to that page. The short bar marks your current page.
+- **Six or more pages** — Use the up and down arrows beside the page number to go back or forward.
+
+Choose **Settings → Bookmark folders → Expanded folder scrolling**. **Normal** lets you stop anywhere. **Snap to page** moves one screen at a time with the mouse wheel or Page Up and Page Down. The same page controls work in both modes. The number of items per page depends on the window size and whether URLs are visible.
+
+### Go back
+
+Select a subfolder to go deeper. The current folder appears in bold at the end of the path. Select an earlier folder to return to it, or open **…** in the path to see hidden levels. When the search field is inactive, ← goes up one level.
+
+Select **×**, click outside the dialog, or press Esc to return to your place in the original card.
+
+## Open several links
+
+Select **…** on a card or beside the folder search field, then **Open direct links**. With a filter applied, choose **Open matching links**. The count includes links on other pages of the current folder and excludes subfolders and blocked URLs.
+
+For 10 or more links, you can confirm or cancel first. Up to 50 links open in bookmark order, five at a time. Stopping leaves any tabs already opened in place. While the browser refreshes your bookmarks, the action is unavailable. If the selected links change during a refresh, New Tab Lineup stops opening further tabs.
+
+The extension opens web links, local files, and browser pages using `about:`, `chrome:`, `edge:`, or `brave:`. Bookmarks with other schemes remain visible as disabled links in cards and on the top bar. The overview search skips these bookmarks and history entries with unsupported schemes.
+
+If the browser blocks a local file, choose **Copy URL** in the notification. If clipboard access is denied, focus the read-only field to select the addresses and copy them manually. Press Esc to dismiss the notification.
 
 ## Display settings
 
 - **Display language** switches all open New Tab Lineup pages between Japanese and English. Address bar suggestions follow the browser language.
 - **Theme** applies to all New Tab Lineup tabs in this browser profile. Choose Light, Dark, or Use system setting (the default).
-- **Show URLs** displays addresses under page titles on the overview and in expanded folders. Hover to preview a hidden or truncated URL. Bookmarks on the top bar and keyboard focus always show the full URL. Press Escape to dismiss the preview.
-- **Expanded folder scrolling** defaults to **Normal** for continuous scrolling. Choose **Snap to page** to move one screen at a time. The page number appears beside the item count when there is more than one page. Use the mouse wheel or Page Up and Page Down. The number of items per page depends on the window size and whether URLs are visible.
+- **Show URLs** displays addresses under page titles on the overview and in expanded folders. Hover to preview a hidden or truncated URL. The top bar and keyboard focus always show the full URL in a preview.
 - **Rows per folder card** sets the overview cards to 3, 5 (default), or 10 rows. Previous settings of 0 and All display 5 and 10 rows respectively.
+- **Expanded folder scrolling** defaults to **Normal**. See [Move between pages](#move-between-pages) for the two scrolling modes.
 
 ## Previously saved folders
 
