@@ -64,6 +64,8 @@ Enable squash merging and auto-merge in the repository settings. After `CI gate`
 
 PRs and manual CI runs, including [patch release candidates](RELEASE.md#automated-github-release-workflow), must pass Verify and all three E2E jobs. GitHub's default CodeQL setup runs independently of `CI gate`.
 
+For a manually dispatched run on a `release-check-<run-id>-<attempt>` branch, a separate job reports the successful gate as a commit status. Only that job has `statuses: write`. It does not check out code. Patch release reads the status before updating `main`. The PR gate stays read-only.
+
 ## Run dashboard E2E tests
 
 Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 89 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 26 and 63 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.

@@ -23,6 +23,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      statuses: read
     env:
       REPOSITORY_NODE_ID: ${{ github.event.repository.node_id }}
     steps:

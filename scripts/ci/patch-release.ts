@@ -6,6 +6,7 @@ const shaPattern = /^[0-9a-f]{40}$/;
 const candidatePattern = /^release-check-[1-9]\d*-[1-9]\d*$/;
 const absent = '0'.repeat(40);
 const versionPattern = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
+const actionsBotId = 41898282;
 
 async function github(path: string, body?: object) {
   const endpoint = path === 'graphql' ? path : `repos/${repo}/${path}`;
@@ -23,8 +24,14 @@ async function github(path: string, body?: object) {
   if (response.status === 404 && !body && path.startsWith('git/ref/tags/')) return null;
   if (!response.ok) throw new Error(`GitHub ${path} returned HTTP ${response.status}`);
   const data = await response.json();
-  if (data.errors)
-    throw new Error('GitHub rejected the release update. Check branch rules and ref targets.');
+  if (data.errors) {
+    const message = data.errors[0]?.message;
+    const detail =
+      typeof message === 'string'
+        ? message.replace(/\s+/g, ' ').slice(0, 500)
+        : 'Check branch rules and ref targets.';
+    throw new Error(`GitHub rejected the release update. ${detail}`);
+  }
   return data;
 }
 
@@ -96,6 +103,27 @@ export async function cleanupCandidate(env = process.env, api = github) {
   await updateRefs(env, api, [
     { name: `refs/heads/${candidateBranch(env)}`, beforeOid: sha, afterOid: absent },
   ]);
+}
+
+// A dispatched workflow's check runs do not satisfy branch rules. CI posts a commit
+// status after its gate passes. Only accept the latest one from this exact attempt.
+async function requireCandidateStatus(
+  api: typeof github,
+  sha: string,
+  ci: { id: number; run_attempt: number },
+) {
+  const statuses = await api(`commits/${sha}/statuses?per_page=100`);
+  const gate = statuses.find((status: { context: string }) => status.context === 'CI gate');
+  const url = `https://github.com/${repo}/actions/runs/${ci.id}/attempts/${ci.run_attempt}`;
+  if (
+    !Number.isSafeInteger(ci.run_attempt) ||
+    ci.run_attempt < 1 ||
+    gate?.state !== 'success' ||
+    gate.creator?.id !== actionsBotId ||
+    gate.target_url !== url
+  ) {
+    throw new Error(`Missing successful CI gate commit status for ${sha} from ${url}.`);
+  }
 }
 
 export async function patchRelease(
@@ -184,13 +212,14 @@ export async function patchRelease(
       if (!runMatches(run, id, file, sha, ref)) throw new Error(`Unexpected ${file} run.`);
       if (run.status !== 'completed') continue;
       if (run.conclusion !== 'success') throw new Error(`${file} did not succeed.`);
-      return String(id);
+      return run;
     }
     throw new Error(`Timed out waiting for ${file}. Check the linked run before retrying.`);
   }
 
   const ci = await dispatch('ci', branch, {});
   if (branch !== 'main') {
+    await requireCandidateStatus(api, sha, ci);
     await updateRefs(env, api, [
       { name: 'refs/heads/main', beforeOid: head, afterOid: sha },
       { name: `refs/heads/${branch}`, beforeOid: sha, afterOid: absent },
@@ -205,7 +234,7 @@ export async function patchRelease(
       throw new Error('Unexpected tag target.');
   };
   await checkTag();
-  await dispatch('release', tag, { publish_ci_run: ci });
+  await dispatch('release', tag, { publish_ci_run: String(ci.id) });
   await checkTag();
   const release = await api(`releases/tags/${tag}`);
   if (

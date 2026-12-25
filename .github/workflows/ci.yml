@@ -135,3 +135,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/dependabot-merge.ts
+
+  # Rulesets ignore job checks from workflow_dispatch. Report the tested SHA separately.
+  release-status:
+    name: Report release candidate status
+    needs: [check, gate]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'ergofriend/new-tab-lineup' &&
+      startsWith(github.ref, 'refs/heads/release-check-') &&
+      needs.check.result == 'success' && needs.gate.result == 'success'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Record CI gate on the candidate commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF" =~ ^refs/heads/release-check-[1-9][0-9]*-[1-9][0-9]*$ ]]
+          gh api --method POST --silent "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f context='CI gate' -f state=success \
+            -f description='Verify and browser tests passed for this release candidate' \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"

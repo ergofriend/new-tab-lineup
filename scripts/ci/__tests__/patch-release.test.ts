@@ -25,6 +25,7 @@ function fixture(version = '0.2.0', existing?: string) {
   const output = vi.fn<(line: string) => void>();
   const run = {
     id: 101,
+    run_attempt: 1,
     head_branch: version === '0.2.0' ? candidate : 'main',
     head_sha: version === '0.2.0' ? bumped : head,
     event: 'workflow_dispatch',
@@ -32,6 +33,13 @@ function fixture(version = '0.2.0', existing?: string) {
     status: 'completed',
     conclusion: 'success',
   };
+  const gate = {
+    context: 'CI gate',
+    state: 'success',
+    creator: { id: 41898282 },
+    target_url: `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/101/attempts/1`,
+  };
+  const statuses = [gate];
   const api = vi.fn<(path: string, body?: object) => Promise<unknown>>(async (path, body) => {
     switch (path) {
       case 'git/ref/heads/main':
@@ -69,6 +77,8 @@ function fixture(version = '0.2.0', existing?: string) {
         return { workflow_run_id: 101 };
       case 'actions/runs/101':
         return run;
+      case `commits/${bumped}/statuses?per_page=100`:
+        return statuses;
       case 'git/refs':
         refs.set(tagRef, head);
         return {};
@@ -97,7 +107,7 @@ function fixture(version = '0.2.0', existing?: string) {
       JSON.stringify({ name: 'new-tab-lineup', version }),
       output,
     );
-  return { api, run, start, refs, output, pause };
+  return { api, run, start, refs, output, pause, statuses };
 }
 
 it('commits only the version on the expected head and waits for the exact CI and release runs', async () => {
@@ -150,6 +160,7 @@ it('commits only the version on the expected head and waits for the exact CI and
     'graphql',
     'actions/workflows/ci.yml/dispatches',
     'actions/runs/101',
+    `commits/${bumped}/statuses?per_page=100`,
     'graphql',
     'git/ref/heads/main',
     'git/ref/tags/v0.2.1',
@@ -159,6 +170,52 @@ it('commits only the version on the expected head and waits for the exact CI and
     'releases/tags/v0.2.1',
   ]);
 });
+
+it.each([
+  ['missing', null],
+  ['unrelated', { context: 'Other' }],
+  ['pending', { state: 'pending' }],
+  ['failed', { state: 'failure' }],
+  ['another author', { creator: { id: 123 } }],
+  [
+    'another run',
+    { target_url: `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/102/attempts/1` },
+  ],
+] as const)(
+  'does not promote a successful workflow with a %s candidate status',
+  async (_, change) => {
+    const { api, start, refs, statuses } = fixture();
+    if (change) Object.assign(statuses[0], change);
+    else statuses.length = 0;
+    await expect(start()).rejects.toThrow('CI gate commit status');
+    expect(Object.fromEntries(refs)).toEqual({ 'refs/heads/main': head, [temporary]: bumped });
+    expect(api.mock.calls.map(([path]) => path)).not.toContain(
+      'actions/workflows/release.yml/dispatches',
+    );
+  },
+);
+
+it('refuses a stale status even when an older one matches the successful attempt', async () => {
+  const { start, run, statuses } = fixture();
+  run.run_attempt = 2;
+  statuses.push({
+    ...statuses[0],
+    target_url: statuses[0].target_url.replace('attempts/1', 'attempts/2'),
+  });
+  await expect(start()).rejects.toThrow('CI gate commit status');
+});
+
+it('accepts a successful retry with an updated CI gate status', async () => {
+  const { start, run, statuses, refs } = fixture();
+  run.run_attempt = 2;
+  statuses.unshift(
+    { ...statuses[0], context: 'Other' },
+    { ...statuses[0], target_url: statuses[0].target_url.replace('attempts/1', 'attempts/2') },
+  );
+  await start();
+  expect(refs.get('refs/heads/main')).toBe(bumped);
+});
+
 it.each([undefined, head])(
   'resumes the same version without duplicating a commit or tag (%s)',
   async (existing) => {
