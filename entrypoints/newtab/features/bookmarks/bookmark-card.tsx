@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'preact/hooks';
 import type { BookmarkRoot } from '@/shared/browser/bookmarks';
 import type { OpenEntry } from '../../ui/actions';
 import { folderName, messages } from '../../ui/language';
-import { BookmarkIcon } from './bookmark-icon';
+import { Icon } from '../../ui/icon';
 import { BookmarkMembers } from './bookmark-members';
 import type { FolderExpansion } from './bookmark-state';
 import type { BulkOpen } from './bulk-open';
@@ -100,7 +100,7 @@ export function BookmarkCard({ root, open, bulk, expand }: CardProps) {
             aria-label={name}
             aria-describedby={'page-count-' + id + ' heading-tip-' + id}
           >
-            <BookmarkIcon name="folder" />
+            <Icon name="folder" />
             <span class="category-name">{name}</span>
             <span class="count" id={'page-count-' + id}>
               {messages.value.bookmarks.itemCount(entries.length)}
@@ -125,7 +125,7 @@ export function BookmarkCard({ root, open, bulk, expand }: CardProps) {
 export function FolderPlaceholder({ unavailable }: { unavailable: boolean }) {
   return (
     <div class="saved-empty-card">
-      <BookmarkIcon name="folder" />
+      <Icon name="folder" />
       <p class="saved-empty-title">
         {unavailable ? messages.value.bookmarks.loadError : messages.value.bookmarks.noFolders}
       </p>

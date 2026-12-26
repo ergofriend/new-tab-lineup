@@ -9,6 +9,7 @@ import {
   launch,
   openFolderLinks,
   serveBuild,
+  textContrast,
 } from './e2e-engines.ts';
 import { changeSetting } from './e2e-settings.ts';
 import type {
@@ -127,6 +128,9 @@ function seed({ api }: Demo) {
     );
     localStorage.setItem('clean-new-tab:saved-category:invalid', '{');
   }
+  // Each navigation seeds a fresh layout. Preset edits can carry a complete snapshot.
+  localStorage.removeItem('clean-new-tab:display-style');
+  localStorage.removeItem('clean-new-tab:show-urls');
   localStorage.removeItem('clean-new-tab:saved-page-limit');
   const limit = params.get('limit');
   if (limit !== null) localStorage.setItem('clean-new-tab:saved-page-limit', limit);
@@ -440,7 +444,7 @@ for (const engine of engines) {
         'fixed rows and independent scrolling while a nested folder is open',
         async () => {
           for (const width of [360, 1440]) {
-            await go('grid&n=20', width, 900);
+            await go('grid&n=20&limit=5', width, 900);
             const original = await boxes();
             expect(original.length).toBe(4);
             expect(new Set(original.map((r) => r[3])).size).toBe(1);
@@ -760,7 +764,7 @@ for (const engine of engines) {
         '5. touch users can distinguish suffixes and inspect the full path',
         async () => {
           await using p = await open(true);
-          await go('names', 320, 760, p);
+          await go('names&limit=5', 320, 760, p);
           await expect(p.locator('#child-osaka .folder-suffix')).toContainText('大阪');
           await p.tap('#child-child');
           await capture(p, 'touch');
@@ -880,7 +884,7 @@ for (const engine of engines) {
         'normal scrolling keeps a full last page and tracks the nearest dot',
         async () => {
           await using p = await open();
-          await go('n=63', 1440, 800, p);
+          await go('n=63&limit=5', 1440, 800, p);
           await p.locator('#heading-a').click();
           const view = await boundingBox(p.locator('#expanded-folder'));
           const list = p.locator('#members-expanded');
@@ -955,8 +959,38 @@ for (const engine of engines) {
         await p.locator('#folder-search').fill('example.org/12');
         await expect(list).toHaveJSProperty('scrollTop', 0);
       });
+      await t.test(
+        'changing URL visibility and snapping together keeps the bookmark in view',
+        async () => {
+          await using context = await browser.newContext({ reducedMotion: 'reduce' });
+          await serveBuild(context, engine);
+          const p = await context.newPage();
+          await initDemo(p, seed);
+          await go('n=1284', 1320, 675, p);
+          const other = await context.newPage();
+          await initDemo(other, () => {});
+          await other.goto('http://localhost/newtab.html');
+          await other.locator('#open-settings').click();
+          await other.locator('#style-relaxed').click();
+          await other.locator('#show-urls').click();
+          await expect(p.locator('html')).toHaveClass(/show-urls/);
+          await p.locator('#heading-a').click();
+          const grid = p.locator('#members-expanded');
+          // With URLs visible, each page has seven rows in three columns.
+          await grid.evaluate((el) => (el.scrollTop = 28 * el.clientHeight));
+          const anchor = p.locator('#expanded-link-page-l588');
+          await expect(anchor).toBeInViewport({ ratio: 0.98 });
+          await other.evaluate(() => {
+            document.querySelector<HTMLInputElement>('#show-urls')!.click();
+            document.querySelector<HTMLInputElement>('#style-compact')!.click();
+          });
+          await expect(p.locator('html')).not.toHaveClass(/show-urls/);
+          await expect(grid).toHaveAttribute('data-snap', '');
+          await expect(anchor).toBeInViewport({ ratio: 0.98 });
+        },
+      );
       await t.test('changing URL visibility keeps the virtual row in place', async () => {
-        await go('n=1284', 1320, 675);
+        await go('n=1284&limit=5', 1320, 675);
         await page.locator('#heading-a').click();
         const anchor = page.locator('#expanded-link-page-l600');
         const grid = page.locator('#members-expanded');
@@ -1021,7 +1055,7 @@ for (const engine of engines) {
       await t.test(
         'expanded folders virtualize whole rows and restore both scroll positions',
         async () => {
-          await go('n=1284', 1440, 800);
+          await go('n=1284&limit=5', 1440, 800);
           const heading = page.locator('#heading-a');
           const grid = page.locator('#members-expanded');
           await page.locator('#members-a').evaluate((el) => {
@@ -1211,8 +1245,7 @@ for (const engine of engines) {
         const list = page.locator('#members-a');
         for (const limit of ['0', '%22all%22']) {
           await go('n=1284&limit=' + limit);
-          await expect(page.locator('#saved-limit')).toHaveAttribute(
-            'value',
+          await expect(page.locator('#saved-limit input:checked')).toHaveValue(
             limit === '0' ? '5' : '10',
           );
           await list.scrollIntoViewIfNeeded();
@@ -1312,6 +1345,7 @@ for (const engine of engines) {
           await go('n=1');
           const section = page.locator('#legacy-notice');
           await expect(section).toBeHidden();
+          await page.emulateMedia({ colorScheme: 'dark' });
           await go('legacy');
           const rows = page.locator('#legacy-list details');
           await expect(rows).toHaveCount(3);
@@ -1323,6 +1357,11 @@ for (const engine of engines) {
           await expect(page.locator('#cancel-legacy')).toBeFocused();
           await expect(page.locator('#legacy-description')).toContainText('旧資料');
           await expect(page.locator('#legacy-description')).toContainText('拡張機能');
+          const confirm = page.locator('#confirm-legacy');
+          await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+          await confirm.hover();
+          await confirm.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+          expect(await confirm.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
           await page.keyboard.press('Enter');
           await expect(rows).toHaveCount(3);
           await page.evaluate(() => {

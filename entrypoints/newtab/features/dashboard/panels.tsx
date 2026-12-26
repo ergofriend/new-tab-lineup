@@ -117,7 +117,7 @@ function Panel({ id, tallest, title, empty, hidden, data, children, ...actions }
 interface DashboardProps extends Actions {
   dashboard: Dashboard;
   showOpenTabs: ReadonlySignal<boolean>;
-  scrollCards: ReadonlySignal<boolean>;
+  rowMode: ReadonlySignal<'5' | 'auto' | 'all'>;
   topSitesControl: ComponentChildren;
   searching: ReadonlySignal<boolean>;
 }
@@ -125,7 +125,7 @@ interface DashboardProps extends Actions {
 export function Panels({
   dashboard,
   showOpenTabs,
-  scrollCards,
+  rowMode,
   topSitesControl,
   searching,
   ...actions
@@ -140,7 +140,7 @@ export function Panels({
     });
   }, [tallest]);
   const className = useComputed(() => {
-    const scroll = scrollCards.value;
+    const scroll = rowMode.value !== 'all';
     return 'dashboard-grid' + (scroll ? '' : ' expand-cards') + (searching.value ? ' hidden' : '');
   });
   return (
@@ -148,7 +148,7 @@ export function Panels({
       id="dashboard-grid"
       ref={grid}
       class={className}
-      style={{ '--dashboard-rows': String(dashboard.rows.value) }}
+      style={{ '--dashboard-rows': rowMode.value === '5' ? '5' : String(dashboard.rows.value) }}
     >
       <Panel
         {...actions}

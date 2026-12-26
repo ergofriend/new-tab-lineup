@@ -88,8 +88,8 @@
   background: var(--surface-hover);
 }
 
-:root[data-theme='light'] .item-row:is(.active, :hover, :focus-within) .item-url {
-  color: #63636c;
+.item-row:is(.active, :hover, :focus-within) .item-url {
+  color: var(--text-muted-strong);
 }
 
 .item-row:focus-visible {

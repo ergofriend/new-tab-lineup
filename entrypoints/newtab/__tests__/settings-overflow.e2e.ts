@@ -3,6 +3,7 @@ import test from 'node:test';
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { selectInDialog } from './e2e-settings.ts';
 import type { Demo } from '../../../scripts/store-assets/demo.ts';
 
 function shortDashboard({ tree }: Demo) {
@@ -99,7 +100,7 @@ for (const engine of engines) {
               async function checkMode(enabled: boolean) {
                 await page.locator('#open-settings').click();
                 await fits();
-                await page.locator('#card-scroll').setChecked(enabled);
+                await selectInDialog(page, 'dashboard-rows', enabled ? 'auto' : 'all');
                 await page.keyboard.press('Escape');
                 await expect(page.locator('#open-settings')).toBeFocused();
                 await fits();

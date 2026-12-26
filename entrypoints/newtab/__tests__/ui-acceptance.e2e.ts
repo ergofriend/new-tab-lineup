@@ -7,7 +7,7 @@ import {
   type DemoWindow,
 } from '../../../scripts/store-assets/demo.ts';
 import type { Language } from '../../../shared/i18n/index.ts';
-import { boundingBox, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { boundingBox, engines, initDemo, launch, serveBuild, textContrast } from './e2e-engines.ts';
 import { changeSetting, selectInDialog } from './e2e-settings.ts';
 
 declare const window: DemoWindow & {
@@ -26,6 +26,7 @@ declare const window: DemoWindow & {
 };
 
 function mockUpdates({ api, rows, closed, frequent: sites }: Demo) {
+  localStorage.setItem('clean-new-tab:card-scroll', 'true');
   const { tabs, storage, sessions, topSites } = api;
   const data = storage.local.get();
   storage.local.get = () => data;
@@ -78,24 +79,6 @@ function mockUpdates({ api, rows, closed, frequent: sites }: Demo) {
   sessions.restore = (id) => window.calls.push(id);
 }
 
-function contrast(row: Element) {
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- Serialized for page.evaluate.
-  function luminance(color: string) {
-    const channels = color
-      .match(/\d+/g)!
-      .slice(0, 3)
-      .map(Number)
-      .map((n) => n / 255)
-      .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4));
-    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-  }
-  let node = row;
-  while (getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)') node = node.parentElement!;
-  const a = luminance(getComputedStyle(node).backgroundColor);
-  const b = luminance(getComputedStyle(row.querySelector('.item-url')!).color);
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-}
-
 for (const engine of engines) {
   void test(engine.name() + ' UI acceptance', async (t) => {
     await using browser = await launch(engine);
@@ -114,67 +97,66 @@ for (const engine of engines) {
     }
     for (const lang of ['ja', 'en'] as const)
       await t.test('scroll and resize ' + lang, async () => {
-        await using page = await open(lang, true, 360, 280);
+        // At the top of the dialog, the row menu trigger must be fully below the fold.
+        await using page = await open(lang, true, 360, 184);
         await page.locator('#open-settings').click();
-        const trigger = page.locator('#saved-limit');
-        const menu = page.locator('#saved-limit-menu');
+        const trigger = page.locator('#dashboard-rows');
+        const menu = page.locator('#dashboard-rows-menu');
         const dialog = page.locator('#settings-dialog');
         async function choose() {
           await trigger.focus();
           await page.keyboard.press('ArrowDown');
-          await expect(menu.locator('[value="5"]')).toBeFocused();
+          await expect(menu.locator('[value="auto"]')).toBeFocused();
           await page.keyboard.press('ArrowUp');
-          await expect(menu.locator('[value="3"]')).toBeFocused();
+          await expect(menu.locator('[value="5"]')).toBeFocused();
         }
         await choose();
         // Allow the dialog to finish opening, then wheel over its padding, clear of the menu.
         await expect(dialog).toHaveCSS('opacity', '1');
-        await dialog.hover({ position: { x: 8, y: 140 } });
+        await dialog.hover({ position: { x: 4, y: 110 } });
         await page.mouse.wheel(0, -(await dialog.evaluate((el) => el.scrollHeight)));
         await expect.poll(() => dialog.evaluate((el) => el.scrollTop)).toBe(0);
         await expect(menu).toBeHidden();
         await expect(dialog.locator(':focus')).toBeInViewport();
         expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
         await page.keyboard.press('Enter');
-        expect(
-          await page.evaluate(() => window.browser.storage.local.get()['saved-page-limit']),
-        ).toBeUndefined();
+        await expect(trigger).toHaveAttribute('value', 'auto');
         await page.keyboard.press('Escape');
-        if (!(await dialog.isVisible())) await page.locator('#open-settings').click();
+        // A closing dialog can stay visible for the duration of its exit transition.
+        if (!(await dialog.evaluate((el: HTMLDialogElement) => el.open)))
+          await page.locator('#open-settings').click();
         await choose();
         await dialog.evaluate((el) => {
           el.scrollTop -=
             el.getBoundingClientRect().bottom -
-            document.querySelector('#saved-limit')!.getBoundingClientRect().top -
+            document.querySelector('#dashboard-rows')!.getBoundingClientRect().top -
             8;
         });
         await expect(trigger).toBeInViewport();
         await expect(trigger).not.toBeInViewport({ ratio: 0.9 });
-        await expect(menu.locator('[value="3"]')).toBeInViewport({ ratio: 0.99 });
+        await expect(menu.locator('[value="5"]')).toBeInViewport({ ratio: 0.99 });
         await page.setViewportSize({ width: 360, height: 300 });
-        await expect(menu.locator('[value="3"]')).toBeInViewport({ ratio: 0.99 });
+        await expect(menu.locator('[value="5"]')).toBeInViewport({ ratio: 0.99 });
         await page.keyboard.press('End');
-        await expect(menu.locator('[value="10"]')).toBeFocused();
-        await expect(menu.locator('[value="10"]')).toBeInViewport({ ratio: 0.99 });
+        await expect(menu.locator('[value="all"]')).toBeFocused();
+        await expect(menu.locator('[value="all"]')).toBeInViewport({ ratio: 0.99 });
         await page.keyboard.press('Home');
-        await expect(menu.locator('[value="3"]')).toBeInViewport({ ratio: 0.99 });
+        await expect(menu.locator('[value="5"]')).toBeInViewport({ ratio: 0.99 });
         await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();
-        expect(
-          await page.evaluate(() => window.browser.storage.local.get()['saved-page-limit']),
-        ).toBeUndefined();
+        await expect(trigger).toHaveAttribute('value', 'auto');
       });
     await t.test('syncs row changes and removal from another extension page', async () => {
       await using page = await open();
       const list = page.locator('#saved-list');
-      const limit = page.locator('#saved-limit');
+      const limit = page.locator('#saved-limit input:checked');
       await page.locator('#open-settings').click();
       await page.evaluate(() => window.changeRowLimit(3));
       await expect(list).toHaveCSS('--visible-rows', '3');
-      await expect(limit).toHaveAttribute('value', '3');
+      await expect(limit).toHaveValue('3');
       await page.evaluate(() => window.changeRowLimit());
       await expect(list).toHaveCSS('--visible-rows', '5');
-      await expect(limit).toHaveAttribute('value', '5');
+      await expect(limit).toHaveValue('5');
     });
     await t.test('favicon contrast follows the theme without replacing icons', async () => {
       await using page = await browser.newPage({ colorScheme: 'light', reducedMotion: 'reduce' });
@@ -697,7 +679,7 @@ for (const engine of engines) {
           expect(await page.evaluate(() => window.calls)).toEqual(['close']);
         }
       });
-    await t.test('URL contrast', async () => {
+    await t.test('Search shortcut and URL contrast', async () => {
       await using page = await open();
       await page.locator('#search-input').fill('https');
       const rows = page.locator('#search-results-list .item-row');
@@ -708,16 +690,16 @@ for (const engine of engines) {
         el.tabIndex = -1;
         el.focus();
       });
-      const measured = [];
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
         await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
+        const shortcut = page.locator('.kbd-hints kbd');
+        expect(await shortcut.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
         await rows.evaluateAll((nodes) =>
           Promise.all(
             nodes.flatMap((node) => node.getAnimations().map((animation) => animation.finished)),
           ),
         );
-        const ratios = [];
         for (const selector of [
           ':not(.active,:hover,:focus)',
           '.active',
@@ -726,11 +708,10 @@ for (const engine of engines) {
         ]) {
           const row = page.locator('#search-results-list .item-row' + selector).first();
           await expect(row).toBeVisible();
-          ratios.push(await row.evaluate(contrast));
+          const url = row.locator('.item-url');
+          expect(await url.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
         }
-        measured.push(...ratios);
       }
-      expect(Math.min(...measured)).toBeGreaterThanOrEqual(4.5);
     });
   });
 }

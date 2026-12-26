@@ -39,6 +39,8 @@ function clipped(el: Element) {
 }
 
 function seed({ api, tree }: Demo) {
+  // Exercise existing profiles with automatic dashboard height and free scrolling.
+  localStorage.setItem('clean-new-tab:card-scroll', 'true');
   const bar = tree[0].children[0];
   const [trip, reading, media] = bar.children.filter((node): node is DemoFolder => !!node.children);
   const [map, station, wiki] = trip.children;
@@ -81,6 +83,12 @@ function seed({ api, tree }: Demo) {
 }
 
 async function expectSelection(page: Page, id: string, value: string, label: string) {
+  if (id === 'saved-limit' || id === 'folder-scroll') {
+    const selected = page.locator('#' + id + ' input:checked');
+    await expect(selected).toHaveValue(value);
+    await expect(selected).toHaveAccessibleName(label);
+    return;
+  }
   await expect(page.locator('#' + id)).toHaveJSProperty('value', value);
   await expect(page.locator('#' + id + '-value')).toHaveText(label);
   await expect(page.locator('#' + id + '-menu [aria-checked=true]')).toHaveAttribute(
@@ -167,7 +175,7 @@ for (const engine of engines) {
         await expectSelection(page, 'theme', 'system', 'システムに合わせる');
         await expectSelection(page, 'ui-language', 'ja', '日本語');
         await expectSelection(page, 'saved-limit', '5', '5行');
-        await expectSelection(page, 'folder-scroll', 'normal', '通常');
+        await expectSelection(page, 'folder-scroll', 'normal', 'スナップなし');
         await expect(page.locator('#saved-list')).toHaveCSS('--visible-rows', '5');
       }),
     );
@@ -311,6 +319,11 @@ for (const engine of engines) {
       const theme = page.locator('#theme');
       const menu = page.locator('#theme-menu');
       await expect(root).toHaveCSS('color-scheme', 'light');
+      await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(242, 242, 243)');
+      await expect(page.locator('#open-tabs-panel')).toHaveCSS(
+        'background-color',
+        'rgb(255, 255, 255)',
+      );
       await page.locator('#open-settings').click();
       await expect(theme).toHaveText('システムに合わせる');
       await theme.press('ArrowDown');
@@ -320,6 +333,11 @@ for (const engine of engines) {
       await expect(theme).toBeFocused();
       await expect(theme).toHaveText('ダーク');
       await expect(root).toHaveCSS('color-scheme', 'dark');
+      await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(9, 9, 11)');
+      await expect(page.locator('#open-tabs-panel')).toHaveCSS(
+        'background-color',
+        'rgb(17, 17, 20)',
+      );
       await page.reload();
       await expect(root).toHaveCSS('color-scheme', 'dark');
       const other = await page.context().newPage();
@@ -391,7 +409,7 @@ for (const engine of engines) {
         await page.locator('#ui-language').press('ArrowDown');
         await expect(page.locator('#ui-language')).toHaveAttribute('aria-expanded', 'true');
         await page.keyboard.press('Tab');
-        await expect(page.locator('#theme')).toBeFocused();
+        await expect(page.locator('#close-settings')).toBeFocused();
       } finally {
         gate.resolve();
       }
@@ -404,7 +422,7 @@ for (const engine of engines) {
       );
       await expect(tip).toBeHidden();
       await expect(tip).toHaveText('');
-      await expect(page.locator('#theme')).toBeFocused();
+      await expect(page.locator('#close-settings')).toBeFocused();
       await expect(page.locator('#ui-language-menu')).toBeHidden();
       await page.keyboard.press('Escape');
       await expect(page.locator('#settings-dialog')).toBeHidden();
@@ -709,7 +727,7 @@ for (const engine of engines) {
       await using other = await page.context().newPage();
       await other.goto('http://localhost/newtab.html');
       await other.locator('#open-settings').click();
-      await expectSelection(other, 'folder-scroll', 'normal', '通常');
+      await expectSelection(other, 'folder-scroll', 'normal', 'スナップなし');
       await selectInDialog(other, 'folder-scroll', 'snap');
       await expect(list).toHaveAttribute('data-snap', '');
       await expect(dots).toHaveCount(3);

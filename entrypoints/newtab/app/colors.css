@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light;
+
+  /* Page, cards and floating surfaces */
+  --page-bg: #f2f2f3;
+  --surface: #ffffff;
+  --surface-elevated: var(--surface);
+  --surface-inset: #f4f4f5;
+  --surface-selected: var(--surface-elevated);
+  --input-bg: var(--surface);
+  --kbd-bg: var(--surface-inset);
+  --tooltip-bg: var(--surface-elevated);
+
+  /* Text and borders */
+  --text: #18181b;
+  --text-inverse: #fafafa;
+  --text-muted: #71717a;
+  --text-muted-strong: #63636c;
+  --text-disabled: #a1a1aa;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --input-border: #dddde1;
+  --input-border-hover: #a1a1aa;
+
+  /* Interaction states */
+  --accent: #2563eb;
+  --focus-ring: color-mix(in srgb, var(--accent) 16%, transparent);
+  --surface-hover: #f2f2f5;
+  --surface-disabled: var(--surface-inset);
+  --row-highlight: rgb(15 15 70 / 5.5%);
+  --danger: #b91c1c;
+  --danger-hover-bg: #fef2f2;
+  --danger-btn-bg: #dc2626;
+  --danger-btn-text: #ffffff;
+  --danger-btn-hover: #b91c1c;
+
+  /* Shadows and overlays */
+  --scroll-shadow: rgb(0 0 0 / 12%);
+  --elevation-card: 0 0 0 1px rgb(0 0 0 / 5%), 0 2px 5px rgb(0 0 0 / 4%);
+  --elevation-control: 0 2px 6px rgb(0 0 0 / 14%), 0 1px 2px rgb(0 0 0 / 8%);
+  --tooltip-shadow:
+    0 0 0 1px rgb(0 0 0 / 8%), 0 2px 4px rgb(0 0 0 / 5%), 0 6px 16px -4px rgb(0 0 0 / 12%);
+  --elevation-popover:
+    0 0 0 1px rgb(0 0 0 / 7%), 0 4px 12px rgb(0 0 0 / 8%), 0 12px 24px -6px rgb(0 0 0 / 8%);
+  --elevation-dialog:
+    0 0 0 1px rgb(0 0 0 / 7%), 0 12px 32px -4px rgb(0 0 0 / 14%), 0 24px 48px -12px rgb(0 0 0 / 12%);
+  --backdrop: rgb(0 0 0 / 36%);
+  --settings-backdrop: rgb(38 31 80 / 7%);
+
+  /* Search badges and notifications */
+  --badge-tab: #dbeafe;
+  --badge-tab-text: #1d4ed8;
+  --badge-bm: #dcfce7;
+  --badge-bm-text: #15803d;
+  --badge-hist: #f4f4f5;
+  --badge-hist-text: #52525b;
+  --badge-closed: #fef3c7;
+  --badge-closed-text: #b45309;
+  --sonner-bg: var(--surface-elevated);
+  --sonner-border: #ededed;
+  --sonner-title: #171717;
+  --sonner-desc: #52525b;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --page-bg: #09090b;
+  --surface: #111114;
+  --surface-elevated: #18181d;
+  --surface-inset: var(--surface);
+  --surface-selected: #32323a;
+  --input-bg: #15151a;
+  --kbd-bg: #18181c;
+  --tooltip-bg: #27272c;
+
+  --text: #f4f4f5;
+  --text-inverse: #09090b;
+  --text-muted: #8e8e98;
+  --text-muted-strong: var(--text-muted);
+  --text-disabled: #5c5c66;
+  --border: #232329;
+  --border-strong: #32323a;
+  --input-border: #35353c;
+  --input-border-hover: #5c5c66;
+
+  --accent: #60a5fa;
+  --focus-ring: color-mix(in srgb, var(--accent) 20%, transparent);
+  --surface-hover: #1c1c21;
+  --surface-disabled: #141418;
+  --row-highlight: rgb(255 255 255 / 5%);
+  --danger: #f87171;
+  --danger-hover-bg: color-mix(in srgb, var(--danger) 14%, transparent);
+
+  --scroll-shadow: rgb(0 0 0 / 90%);
+  --elevation-card: 0 0 0 1px rgb(255 255 255 / 7%);
+  --tooltip-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 3px 10px rgb(0 0 0 / 20%);
+  --elevation-popover: 0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px rgb(0 0 0 / 50%);
+  --elevation-dialog: 0 0 0 1px rgb(255 255 255 / 10%), 0 20px 48px rgb(0 0 0 / 65%);
+  --backdrop: rgb(0 0 0 / 64%);
+  --settings-backdrop: color-mix(in srgb, var(--backdrop) 76%, transparent);
+
+  --badge-tab: rgb(59 130 246 / 16%);
+  --badge-tab-text: #93c5fd;
+  --badge-bm: rgb(34 197 94 / 16%);
+  --badge-bm-text: #86efac;
+  --badge-hist: rgb(161 161 170 / 14%);
+  --badge-hist-text: #a1a1aa;
+  --badge-closed: rgb(245 158 11 / 16%);
+  --badge-closed-text: #fcd34d;
+  --sonner-bg: #000000;
+  --sonner-border: #333333;
+  --sonner-title: #ededed;
+  --sonner-desc: #a1a1aa;
+}

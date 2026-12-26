@@ -94,6 +94,11 @@ it('one unavailable store does not hide the other or rewrite broken JSON', async
   expect(result.failed).toBe(true);
   expect(result.folders).toMatchObject([{ source: 'web', id: 'old', incomplete: true }]);
 });
+it('leaves the row count up to the active preset when neither store has a preference', async () => {
+  expect(await loadPageLimit()).toBeUndefined();
+  expect(setItem).not.toHaveBeenCalled();
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
 it.each([
   [0, 5],
   ['all', 10],

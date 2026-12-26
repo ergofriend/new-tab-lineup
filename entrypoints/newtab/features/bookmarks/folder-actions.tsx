@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { useRef } from 'preact/hooks';
 import type { BookmarkFolder } from '@/shared/browser/bookmarks';
 import { folderName, messages } from '../../ui/language';
-import { BookmarkIcon } from './bookmark-icon';
+import { Icon } from '../../ui/icon';
 import { CONFIRM_BULK_LINKS, MAX_BULK_LINKS, directLinks, type BulkOpen } from './bulk-open';
 
 interface Props {
@@ -32,7 +32,7 @@ export function FolderActions({ id, folders, getPath, bulk, query = '' }: Props)
         aria-label={folderName(folder.title) + ' · ' + text.bookmarks.options}
         popovertarget={menu}
       >
-        <BookmarkIcon name="more" />
+        <Icon name="more" />
       </button>
       <div
         ref={popup}

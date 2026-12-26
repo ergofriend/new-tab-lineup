@@ -70,17 +70,17 @@ for (const engine of engines) {
                 .evaluateAll((lists) => lists.map((el) => el.clientHeight)),
             )
             .toEqual(all.map(() => rows * 40 + 3));
-          await expect(page.locator('#saved-limit')).toHaveAttribute('value', String(rows));
+          await expect(page.locator('#saved-limit input:checked')).toHaveValue(String(rows));
         };
-        await checkRows(5);
-        await changeSetting(page, 'saved-limit', 3);
         await checkRows(3);
-        await page.reload();
-        await checkRows(3);
-        await changeSetting(page, 'saved-limit', 10);
-        await checkRows(10);
         await changeSetting(page, 'saved-limit', 5);
         await checkRows(5);
+        await page.reload();
+        await checkRows(5);
+        await changeSetting(page, 'saved-limit', 10);
+        await checkRows(10);
+        await changeSetting(page, 'saved-limit', 3);
+        await checkRows(3);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           320,
         );

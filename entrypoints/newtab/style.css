@@ -1,4 +1,5 @@
 /* Keep the first paint independent of module loading and lazy components. */
+@import './app/colors.css';
 @import './app/base.css';
 @import './ui/entries.css';
 @import './ui/dialogs.css';
@@ -12,4 +13,5 @@
 @import './features/bookmarks/folder-pager.css';
 @import './features/bookmarks/legacy-folders.css';
 @import './features/settings/settings.css';
+@import './features/settings/style-picker.css';
 @import './features/notifications/notifications.css';

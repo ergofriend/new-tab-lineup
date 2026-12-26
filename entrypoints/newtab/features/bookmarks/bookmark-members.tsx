@@ -11,7 +11,7 @@ import { Favicon } from '../../ui/favicon';
 import { folderName, messages } from '../../ui/language';
 import { watchList } from '../../ui/scroll-shadows';
 import { isComposing } from '../../ui/shortcuts';
-import { BookmarkIcon } from './bookmark-icon';
+import { Icon } from '../../ui/icon';
 import { gridCell, gridRows, visibleEntries, type FolderGrid } from './folder-grid';
 import type { watchRows } from './virtual-rows';
 
@@ -42,12 +42,12 @@ const FolderButton = memo(function FolderButton({
       aria-haspopup={prefix ? undefined : 'dialog'}
       onClick={(event) => enter(id, event)}
     >
-      <BookmarkIcon name="folder" />
+      <Icon name="folder" />
       <span class="folder-label">
         <span class="category-name">{chars.length > 14 ? chars.slice(0, -5).join('') : name}</span>
         <span class="folder-suffix">{chars.length > 14 ? chars.slice(-5).join('') : ''}</span>
       </span>
-      <BookmarkIcon name="enter" />
+      <Icon name="enter" />
     </button>
   );
 });
@@ -334,7 +334,7 @@ export function BookmarkMembers(props: Omit<MembersProps, 'list' | 'returnTo'>) 
           });
         }}
       >
-        <BookmarkIcon name="top" />
+        <Icon name="top" />
       </button>
       <MemberList
         {...props}

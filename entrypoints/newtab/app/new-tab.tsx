@@ -58,8 +58,8 @@ export function NewTab({ page }: { page: Page }) {
         <SearchResults search={search} />
         <Panels
           dashboard={dashboard}
-          showOpenTabs={settings.switches['show-open-tabs']}
-          scrollCards={settings.switches['card-scroll']}
+          showOpenTabs={settings.showOpenTabs}
+          rowMode={settings.dashboardRows}
           topSitesControl={<TopSitesLimit settings={settings} />}
           searching={search.visible}
           searchInput={search.input}
@@ -80,7 +80,7 @@ export function NewTab({ page }: { page: Page }) {
           path={expanded.path}
           origin={expanded.origin}
           input={bookmarks.folderSearch}
-          showUrls={settings.switches['show-urls']}
+          showUrls={settings.showUrls}
           snap={settings.folderScroll.value === 'snap'}
           bulk={bookmarks.bulk}
           open={openSavedEntry}
@@ -90,7 +90,7 @@ export function NewTab({ page }: { page: Page }) {
         />
       )}
       <toasts.Notifications />
-      <UrlTooltip showUrls={settings.switches['show-urls']} />
+      <UrlTooltip showUrls={settings.showUrls} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { messages } from '../../ui/language';
-import { BookmarkIcon } from './bookmark-icon';
+import { Icon } from '../../ui/icon';
 import { goToPage } from './use-folder-grid';
 
 interface Props {
@@ -30,7 +30,7 @@ export function FolderPager({ list, page, pages }: Props) {
           if (!disabled && list.current) goToPage(list.current, target, event.detail === 0);
         }}
       >
-        {icon && <BookmarkIcon name={icon} />}
+        {icon && <Icon name={icon} />}
       </button>
     );
   };

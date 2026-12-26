@@ -2,8 +2,8 @@
 import test from 'node:test';
 import path from 'node:path';
 import { firefox, expect, type Page } from '@playwright/test';
-import { buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
-import { selectByKeyboard } from './e2e-settings.ts';
+import { boundingBox, buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { selectByKeyboard, selectInDialog } from './e2e-settings.ts';
 import {
   prepareDemo,
   sites,
@@ -169,22 +169,39 @@ for (const engine of engines) {
         }
         await page.locator('#open-settings').click();
         await page.evaluate(denyStorage);
-        await page.locator('#show-open-tabs').click();
+        await page.setViewportSize({ width: 320, height: 360 });
+        const tabs = page.locator('#show-open-tabs');
+        await tabs.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+        await tabs.click();
+        const alert = page.locator('#settings-dialog [role="alert"]');
+        await expect(alert).toHaveText('表示設定を保存できませんでした');
+        const header = await boundingBox(page.locator('#settings-dialog header'));
+        expect((await boundingBox(tabs)).y).toBeGreaterThanOrEqual(header.y + header.height);
         await page.locator('#show-urls').click();
-        await page.locator('#card-scroll').click();
-        await expect(page.locator('#show-open-tabs')).toBeChecked();
+        await expect(alert).toBeInViewport({ ratio: 1 });
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.locator('#style-relaxed').click();
+        await expect(page.locator('#style-compact')).toBeChecked();
+        await selectInDialog(page, 'saved-limit', 10);
+        await expect(page.locator('#saved-limit input:checked')).toHaveValue('3');
+        await selectInDialog(page, 'folder-scroll', 'normal');
+        await expect(page.locator('#folder-scroll input:checked')).toHaveValue('snap');
+        await expect(error).toHaveText('表示設定を保存できませんでした');
+        await selectInDialog(page, 'dashboard-rows', 'all');
+        await expect(tabs).toBeChecked();
         await expect(page.locator('#show-urls')).not.toBeChecked();
-        await expect(page.locator('#card-scroll')).toBeChecked();
+        await expect(page.locator('#dashboard-rows')).toHaveAttribute('value', '5');
         await expect(page.locator('#open-tabs-panel')).toBeVisible();
         await expect(page.locator('html')).not.toHaveClass(/show-urls/);
         await expect(page.locator('#dashboard-grid')).not.toHaveClass(/expand-cards/);
         await expect(error).toHaveText('表示設定を保存できませんでした');
         await page.evaluate(() => window.allowStorage());
         await page.locator('#show-urls').check();
+        await expect(alert).toBeHidden();
         await expect(page.locator('html')).toHaveClass(/show-urls/);
-        expect(await page.evaluate(() => localStorage.getItem('clean-new-tab:show-urls'))).toBe(
-          'true',
-        );
+        await expect(page.locator('#style-compact')).toBeChecked();
+        await page.reload();
+        await expect(page.locator('html')).toHaveClass(/show-urls/);
         expect(errors).toEqual([]);
       } finally {
         await browser.close();
@@ -242,22 +259,22 @@ for (const engine of engines) {
           const modal = page.getByRole('dialog', { name: '設定' });
           await expect(modal).toBeVisible();
           await expect(page.locator('#close-settings')).toBeFocused();
-          const toggle = page.locator('#card-scroll');
-          await expect(toggle).toBeChecked();
+          const rowMode = page.locator('#dashboard-rows');
+          await expect(rowMode).toHaveAttribute('value', 'auto');
           await expect(page.locator('#saved-contents')).toHaveCount(0);
-          const limit = page.locator('#saved-limit');
-          await expect(limit).toHaveAttribute('value', '5');
+          const limit = page.locator('#saved-limit input:checked');
+          await expect(limit).toHaveValue('5');
           if (count === 10) {
-            await selectByKeyboard(limit, 'Home');
+            await limit.press('ArrowLeft');
             await expect(limit).toBeFocused();
-            await expect(limit).toHaveAttribute('value', '3');
+            await expect(limit).toHaveValue('3');
             await page.evaluate(recordReads);
             await selectByKeyboard(page.locator('#ui-language'), 'Home');
             await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
             expect(await page.evaluate(() => window.reads)).toEqual([]);
           }
-          await toggle.press('Space');
-          await expect(toggle).not.toBeChecked();
+          await selectInDialog(page, 'dashboard-rows', 'all');
+          await expect(rowMode).toHaveAttribute('value', 'all');
           const close = count === 10 ? 'Close' : '閉じる';
           await page.getByRole('button', { name: close, exact: true }).click();
           await expect(page.locator('#open-settings')).toBeFocused();
@@ -273,9 +290,9 @@ for (const engine of engines) {
                 .evaluateAll((panels: HTMLElement[]) => panels.map((el) => el.offsetHeight)),
             ).size,
           ).toBe(3);
-          expect(await page.evaluate(() => localStorage.getItem('clean-new-tab:card-scroll'))).toBe(
-            'false',
-          );
+          expect(
+            await page.evaluate(() => localStorage.getItem('clean-new-tab:dashboard-rows')),
+          ).toBe('all');
           if (count === 10) {
             await page.reload();
             await expect(page.locator('#closed-tabs-list .item-row')).toHaveCount(25);
@@ -293,56 +310,55 @@ for (const engine of engines) {
             await expect(page.locator('#ui-language')).toHaveText('English');
             await page.locator('#ui-language').click();
             await page.getByRole('menuitemradio', { name: '日本語' }).click();
-            await expect(toggle).not.toBeChecked();
-            await expect(page.locator('#saved-limit')).toHaveAttribute('value', '3');
-            await toggle.click();
+            await expect(rowMode).toHaveAttribute('value', 'all');
+            await expect(limit).toHaveValue('3');
+            await selectInDialog(page, 'dashboard-rows', 'auto');
             expect(await expanded()).toBe(false);
             await capture('settings');
-            const inset = await limit.evaluate((el) => {
-              const box = el.getBoundingClientRect();
-              return [
-                el.querySelector('span')!.getBoundingClientRect().left - box.left,
-                box.right - el.querySelector('svg')!.getBoundingClientRect().right,
-              ];
-            });
-            for (const px of inset) {
-              expect(px).toBeGreaterThanOrEqual(14);
-              expect(px).toBeLessThanOrEqual(16);
-            }
-            await limit.click();
+            const inset = await rowMode.evaluate(
+              (el) =>
+                el.getBoundingClientRect().right -
+                el.querySelector('.setting-arrows')!.getBoundingClientRect().right,
+            );
+            expect(inset).toBeCloseTo(10, 0);
+            await rowMode.click();
             await expect(page.getByRole('menu')).toBeInViewport({ ratio: 1 });
             await capture('menu');
             await page.keyboard.press('Escape');
-            await expect(limit).toBeFocused();
-            await expect(modal).toBeVisible();
+            await expect(rowMode).toBeFocused();
+            await expect(page.getByRole('dialog', { name: '設定' })).toBeVisible();
             await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-            await limit.click();
+            await rowMode.click();
             await expect(page.getByRole('menu')).toHaveCSS('transition-duration', '0s');
             await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
             await capture('dark-menu');
             await page.keyboard.press('Tab');
-            await expect(page.locator('#folder-scroll')).toBeFocused();
-            await page.keyboard.press('Enter');
-            await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
+            await expect(page.locator('#show-open-tabs')).toBeFocused();
             await page.keyboard.press('Tab');
-            await expect(page.locator('#close-settings')).toBeFocused();
+            await expect(limit).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#folder-scroll input:checked')).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#show-urls')).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#theme')).toBeFocused();
             await page.setViewportSize({ width: 320, height: 760 });
             await selectByKeyboard(page.locator('#ui-language'), 'Home');
             await capture('narrow');
             await page.setViewportSize({ width: 320, height: 480 });
-            await limit.focus();
-            await expect(limit).toBeInViewport();
-            await limit.press('Enter');
+            await rowMode.focus();
+            await expect(rowMode).toBeInViewport();
+            await rowMode.press('Enter');
             await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused();
             await expect(page.getByRole('menu')).toBeInViewport({ ratio: 1 });
             await capture('narrow-menu');
             await page.keyboard.press('Escape');
-            await expect(limit).toBeFocused();
+            await expect(rowMode).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(page.locator('#open-settings')).toBeFocused();
           }
           await page.setViewportSize({ width: 1039, height: 800 });
-          expect(await expanded()).toBe(!(await toggle.isChecked()));
+          expect(await expanded()).toBe((await rowMode.getAttribute('value')) === 'all');
           if (engine === firefox && count === 12) {
             await page.evaluate(recordReads);
             await page.locator('#top-sites-limit').selectOption('5');

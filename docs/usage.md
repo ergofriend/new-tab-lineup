@@ -34,7 +34,7 @@ Read down the left column, then continue at the top of the next column. The expa
 - **Two to five pages** — Select a dot to jump to that page. The short bar marks your current page.
 - **Six or more pages** — Use the up and down arrows beside the page number to go back or forward.
 
-Choose **Settings → Bookmark folders → Expanded folder scrolling**. **Normal** lets you stop anywhere. **Snap to page** moves one screen at a time with the mouse wheel or Page Up and Page Down. The same page controls work in both modes. The number of items per page depends on the window size and whether URLs are visible.
+In [Settings](#display-settings), find **Expanded folder scrolling**. **Snap on** moves one screen at a time with the mouse wheel or Page Up and Page Down. **Snap off** lets you stop anywhere. The same page controls work in both modes. The number of items per page depends on the window size and whether URLs are visible.
 
 ### Go back
 
@@ -54,11 +54,23 @@ If the browser blocks a local file, choose **Copy URL** in the notification. If 
 
 ## Display settings
 
-- **Display language** switches all open New Tab Lineup pages between Japanese and English. Address bar suggestions follow the browser language.
-- **Theme** applies to all New Tab Lineup tabs in this browser profile. Choose Light, Dark, or Use system setting (the default).
-- **Show URLs** displays addresses under page titles on the overview and in expanded folders. Hover to preview a hidden or truncated URL. The top bar and keyboard focus always show the full URL in a preview.
-- **Rows per folder card** sets the overview cards to 3, 5 (default), or 10 rows. Previous settings of 0 and All display 5 and 10 rows respectively.
-- **Expanded folder scrolling** defaults to **Normal**. See [Move between pages](#move-between-pages) for the two scrolling modes.
+Click the gear in the upper right to see three style cards and your current settings. Click a card, or press Tab to reach the cards and use the arrow keys to select one. The controls below and the new tab page update immediately.
+
+Under **Tabs and sites**, choose how many rows to show and whether to show open tabs. Under **Bookmarks**, set the rows per folder and how expanded folders scroll. **General** at the bottom contains URL visibility, theme, and display language.
+
+| Style             | Tab and site rows                                     | Rows per folder | Expanded folder scrolling |
+| ----------------- | ----------------------------------------------------- | --------------- | ------------------------- |
+| Compact (default) | Up to 5                                               | 3               | Snap on                   |
+| Roomy             | 5–12, based on the number of frequently visited sites | 5               | Snap off                  |
+| Custom            | Up to 5, Auto, or All                                 | 3, 5, or 10     | Snap on or off            |
+
+The selected card follows your row counts and [expanded folder scrolling](#move-between-pages). For example, changing the folder row count from 3 to 5 in **Compact** selects **Custom**. Changing it back to 3 selects **Compact** again.
+
+**Custom** becomes available when you choose a combination that differs from both presets. It remembers one layout. Choose **Custom** to restore it after trying another style.
+
+**Show URLs** displays addresses under page titles on the overview and in expanded folders. Hover to preview a hidden or truncated URL. The top bar and keyboard focus always show the full URL in a preview.
+
+**Show URLs**, **Theme**, **Display language**, and **Show open tabs** stay the same when you switch styles. Choose Light, Dark, or Use system setting (the default) for the theme. The page supports English and Japanese. Address bar suggestions follow the browser language.
 
 ## Previously saved folders
 

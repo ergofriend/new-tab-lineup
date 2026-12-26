@@ -137,14 +137,14 @@ for (const engine of engines) {
         await edges(folder, overlay, overlay);
         await page.locator('#open-settings').click();
         await page.locator('#show-urls').check();
-        await page.locator('#card-scroll').uncheck();
+        await selectInDialog(page, 'dashboard-rows', 'all');
         await selectInDialog(page, 'saved-limit', 10);
         await page.locator('#close-settings').click();
         await expect(folder.locator('.item-url').first()).toBeVisible();
         await edges(folder, false, false);
         await edges(closed, false, false);
         await page.locator('#open-settings').click();
-        await page.locator('#card-scroll').check();
+        await selectInDialog(page, 'dashboard-rows', 'auto');
         await selectInDialog(page, 'saved-limit', 3);
         await page.locator('#close-settings').click();
         await edges(folder, false, overlay);

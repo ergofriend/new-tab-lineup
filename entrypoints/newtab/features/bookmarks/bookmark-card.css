@@ -3,7 +3,7 @@
   --card-inset: 4px;
   cursor: pointer;
   background: var(--surface);
-  box-shadow: var(--folder-shadow);
+  box-shadow: var(--elevation-card);
   border-radius: var(--card-radius);
   min-width: 0;
 }
@@ -90,7 +90,7 @@
   padding: 6px 10px;
   border-radius: 6px;
   background: var(--text);
-  color: var(--bg);
+  color: var(--text-inverse);
   overflow-wrap: anywhere;
   font-size: 12px;
   z-index: var(--z-dropdown);
@@ -168,9 +168,7 @@
   border-radius: inherit;
   background: color-mix(in srgb, var(--surface-elevated) 94%, transparent);
   border: 1px solid var(--border-strong);
-  box-shadow:
-    0 2px 6px rgb(0 0 0 / 14%),
-    0 1px 2px rgb(0 0 0 / 8%);
+  box-shadow: var(--elevation-control);
 }
 #saved-section .folder-top[hidden] {
   visibility: hidden;

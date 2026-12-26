@@ -21,7 +21,7 @@ export async function positionFloating(
   };
   const { x, y } = await computePosition(anchor, popup, {
     strategy: 'fixed',
-    placement: menu ? 'bottom-start' : 'top-start',
+    placement: menu ? 'bottom-end' : 'top-start',
     middleware: [
       offset(menu ? 6 : 8),
       flip({ ...bounds, crossAxis: false }),

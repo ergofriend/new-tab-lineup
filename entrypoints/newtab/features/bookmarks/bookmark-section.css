@@ -2,8 +2,8 @@
   font-synthesis: none;
   margin-top: 24px;
 }
-:root[data-theme='light'] :is(#saved-section, #expanded-folder) {
-  --text-muted: #63636c;
+:is(#saved-section, #expanded-folder) {
+  --text-muted: var(--text-muted-strong);
 }
 #saved-section :is(button, a, summary) {
   touch-action: manipulation;
@@ -103,7 +103,7 @@
 #saved-section button:disabled {
   color: var(--text-disabled);
   background: var(--surface-disabled);
-  border-color: var(--border-disabled);
+  border-color: var(--border);
   cursor: not-allowed;
 }
 
@@ -153,7 +153,7 @@
 }
 :is(#saved-section, #expanded-folder) #confirm-bulk {
   background: var(--text);
-  color: var(--bg);
+  color: var(--text-inverse);
 }
 :is(#saved-section, #expanded-folder) dialog {
   max-height: 85dvh;

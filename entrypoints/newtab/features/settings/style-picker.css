@@ -1,0 +1,239 @@
+#settings-dialog {
+  --option-bg: color-mix(in oklab, var(--text) 2.1%, var(--surface-elevated));
+  --option-edge: color-mix(in oklab, var(--text) 13%, var(--surface-elevated));
+  --chosen-bg: color-mix(in oklab, var(--accent) 6%, var(--surface-elevated));
+  --chosen-edge: color-mix(in oklab, var(--accent) 85%, var(--surface-elevated));
+}
+:root[data-theme='dark'] #settings-dialog {
+  --option-bg: color-mix(in oklab, var(--text) 3.5%, var(--surface-elevated));
+  --option-edge: color-mix(in oklab, var(--text) 15%, var(--surface-elevated));
+  --chosen-bg: color-mix(in oklab, var(--accent) 8%, var(--surface-elevated));
+  --chosen-edge: color-mix(in oklab, var(--accent) 69%, var(--surface-elevated));
+}
+#display-style {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.style-card,
+.segments label {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  user-select: none;
+}
+.style-card input,
+.segments input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  margin: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  font-size: 16px;
+}
+.style-card input:focus-visible,
+.segments input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+.style-card {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 80px;
+  padding: 14px 15px 13px;
+  border-radius: 11px;
+  background: var(--option-bg);
+  box-shadow: inset 0 0 0 1px var(--option-edge);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.48;
+}
+.style-card svg {
+  pointer-events: none;
+  width: 20px;
+  height: 20px;
+  margin-left: -1px;
+  color: color-mix(in oklab, var(--text) 35%, var(--text-muted));
+}
+.style-card svg:last-of-type {
+  position: absolute;
+  top: 17px;
+  right: 14px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--surface-elevated);
+  padding: 1.5px;
+  stroke-width: 3.2;
+  opacity: 0;
+}
+.style-card:has(:disabled),
+.style-card:has(:disabled) svg:first-of-type {
+  color: var(--text-muted);
+}
+.style-card input:disabled {
+  cursor: default;
+}
+.style-card:has(:checked) {
+  background: var(--chosen-bg);
+  box-shadow: inset 0 0 0 1.25px var(--chosen-edge);
+}
+.style-card:has(:checked) svg:first-of-type {
+  color: var(--text);
+}
+.style-card:has(:checked) svg:last-of-type {
+  opacity: 1;
+}
+.segment-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.segments {
+  display: grid;
+  grid-template-columns: repeat(var(--count), 1fr);
+  position: relative;
+  isolation: isolate;
+  width: 218px;
+  flex: none;
+}
+/* Keep 44px tap targets around a 34px track. */
+.segments::before,
+.segments::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 5px 0;
+  border-radius: 9px;
+  background: var(--surface-inset);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--option-edge) 44%, transparent);
+}
+.segments::after {
+  inset: 8px auto 8px 3px;
+  width: calc(100% / var(--count) - 6px);
+  transform: translateX(calc((100% + 6px) * var(--index)));
+  border-radius: 6px;
+  background: var(--surface-selected);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text-muted) 84%, var(--surface-selected));
+}
+.segments label {
+  min-height: 44px;
+  align-items: center;
+  border-radius: 8px;
+  color: color-mix(in oklab, var(--text-muted) 75%, var(--text));
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.segments label:has(:checked) {
+  color: var(--text);
+}
+.segments input:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .style-card input:enabled:not(:checked):hover {
+    background: var(--row-highlight);
+  }
+  .segments label:hover {
+    color: var(--text);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .style-card {
+    transition: transform 140ms var(--ease-out-strong);
+  }
+  /* Fade only the hover tint so the card and text switch themes together. */
+  .style-card input {
+    transition: background-color 140ms ease-out;
+  }
+  .style-card:has(input:enabled:active) {
+    transform: scale(0.97);
+  }
+  .style-card svg:last-of-type {
+    transition: opacity 115ms ease-out;
+  }
+  #settings-dialog:not(:has(:focus-visible)) .segments::after {
+    transition: transform 190ms cubic-bezier(0.24, 0.78, 0.22, 1);
+  }
+}
+@media (max-width: 514px) {
+  .segments {
+    width: 192px;
+  }
+  .style-card {
+    padding-inline: 11px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 455px) {
+  #display-style {
+    gap: 7px;
+  }
+  .style-card {
+    min-height: 74px;
+    padding: 11px 9px;
+  }
+  .style-card svg:last-of-type {
+    top: 14px;
+    right: 9px;
+    width: 14px;
+    height: 14px;
+  }
+}
+@media (max-width: 429px) {
+  .style-card {
+    font-size: 12px;
+  }
+}
+@media (max-width: 474px) {
+  .segment-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-top: 6px;
+  }
+  .segments {
+    width: 100%;
+  }
+}
+@media (max-width: 365px) {
+  #display-style {
+    gap: 5px;
+  }
+  .style-card {
+    font-size: 11.5px;
+    padding-inline: 6px;
+  }
+}
+@media (forced-colors: active) {
+  .style-card,
+  .segments label {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .style-card:has(:disabled) {
+    outline-color: GrayText;
+    color: GrayText;
+  }
+  .style-card:has(:checked),
+  .segments label:has(:checked) {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+  .style-card svg:last-of-type {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+  .segments::after {
+    display: none;
+  }
+}

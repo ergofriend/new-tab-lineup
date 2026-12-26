@@ -1,7 +1,7 @@
 import { useSignal, type ReadonlySignal } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { flushSync } from 'preact/compat';
-import { useLayoutEffect } from 'preact/hooks';
+import { useLayoutEffect, useMemo } from 'preact/hooks';
 import { firstInRow, gridCell, pageCount, type FolderGrid } from './folder-grid';
 
 function columnCount(width: number) {
@@ -80,6 +80,12 @@ export function useFolderGrid(
 ) {
   const grid = useSignal<FolderGrid>({ rows: 10, columns: 3, snap });
   const page = useSignal(1);
+  // A preset can change the row height and snapping together. Keep the old measurements
+  // when reinstalling the scroll listeners so the same bookmark stays in view.
+  const previous = useMemo(
+    () => ({ step: 0, max: 0, top: -1, anchor: 0 }),
+    [list, folderId, length],
+  );
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return undefined;
@@ -87,7 +93,10 @@ export function useFolderGrid(
     const step = () =>
       parseFloat(style.getPropertyValue('--row-height')) + parseFloat(style.rowGap);
     const maxScroll = () => el.scrollHeight - el.clientHeight;
-    const previous = { step: step(), max: maxScroll(), top: -1, anchor: 0 };
+    if (previous.top < 0) {
+      previous.step = step();
+      previous.max = maxScroll();
+    }
     const rememberScroll = () => {
       const top = el.scrollTop;
       if (top !== previous.top) {
@@ -151,6 +160,6 @@ export function useFolderGrid(
       controller.abort();
       observer.disconnect();
     };
-  }, [list, folderId, length, showUrls, snap, grid, page]);
+  }, [list, previous, showUrls, snap, grid, page]);
   return { grid: grid.value, page, pages: pageCount(length, grid.value) };
 }

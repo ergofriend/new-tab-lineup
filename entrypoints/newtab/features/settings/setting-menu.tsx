@@ -1,18 +1,18 @@
 import type { ReadonlySignal } from '@preact/signals';
-import type { TargetedKeyboardEvent } from 'preact';
+import type { RefObject, TargetedKeyboardEvent } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Language } from '@/shared/i18n';
 import { loadPositioning } from '../../ui/dom';
+import { Icon } from '../../ui/icon';
 import { isComposing } from '../../ui/shortcuts';
 
-interface SettingMenuProps<T extends string | number> {
+interface SettingMenuProps<T extends string> {
   id: string;
   label: string;
   selection: ReadonlySignal<T>;
   choices: readonly [T, string, Language?][];
   choose: (value: T) => void;
-  describedBy?: string;
-  wrapTab?: boolean;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
 }
 
 function checkTrigger(trigger: HTMLButtonElement, menu: HTMLElement) {
@@ -20,7 +20,12 @@ function checkTrigger(trigger: HTMLButtonElement, menu: HTMLElement) {
   if (!settingsDialog?.open || !menu.matches(':popover-open')) return false;
   const box = trigger.getBoundingClientRect();
   const dialog = settingsDialog.getBoundingClientRect();
-  const top = Math.max(0, dialog.top + settingsDialog.clientTop);
+  const pinned = settingsDialog.querySelector('header:has([role="alert"])');
+  const top = Math.max(
+    0,
+    dialog.top + settingsDialog.clientTop,
+    pinned?.getBoundingClientRect().bottom ?? 0,
+  );
   const bottom = Math.min(
     window.innerHeight,
     dialog.top + settingsDialog.clientTop + settingsDialog.clientHeight,
@@ -30,7 +35,7 @@ function checkTrigger(trigger: HTMLButtonElement, menu: HTMLElement) {
     menu.hidePopover();
     if (ownsFocus) {
       const controls = settingsDialog.querySelectorAll<HTMLElement>(
-        'input, button:not([role="menuitemradio"])',
+        'input:not([type=radio]), input:checked, button:not([popover] *)',
       );
       const visible = Array.from(controls).filter((control) => {
         const rect = control.getBoundingClientRect();
@@ -61,23 +66,24 @@ async function position(trigger: HTMLButtonElement | null, menu: HTMLElement) {
   if (!menu.matches(':popover-open')) return;
   if (menu.style.visibility === 'hidden') {
     menu.style.visibility = '';
-    menu.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+    menu.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   }
   if (menu.contains(document.activeElement))
     document.activeElement?.scrollIntoView({ block: 'nearest' });
 }
 
-export function SettingMenu<T extends string | number>({
+export function SettingMenu<T extends string>({
   id,
   label,
   selection,
   choices,
   choose,
-  describedBy,
-  wrapTab,
+  buttonRef,
 }: SettingMenuProps<T>) {
   const value = selection.value;
-  const button = useRef<HTMLButtonElement>(null);
+  const title = choices.find(([key]) => key === value)?.[1];
+  const ownButton = useRef<HTMLButtonElement>(null);
+  const button = buttonRef ?? ownButton;
   const popover = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const menuId = id + '-menu';
@@ -93,21 +99,35 @@ export function SettingMenu<T extends string | number>({
     const { signal } = controller;
     const update = () => void position(trigger, menu);
     dialog.addEventListener('scroll', update, { signal });
-    dialog.addEventListener('transitionend', update, { signal });
+    // Only a change to the dialog itself can move the anchor during a transition.
+    dialog.addEventListener(
+      'transitionend',
+      (event) => {
+        if (event.target === dialog && event.propertyName === 'transform') update();
+      },
+      { signal },
+    );
     window.addEventListener('resize', update, { signal });
     return () => controller.abort();
   }, [open]);
+
+  function close() {
+    const trigger = button.current;
+    const menu = popover.current;
+    if (!trigger || !menu || !checkTrigger(trigger, menu)) return false;
+    menu.hidePopover();
+    trigger.focus();
+    return true;
+  }
 
   function navigate(event: TargetedKeyboardEvent<HTMLDivElement>) {
     const trigger = button.current;
     if (!trigger || isComposing(event)) return;
     const menu = event.currentTarget;
     if (event.key === 'Tab' || event.key === 'Escape') {
-      const wrap = event.key === 'Tab' && !event.shiftKey && wrapTab;
-      if (event.key === 'Escape' || wrap) event.preventDefault();
+      if (event.key === 'Escape') event.preventDefault();
       menu.hidePopover();
-      if (wrap) trigger.closest('dialog')?.querySelector('button')?.focus();
-      else trigger.focus();
+      trigger.focus();
       return;
     }
     const items = Array.from(menu.querySelectorAll('button'));
@@ -135,7 +155,6 @@ export function SettingMenu<T extends string | number>({
         id={id}
         value={value}
         aria-labelledby={labelId + ' ' + valueId}
-        aria-describedby={describedBy}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
@@ -148,25 +167,17 @@ export function SettingMenu<T extends string | number>({
             menu.hidePopover();
         }}
         onKeyDown={(event) => {
-          if (isComposing(event) || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          if (isComposing(event)) return;
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
           event.preventDefault();
           if (!popover.current?.matches(':popover-open')) event.currentTarget.click();
         }}
       >
-        <span id={valueId}>{choices.find(([key]) => key === value)?.[1]}</span>
-        <svg
-          aria-hidden="true"
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="m3 6 5 5 5-5" />
-        </svg>
+        <span id={valueId}>{title}</span>
+        <span class="setting-arrows">
+          <Icon name="up" />
+          <Icon name="down" />
+        </span>
       </button>
       <div
         class="setting-menu"
@@ -179,6 +190,8 @@ export function SettingMenu<T extends string | number>({
           const opening = event.newState === 'open';
           setOpen(opening);
           if (opening) {
+            // Resizing a short window can leave a focused trigger outside the dialog viewport.
+            button.current?.scrollIntoView({ block: 'nearest' });
             event.currentTarget.style.visibility = 'hidden';
             event.currentTarget.style.maxHeight = '';
           }
@@ -196,12 +209,7 @@ export function SettingMenu<T extends string | number>({
             value={key}
             aria-checked={value === key}
             onClick={() => {
-              const trigger = button.current;
-              const menu = popover.current;
-              if (!trigger || !menu || !checkTrigger(trigger, menu)) return;
-              menu.hidePopover();
-              trigger.focus();
-              choose(key);
+              if (close()) choose(key);
             }}
           >
             {text}

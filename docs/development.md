@@ -22,7 +22,7 @@ WXT starts the page in [entrypoints/newtab](../entrypoints/newtab/). `index.html
 | Bookmark bar, folders or bulk actions            | [features/bookmarks/](../entrypoints/newtab/features/bookmarks/)         | `bookmark-state.ts` publishes the bar, folders and search index from one read. Cards keep their original scroll positions. `legacy-storage.ts` reads and removes folders saved by older versions. |
 | Open tabs, recent sessions or top sites          | [features/dashboard/](../entrypoints/newtab/features/dashboard/)         | `dashboard-state.ts` batches updates and keeps the latest successful read per panel. `panels.tsx` restores focus after reordering or removing rows.                                               |
 | Search box and suggestions                       | [features/search/](../entrypoints/newtab/features/search/)               | The search input handles arrows and Enter. `search-state.ts` flushes pending input, shows local matches and applies only the latest history response.                                             |
-| Preferences and menus                            | [features/settings/](../entrypoints/newtab/features/settings/)           | `settings-state.ts` saves preferences before updating signals and watches for changes from other tabs. `page-limit.ts` handles both storage formats for folder row counts.                        |
+| Preferences and menus                            | [features/settings/](../entrypoints/newtab/features/settings/)           | `settings-state.ts` watches shared preferences. `display-styles.ts` resolves presets and custom overrides. `page-limit.ts` handles both storage formats for folder row counts.                    |
 | Toasts and clipboard actions                     | [features/notifications/](../entrypoints/newtab/features/notifications/) | `toaster.tsx` owns the active messages. `notifications.tsx` loads Sonner on demand. Resolve content by ID to keep dismissed file paths out of Sonner's history.                                   |
 | Reusable controls and presentation               | [ui/](../entrypoints/newtab/ui/)                                         | Share rows, favicons, dialogs, language, shortcuts and focus helpers here. Menus and URL previews use the same lazy Floating UI import.                                                           |
 
@@ -37,6 +37,26 @@ Connect features in `app/`. Pass a read-only signal, a callback or a child compo
 [shared/](../shared/) is accessible through `@/shared/`. It contains browser adapters, entry identities, URL policy, search ranking, scheduling and the first-paint theme. The [background worker](../entrypoints/background/) uses the same ranking and URL checks as the new tab. It reads only the bookmark search index and uses the browser locale for closed windows. Oxlint checks import cycles and protects these boundaries. Node runs E2E tests directly, so use relative paths with explicit extensions in those tests.
 
 Browser subscriptions live for the document's lifetime. Release component observers and temporary listeners on unmount. Use a separate request guard for each independent source. Check `isCurrent()` after an asynchronous read and invalidate pending reads when the user cancels. `debounce` groups bursts of browser events and `onNextFrame` batches layout work.
+
+### Theme colors
+
+[app/colors.css](../entrypoints/newtab/app/colors.css) defines the light palette on `:root` and overrides it on `:root[data-theme='dark']`. Keep shared colors and shadows there so both themes are ready at first paint. Use the variable for the role even when two roles share a value.
+
+| Where the color appears                           | Use                                                              |
+| ------------------------------------------------- | ---------------------------------------------------------------- |
+| Page, dashboard card, dialog or menu              | `--page-bg`, `--surface`, `--surface-elevated`, respectively     |
+| Segmented control track and selected option       | `--surface-inset` and `--surface-selected`                       |
+| Main text, secondary text, secondary text on tint | `--text`, `--text-muted`, `--text-muted-strong`, respectively    |
+| Text on a `--text` fill, such as the bulk action  | `--text-inverse` so the page background can change independently |
+| Borders and keyboard focus                        | `--border` or `--border-strong` for edges, `--accent` for focus  |
+
+Keep component-specific mixes in the feature stylesheet. For example, [settings.css](../entrypoints/newtab/features/settings/settings.css) blends the dialog and inset surfaces for General. Use OKLab for near-neutral mixes to avoid a red tint in Chromium 156. Check text contrast in both themes, including hover and focus states.
+
+### Display styles
+
+The three style cards and the row and scroll controls use native radio groups. Changes apply immediately. `display-styles.ts` matches the visible dashboard rows, folder rows and scroll mode against the presets. A match selects the preset and preserves the last distinct layout for Custom. URL visibility, theme, language and open-tab visibility stay independent.
+
+Older profiles can have individual settings, including folder row counts in extension storage. Preserve those values when reading or switching styles. A new custom layout stores the three visible layout values together in `display-style`. When edits to individual settings match a preset, `legacyCustom` keeps the prior combination available while the individual keys still determine the visible layout. Read `show-urls` separately, falling back to the embedded URL preference in older snapshots until the next change.
 
 ### Japanese and English text
 
@@ -68,7 +88,7 @@ For a manually dispatched run on a `release-check-<run-id>-<attempt>` branch, a 
 
 ## Run dashboard E2E tests
 
-Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 89 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 26 and 63 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
+Each browser job builds its extension while Playwright installs the matching browser and system dependencies. Chromium must pass at least 107 tests. Two Firefox jobs split the test files using Node's test runner and must pass at least 36 and 71 tests respectively, with no skips. Only regular pushes to `main` with changes limited to `README.md`, `AGENTS.md` and `docs/` skip browser builds and tests. PRs, manual runs, force pushes and changes without a known base always exercise both browsers.
 
 Run both browsers locally from the repository root:
 

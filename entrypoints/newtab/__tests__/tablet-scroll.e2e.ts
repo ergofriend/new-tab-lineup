@@ -3,6 +3,7 @@ import test from 'node:test';
 import path from 'node:path';
 import { chromium, expect, type Page } from '@playwright/test';
 import { boundingBox, buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import { changeSetting } from './e2e-settings.ts';
 import type { Demo } from '../../../scripts/store-assets/demo.ts';
 
 function configureSessions({ api, entries }: Demo) {
@@ -105,11 +106,19 @@ for (const engine of engines) {
         await checkWidths(true);
         await expect(list.locator('.item-row').last()).toBeInViewport({ ratio: 1 });
         await capture(open ? 'tabs' : 'no-tabs');
-        await toggle('#card-scroll');
+        await changeSetting(page, 'dashboard-rows', 'all');
         await checkWidths(false);
         if (open) await capture('expanded');
-        await toggle('#card-scroll');
+        await changeSetting(page, 'dashboard-rows', 'auto');
       }
+      await page.locator('#open-settings').tap();
+      const styles = page.getByRole('radiogroup', { name: '表示スタイル' });
+      await expect(styles.getByRole('radio', { checked: true })).toHaveValue('compact');
+      await styles.getByRole('radio', { name: 'ゆったり' }).tap();
+      await expect(styles.getByRole('radio', { checked: true })).toHaveValue('relaxed');
+      await expect(page.locator('#saved-limit input:checked')).toHaveValue('5');
+      await expect(page.locator('#folder-scroll input:checked')).toHaveValue('normal');
+      await page.locator('#close-settings').tap();
       await checkMode(true);
       await toggle('#show-open-tabs');
       await checkMode(false);

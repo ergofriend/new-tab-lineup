@@ -92,6 +92,25 @@ export async function boundingBox(locator: Locator) {
   return box;
 }
 
+// Evaluate on text with an opaque foreground and a solid background.
+export function textContrast(element: Element) {
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- Serialized for page.evaluate.
+  function luminance(color: string) {
+    const channels = color
+      .match(/\d+/g)!
+      .slice(0, 3)
+      .map(Number)
+      .map((n) => n / 255)
+      .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4));
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  }
+  let node = element;
+  while (getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)') node = node.parentElement!;
+  const a = luminance(getComputedStyle(node).backgroundColor);
+  const b = luminance(getComputedStyle(element).color);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
 export async function openFolderLinks(page: Page, id: string) {
   await page.locator('#actions-' + id).click();
   await page.locator('#open-all-' + id).click();

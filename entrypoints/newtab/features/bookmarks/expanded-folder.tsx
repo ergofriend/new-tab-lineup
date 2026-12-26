@@ -7,7 +7,7 @@ import type { OpenEntry } from '../../ui/actions';
 import { folderName, messages } from '../../ui/language';
 import { SearchIcon } from '../../ui/search-icon';
 import { isComposing } from '../../ui/shortcuts';
-import { BookmarkIcon } from './bookmark-icon';
+import { Icon } from '../../ui/icon';
 import { MemberList, openBookmark, type FolderEntry } from './bookmark-members';
 import { BulkControls, type BulkOpen } from './bulk-open';
 import { FolderActions } from './folder-actions';
@@ -64,7 +64,7 @@ function FolderPath({
 
   return (
     <nav class="folder-path-nav" aria-label={text.path}>
-      <BookmarkIcon name="folder" />
+      <Icon name="folder" />
       <ol class="folder-trail">
         {depth > 0 && ancestor(0)}
         {middle.length > (wide ? 1 : 0) ? (
@@ -74,7 +74,7 @@ function FolderPath({
               aria-label={text.showPath}
               title={text.showPath}
             >
-              <BookmarkIcon name="more" />
+              <Icon name="more" />
             </button>
             <ol id="folder-ancestors" popover="auto" key={current.id}>
               {middle}
@@ -244,7 +244,7 @@ export function ExpandedFolder({
             aria-label={text.bookmarks.overview}
             aria-keyshortcuts="Escape"
           >
-            <BookmarkIcon name="close" />
+            <Icon name="close" />
           </button>
           <BulkControls bulk={bulk} />
         </header>
