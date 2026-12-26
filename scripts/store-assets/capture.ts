@@ -17,7 +17,7 @@ const light = process.argv.includes('--light');
 const output = path.resolve(light ? '.output/store-light' : 'store-assets');
 const viewports = {
   overview: { width: 1440, height: 900 },
-  expanded: { width: 1120, height: 700 },
+  dialogs: { width: 1120, height: 700 },
   promo: { width: 1210, height: 920 },
 };
 
@@ -76,6 +76,17 @@ async function showUrls(page: Page) {
   await page.locator('#close-settings').click();
 }
 
+async function captureSettings(page: Page, directory: string) {
+  await page.locator('#open-settings').click();
+  await page.locator('#style-compact').check();
+  await page.mouse.move(0, 0);
+  await expect(page.locator('#saved-limit input[value="3"]')).toBeChecked();
+  await expect(page.locator('#folder-scroll input[value="snap"]')).toBeChecked();
+  await expect(page.locator('#ui-language')).toBeInViewport({ ratio: 0.99 });
+  await screenshot(page, path.join(directory, '05-settings.png'));
+  await page.locator('#close-settings').click();
+}
+
 // Keep the middle card scrolled, with the first visible row aligned in either URL mode.
 async function alignClosedTabs(page: Page) {
   await page.locator('#closed-tabs-list').evaluate((list) => {
@@ -126,8 +137,8 @@ async function capture(browserType: BrowserType, store: 'chrome' | 'firefox', bu
     const scenes: { language: DemoOptions['language']; view: keyof typeof viewports }[] = [
       { language: 'ja', view: 'overview' },
       { language: 'en', view: 'overview' },
-      { language: 'ja', view: 'expanded' },
-      { language: 'en', view: 'expanded' },
+      { language: 'ja', view: 'dialogs' },
+      { language: 'en', view: 'dialogs' },
     ];
     if (!light && store === 'chrome') scenes.push({ language: 'en', view: 'promo' });
     await Promise.all(
@@ -176,7 +187,8 @@ async function capture(browserType: BrowserType, store: 'chrome' | 'firefox', bu
           await expect(page.locator('html')).toHaveAttribute('lang', language);
           await waitForFonts(page, language);
           await page.locator('#search-input').blur();
-          if (view === 'expanded') {
+          if (view === 'dialogs') {
+            await captureSettings(page, directory);
             await expandedFolder(page, language, directory);
             if (errors.length) throw new Error(errors.join('\n'));
             return;

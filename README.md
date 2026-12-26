@@ -9,6 +9,7 @@ Search open tabs, recently closed tabs, bookmarks, and history from a new tab. A
 - Open bookmarks and frequently visited sites in one click.
 - Expand a folder, search within it, or jump between pages with the controls below it.
 - Browse subfolders and open the current folder's direct links together.
+- Switch between [Compact and Roomy](docs/usage.md#display-settings) or return to your last custom layout.
 - Choose a light, dark, or system theme and show or hide URLs.
 
 Searches stay in your browser. Deleting a previously saved folder is permanent and leaves browser bookmarks untouched.

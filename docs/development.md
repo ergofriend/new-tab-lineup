@@ -129,7 +129,7 @@ pnpm screenshots
 
 The command installs Playwright browsers, regenerates the icons, builds both extensions and captures the UI with local sample data. The first browser download needs internet access. Each run overwrites the local images. Nothing is uploaded to GitHub or the stores. `pnpm store:images` runs the same command.
 
-The 16 dark-mode screenshots are in `store-assets/{chrome,firefox}/{en,ja}/`. Each directory has four 1280 × 800 PNGs.
+The 20 dark-mode screenshots are in `store-assets/{chrome,firefox}/{en,ja}/`. Each directory has five 1280 × 800 PNGs.
 
 | File                     | Scene                                                          |
 | ------------------------ | -------------------------------------------------------------- |
@@ -137,8 +137,9 @@ The 16 dark-mode screenshots are in `store-assets/{chrome,firefox}/{en,ja}/`. Ea
 | `02-search.png`          | Results for `Search` in English or `検索` in Japanese          |
 | `03-folders.png`         | Three bookmark folders with the first scrolled                 |
 | `04-expanded-folder.png` | A subfolder with local search, three columns and page controls |
+| `05-settings.png`        | Settings with Compact selected and page snapping on            |
 
-- `docs/images/` contains the English Chrome dashboard and search images for the README and [English guide](usage.md), plus `social-preview.png` (1280 × 640) for manual upload in the GitHub repository settings. Both guides link directly to the folder images. The [Japanese guide](usage.ja.md) also uses the Japanese search image in `store-assets/chrome/ja/`.
+- `docs/images/` contains the English Chrome dashboard and search images for the README and [English guide](usage.md), plus `social-preview.png` (1280 × 640) for manual upload in the GitHub repository settings. Both guides link directly to the folder and settings images. The [Japanese guide](usage.ja.md) also uses the Japanese search image in `store-assets/chrome/ja/`.
 - `store-assets/chrome/` contains the 128 × 128 listing icon and 440 × 280 promotional image. `store-assets/firefox/` contains the 32 × 32 and 64 × 64 icons. Both extensions bundle the icons in `public/icon/`.
 - For light-mode previews, run `node scripts/store-assets/capture.ts --light` after `pnpm screenshots`. Look in `.output/store-light/`.
 

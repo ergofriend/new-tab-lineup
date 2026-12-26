@@ -12,7 +12,9 @@ Find tabs, bookmarks, and history from a new tab. Browse bookmark folders and op
 
 Remember a page about Kyoto, but can't remember whether you bookmarked it or left it open? Open a new tab and type part of its title or address. Each result tells you where it came from. Use the arrow keys to choose a page and press Enter to switch to it, reopen it, or visit it again.
 
-The dashboard also shows your open tabs, recently closed tabs, frequently visited sites, and bookmarks bar. Choose how many recently closed tabs to show. On Firefox, you can also adjust the number of frequently visited sites.
+See open tabs, recently closed tabs, frequently visited sites, and your bookmarks bar at a glance. On Firefox, you can also adjust the number of frequently visited sites.
+
+Choose Compact for shorter lists and page snapping, or Roomy for more rows and free scrolling. Mix and match the settings to create a custom layout. You can return to it after trying either preset. Showing or hiding URLs leaves your layout selected.
 
 Choose 3, 5 or 10 visible rows per bookmark card. Scroll through each card independently and use the up arrow to return to the top. Click a heading, empty card space or a subfolder to expand it.
 
@@ -30,7 +32,9 @@ The interface is available in English and Japanese. Preferences stay in your bro
 
 「京都について調べたページ、ブックマークしたかな、それともまだ開いていたかな？」そんなときは、新しいタブでタイトルや URL の一部を入力してください。検索結果には、タブ、最近閉じたページ、ブックマーク、履歴のどこで見つかったかが表示されます。矢印キーで選んで Enter を押すと、そのページに戻れます。
 
-新しいタブを開くだけでも、開いているタブ、最近閉じたタブ、よく見るサイト、ブックマークバーを一覧できます。最近閉じたタブの表示件数を選べるほか、Firefox ではよく見るサイトの表示件数も調整できます。
+新しいタブには、開いているタブ、最近閉じたタブ、よく見るサイト、ブックマークバーが並びます。Firefox では、よく見るサイトの表示件数も調整できます。
+
+「コンパクト」は行数を抑え、拡大したフォルダーを1ページずつ送れます。「ゆったり」は一度に多くの行を表示し、好きな位置でスクロールを止められます。行数やスクロールを自分好みに組み合わせたら、別のスタイルを試した後も「カスタム」で元に戻せます。URL の表示を切り替えても、選んだスタイルは変わりません。
 
 ブックマークのカードは1枚ずつスクロールできます。表示行数は3行、5行、10行から選べます。右下の上矢印で、そのカードの先頭に戻れます。見出しや余白をクリックすると、フォルダーを大きく表示できます。子フォルダーも行をクリックして直接開けます。
 

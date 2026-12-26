@@ -56,6 +56,8 @@ If the browser blocks a local file, choose **Copy URL** in the notification. If 
 
 Click the gear in the upper right to see three style cards and your current settings. Click a card, or press Tab to reach the cards and use the arrow keys to select one. The controls below and the new tab page update immediately.
 
+![Settings with Compact selected, three rows per bookmark folder and page snapping on](../store-assets/chrome/en/05-settings.png)
+
 Under **Tabs and sites**, choose how many rows to show and whether to show open tabs. Under **Bookmarks**, set the rows per folder and how expanded folders scroll. **General** at the bottom contains URL visibility, theme, and display language.
 
 | Style             | Tab and site rows                                     | Rows per folder | Expanded folder scrolling |
