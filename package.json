@@ -9,7 +9,7 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "postinstall": "wxt prepare",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsrs --noEmit --fast",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "lint:i18n": "oxlint --config scripts/ci/oxlint-i18n.json entrypoints/newtab",
@@ -17,7 +17,7 @@
     "format:check": "oxfmt --check",
     "test": "vitest run",
     "test:e2e": "node --test --test-concurrency=2 \"entrypoints/newtab/__tests__/*.e2e.ts\"",
-    "check": "pnpm lint && pnpm lint:i18n && pnpm format:check && pnpm typecheck && pnpm test",
+    "check": "pnpm lint && pnpm lint:i18n && pnpm format:check && pnpm test",
     "screenshots": "playwright install --only-shell chromium firefox && node scripts/store-assets/capture.ts --artwork && wxt build -b chrome && wxt build -b firefox && node scripts/store-assets/capture.ts",
     "store:images": "pnpm screenshots"
   },
@@ -33,7 +33,7 @@
     "@types/node": "26.6.12",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
-    "oxlint-tsgolint": "7.1.2000",
+    "tsrs": "7.1.0",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
     "wxt": "0.21.5"

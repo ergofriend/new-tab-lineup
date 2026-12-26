@@ -1,14 +1,14 @@
 /* oxlint-disable no-await-in-loop -- Focus and viewport changes share one page. */
 import test from 'node:test';
 import path from 'node:path';
-import { chromium, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { chromium, expect, type Locator, type Page } from '@playwright/test';
 import {
   boundingBox,
   engines,
   initDemo,
-  launch,
   openFolderLinks,
   serveBuild,
+  sharedBrowser,
 } from './e2e-engines.ts';
 import { selectInDialog } from './e2e-settings.ts';
 import {
@@ -126,15 +126,10 @@ async function swipeError(page: Page) {
 for (const engine of engines) {
   const chrome = engine === chromium;
   const name = chrome ? 'chrome' : 'firefox';
-  // Share the process, but keep storage, permissions and clocks isolated per test.
-  let browser: Browser | undefined;
-  test.after(async () => browser?.close());
+  const getBrowser = sharedBrowser(engine);
 
   async function withDemo(run: (page: Page) => Promise<void>, hasTouch = false, demoSites = sites) {
-    if (!browser?.isConnected()) {
-      browser = await launch(engine);
-      console.log(name, browser.version());
-    }
+    const browser = await getBrowser();
     await using context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
       locale: 'ja',

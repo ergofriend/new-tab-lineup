@@ -2,7 +2,14 @@
 import test from 'node:test';
 import path from 'node:path';
 import { firefox, expect, type Page } from '@playwright/test';
-import { boundingBox, buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import {
+  boundingBox,
+  buildName,
+  engines,
+  initDemo,
+  serveBuild,
+  sharedBrowser,
+} from './e2e-engines.ts';
 import { selectByKeyboard, selectInDialog } from './e2e-settings.ts';
 import {
   prepareDemo,
@@ -119,12 +126,13 @@ function denyStorage() {
 
 for (const engine of engines) {
   const build = buildName(engine);
+  const getBrowser = sharedBrowser(engine);
   void test(
     engine.name() + ' keeps applied dashboard settings when storage is denied',
     async () => {
-      const browser = await launch(engine);
+      const browser = await getBrowser();
+      const page = await browser.newPage();
       try {
-        const page = await browser.newPage();
         const errors: string[] = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await serveBuild(page, engine);
@@ -204,14 +212,15 @@ for (const engine of engines) {
         await expect(page.locator('html')).toHaveClass(/show-urls/);
         expect(errors).toEqual([]);
       } finally {
-        await browser.close();
+        await page.close();
       }
     },
   );
 
-  void test(engine.name() + ' sizes wide dashboard cards by frequent sites', async () => {
-    const browser = await launch(engine);
-    try {
+  void test(
+    engine.name() + ' sizes wide dashboard cards by frequent site count and viewport width',
+    async () => {
+      const browser = await getBrowser();
       await Promise.all(
         [10, 2, 12, 0, 5].map(async (count) => {
           await using page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -367,8 +376,6 @@ for (const engine of engines) {
           }
         }),
       );
-    } finally {
-      await browser.close();
-    }
-  });
+    },
+  );
 }

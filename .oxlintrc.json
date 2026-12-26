@@ -13,6 +13,7 @@
   },
   "options": {
     "typeAware": true,
+    "typeCheck": true,
     "reportUnusedDisableDirectives": "error"
   },
   "rules": {

@@ -7,7 +7,10 @@ vi.mock('../features/notifications/notifications', () => ({
   createNotifications: vi.fn<typeof createNotifications>(),
 }));
 
-const ready = () => vi.waitFor(() => expect(createNotifications).toHaveBeenCalledTimes(1));
+async function ready() {
+  await vi.dynamicImportSettled();
+  expect(createNotifications).toHaveBeenCalledOnce();
+}
 
 function setup() {
   const show = vi.fn<ReturnType<typeof createNotifications>['show']>();

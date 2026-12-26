@@ -4,7 +4,14 @@ import test from 'node:test';
 import { expect } from '@playwright/test';
 import { prepareDemo, sites, type Demo } from '../../../scripts/store-assets/demo.ts';
 import type { Language } from '../../../shared/i18n/index.ts';
-import { boundingBox, buildName, engines, initDemo, launch, serveBuild } from './e2e-engines.ts';
+import {
+  boundingBox,
+  buildName,
+  engines,
+  initDemo,
+  serveBuild,
+  sharedBrowser,
+} from './e2e-engines.ts';
 import { selectByKeyboard, selectInDialog } from './e2e-settings.ts';
 
 function configureBrowser({ api, entries }: Demo) {
@@ -38,12 +45,13 @@ function settingsPalette(dialog: Element) {
 
 for (const engine of engines) {
   const build = buildName(engine);
+  const getBrowser = sharedBrowser(engine);
   void test(
     engine.name() + ' detects UI language, preserves choices and hides only the open tabs card',
     async () => {
-      const browser = await launch(engine);
+      const browser = await getBrowser();
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       try {
-        const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
         await serveBuild(page, engine);
         await page.addInitScript({
           content: `
@@ -300,15 +308,13 @@ for (const engine of engines) {
         await expect(panel).toBeVisible();
         await expect(page.locator('#open-tabs-list .item-row')).toHaveCount(4);
       } finally {
-        await browser.close();
+        await page.close();
       }
     },
   );
-}
 
-for (const engine of engines) {
   void test(engine.name() + ' applies presets and edits the visible layout in place', async () => {
-    await using browser = await launch(engine);
+    const browser = await getBrowser();
     await using page = await browser.newPage({ colorScheme: 'dark' });
     await serveBuild(page, engine);
     await initDemo(page, ({ api, entries }) => {
@@ -416,7 +422,7 @@ for (const engine of engines) {
   void test(
     engine.name() + ' restores personal settings after a preset change in another tab',
     async () => {
-      await using browser = await launch(engine);
+      const browser = await getBrowser();
       await using context = await browser.newContext({ reducedMotion: 'reduce' });
       await serveBuild(context, engine);
       await initDemo(

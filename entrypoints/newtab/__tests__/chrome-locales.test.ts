@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import en from '../../../chrome/_locales/en/messages.json';
 import ja from '../../../chrome/_locales/ja/messages.json';
-
-const listing = readFileSync(new URL('../../../docs/store-listing.md', import.meta.url), 'utf8');
+import listing from '../../../docs/store-listing.md?raw';
 
 it.each([en, ja])('matches the store listing and fits Chrome’s description limit', (messages) => {
   const description = messages.extensionDescription.message;

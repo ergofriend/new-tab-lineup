@@ -4,7 +4,11 @@
 
 Run `pnpm install` from the repository root. Start Chrome with `pnpm dev` or Firefox with `pnpm dev:firefox`, then open a new tab in the browser that launches.
 
-Run `pnpm check` to check linting, formatting, and TypeScript types and run the unit tests.
+Run `pnpm check` to check linting, formatting, and TypeScript types and run all unit tests. Oxlint runs the lint rules and type checks together using tsrs. For types alone, run `pnpm typecheck`.
+
+Vitest isolates test files by default and provides WXT's mock extension APIs. Only the stateless files listed in `vitest.config.ts` share workers. Move a file out of that list before adding global stubs, module mocks, fake timers or extension APIs.
+
+For repeated local runs, point `NODE_COMPILE_CACHE` at a private directory such as `node_modules/.cache/node`. The first run populates it. Leave it unset for V8 coverage.
 
 The project explicitly keeps WXT 0.20's indexed-access setting because WXT 0.21 changes the generated TypeScript defaults. Strict mode stays enabled.
 
@@ -83,6 +87,8 @@ Automatic squash merges require one verified Dependabot commit on current `main`
 Enable squash merging and auto-merge in the repository settings. After `CI gate` runs on `main`, add a separate branch ruleset targeting `main`. Require `CI gate` from **GitHub Actions** and require branches to be up to date before merging. Limit the direct-push bypass to the owner. Keep the existing history and release-tag protections separate.
 
 PRs and manual CI runs, including [patch release candidates](RELEASE.md#automated-github-release-workflow), must pass Verify and all three E2E jobs. GitHub's default CodeQL setup runs independently of `CI gate`.
+
+Verify always checks types, lint rules, formatting and release metadata. For PRs that only edit existing TypeScript files under `entrypoints/`, `shared/` or `scripts/ci/`, Vitest can select tests affected since the verified PR base. Missing history, an empty selection or other changes run all unit tests. Pushes to `main`, manual runs and releases always run the full unit suite.
 
 For a manually dispatched run on a `release-check-<run-id>-<attempt>` branch, a separate job reports the successful gate as a commit status. Only that job has `statuses: write`. It does not check out code. Patch release reads the status before updating `main`. The PR gate stays read-only.
 

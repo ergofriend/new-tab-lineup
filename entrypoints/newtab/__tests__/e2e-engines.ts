@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { after } from 'node:test';
 import {
   chromium,
   firefox,
+  type Browser,
   type BrowserContext,
   type BrowserType,
   type LaunchOptions,
@@ -28,6 +30,19 @@ export function launch(engine: BrowserType, chromiumOptions: LaunchOptions = {})
   return engine.launch(
     engine === chromium ? { channel: process.env.CHROME_CHANNEL, ...chromiumOptions } : {},
   );
+}
+
+// Share only the process. Each test opens a fresh page or context and disposes it.
+export function sharedBrowser(engine: BrowserType) {
+  let browser: Browser | undefined;
+  after(async () => browser?.close());
+  return async () => {
+    if (!browser?.isConnected()) {
+      browser = await launch(engine);
+      console.log(engine.name(), browser.version());
+    }
+    return browser;
+  };
 }
 
 export function buildName(engine: BrowserType) {

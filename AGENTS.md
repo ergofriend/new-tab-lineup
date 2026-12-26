@@ -12,6 +12,11 @@ See the [development guide](docs/development.md) for setup. Edit the source file
 - Batch refreshes triggered by browser events while the page is visible. Resynchronize when the page becomes visible again. Exclude the browser's own new tab page and the extension's new tab page from tab lists.
 - Use `wxt/browser` for extension APIs. Account for differences between Chrome and Firefox when retrieving favicons and the bookmarks bar. Route internal URLs such as `chrome://` through `openEntry`.
 
+## Quick checks
+
+- After edits, run `pnpm lint --format agent` for lint and type errors. Run `pnpm test --since-last-run` for affected tests or give `pnpm test` a test filename.
+- Run `pnpm test` if the selection is empty or uncertain, including after changes to configuration or files read at runtime. Use `--last-failed` only to retry failures without further edits.
+
 ## Verification
 
 - Add tests for features and bug fixes in `entrypoints/newtab/__tests__/`. Use `fakeBrowser` for extension API tests and reset it before each test.

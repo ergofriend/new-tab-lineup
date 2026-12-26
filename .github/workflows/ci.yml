@@ -35,11 +35,13 @@ jobs:
       CI: 'true'
       NPM_CONFIG_IGNORE_SCRIPTS: 'true'
       COMPARE_PUSH: ${{ matrix.task != 'verify' && github.event_name == 'push' && !github.event.forced }}
+      PR_BASE: ${{ matrix.task == 'verify' && github.event.pull_request.base.sha || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ env.COMPARE_PUSH == 'true' && 2 || 1 }}
+          # A pull request checkout is a merge commit with the base as its first parent.
+          fetch-depth: ${{ (env.COMPARE_PUSH == 'true' || env.PR_BASE != '') && 2 || 1 }}
 
       - name: Detect documentation-only changes
         id: changes
@@ -74,9 +76,22 @@ jobs:
 
       - name: Verify code and release metadata
         if: matrix.task == 'verify'
+        shell: bash
         run: |
           pnpm exec wxt prepare
-          pnpm check
+          # Select tests only for edits to existing source files with a known base.
+          # Unknown inputs, additions, deletions and empty selections run the full suite.
+          if [[ "$PR_BASE" =~ ^[0-9a-f]{40}$ ]] &&
+             git merge-base --is-ancestor "$PR_BASE" HEAD &&
+             git diff --quiet --diff-filter=m "$PR_BASE" HEAD &&
+             git diff --quiet "$PR_BASE" HEAD -- . \
+               ':(exclude,glob)entrypoints/**/*.ts' ':(exclude,glob)entrypoints/**/*.tsx' \
+               ':(exclude,glob)shared/**/*.ts' ':(exclude,glob)scripts/ci/**/*.ts' &&
+             ./node_modules/.bin/vitest list --filesOnly --changed "$PR_BASE" | grep -E '\.test\.ts$' >/dev/null; then
+            pnpm check --changed "$PR_BASE" --no-passWithNoTests
+          else
+            pnpm check
+          fi
           node scripts/ci/stage-release.ts --validate
 
       - name: Build extension and install Playwright in parallel

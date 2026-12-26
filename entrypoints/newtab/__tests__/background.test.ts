@@ -49,7 +49,8 @@ it('uses only the newest suggestions and consumes them once', async () => {
   const newer = vi.fn<() => void>();
   change('D', older);
   change('Doc', newer);
-  await vi.waitFor(() => expect(newer).toHaveBeenCalledOnce());
+  await setImmediate();
+  expect(newer).toHaveBeenCalledOnce();
   pending.resolve([]);
   await setImmediate();
   expect(older).not.toHaveBeenCalled();
